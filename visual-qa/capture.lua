@@ -454,7 +454,19 @@ function QA.capture(name)
                 local opponent=records[i]
                 if opponent and not GL.Bounties.OpenFor(opponent.guid) then
                     GL.Bounties.Post(opponent.guid,opponent.fullName,i==6 and 0 or i*50000,{quota=i==5 and 3 or 1,group=i==8 and "party" or "solo",
-                        split="winner",souvenir="none",note=""}) -- (records 3 and 7 serve the other views)
+                        split=i==8 and "equal" or "winner",souvenir=i==8 and "video" or i==5 and "screenshot" or "none",note=""})
+                    -- (records 3 and 7 serve the other views)
+                end
+            end
+            -- Four more, of every kind, for the contracts' page (example names): the richest goes to the middle.
+            if name=="bounty-list" and not QA.contracts then
+                QA.contracts=true
+                for i,v in ipairs({{"Gorvak","Ombreroc",1200000,"party","equal","video",2},{"Thessa","Brisefer",300000,"solo","winner","none",1},
+                    {"Ulric","Crocsombre",0,"solo","winner","screenshot",1},{"Maëlle","Longuevigne-des-Hauts",650000,"party","winner","none",3}}) do
+                    local id=GL.IdentityFromName(v[1],v[2],"Player-1-QABOUNTY"..i)
+                    id.faction,id.race,id.class,id.level="Horde","Orc","WARRIOR",58
+                    GL.Remember(id)
+                    assert(GL.Bounties.Post(id.guid,id.fullName,v[3],{quota=v[7],group=v[4],split=v[5],souvenir=v[6],note=""}))
                 end
             end
             if name=="bounty-form" then

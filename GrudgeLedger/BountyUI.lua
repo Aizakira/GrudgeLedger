@@ -720,6 +720,230 @@ end
 local function kindOf(o)
     return total(o)>0 and "gold" or "free"
 end
+-- The bounties to hunt as contracts (owner and ChatGPT's kit, 28/11): three a page, the richest in
+-- the middle and a little larger, sorted by the gold to win. No button on the paper: under the
+-- mouse it lights, a click opens the contract (its actions are there), a click on the portrait
+-- opens the player's sheet. Each contract says what makes it easy or hard: the victories asked,
+-- alone or in a group and how the gold is shared, the deadline, and the souvenir asked (optional,
+-- sent outside the game between friends).
+local CARDS, BIG, SMALL, GAP = 3, 222, 183, 12
+local PAPER = 0.746 -- the contract's width for 1 height
+local PLAQUE = 2.633
+local splitShort = { winner = L("Groupe · au vainqueur"), equal = L("Groupe · parts égales") }
+local souvenirLines = { none = L("Sans souvenir demandé"), screenshot = L("Souvenir : capture d’écran"), video = L("Souvenir : vidéo") }
+local function cardLines(o)
+    return {
+        L("%d/%d victoires"):format(B.Progress(o), o.quota or 1),
+        o.group == "solo" and groupNames.solo or splitShort[o.split] or splitShort.winner,
+        L("Échéance %s"):format(GL.Safe(date, "%d/%m", o.expires) or "—"),
+        souvenirLines[o.souvenir] or souvenirLines.none,
+    }
+end
+-- The pictures of the four lines, read when the page is built (Art.lua is loaded after this file
+-- in no game, but the tests may load the page alone).
+local ICON_RATIO = { 1, 1.685, 0.945, 1.241 }
+local function icons()
+    local A = GL.Art or {}
+    return { A.Swords, A.Wanted and A.Wanted .. "IconeMembres", A.BountyDeadline, A.BountySouvenir }
+end
+local function makeCard(parent)
+    local c = CreateFrame("Button", nil, parent)
+    local A, pictures = GL.Art or {}, icons()
+    c.paper = c:CreateTexture(nil, "BACKGROUND")
+    c.paper:SetAllPoints()
+    c.paper:SetTexture(A.BountyContract)
+    c.paper:SetTexCoord(2 / 256, 254 / 256, 2 / 512, 510 / 512)
+    -- Under the mouse the paper lights a little (owner, 28/11), nothing else moves.
+    c.light = c:CreateTexture(nil, "HIGHLIGHT")
+    c.light:SetAllPoints()
+    c.light:SetTexture(A.BountyContract)
+    c.light:SetTexCoord(2 / 256, 254 / 256, 2 / 512, 510 / 512)
+    GL.Safe(c.light.SetBlendMode, c.light, "ADD")
+    c.light:SetAlpha(0.30)
+    c.kicker = text(c, 0, 0, 100, 14, 11, t.inkMuted)
+    c.kicker:SetJustifyH("CENTER")
+    UI.oneLine(c.kicker)
+    c.rules = {}
+    for i = 1, 2 do
+        c.rules[i] = c:CreateTexture(nil, "ARTWORK")
+        c.rules[i]:SetColorTexture(0.40, 0.26, 0.12, 0.55)
+    end
+    -- The one who posted it, apart from the conditions, under a short rule.
+    c.ownerRule = c:CreateTexture(nil, "ARTWORK")
+    c.ownerRule:SetColorTexture(0.62, 0.45, 0.20, 0.5)
+    c.title = text(c, 0, 0, 100, 34, 17, t.ink)
+    UI.journalFont(c.title, "GameFontNormalLarge", 17)
+    c.title:SetJustifyH("CENTER")
+    GL.Safe(c.title.SetJustifyV, c.title, "MIDDLE")
+    GL.Safe(c.title.SetWordWrap, c.title, true)
+    GL.Safe(c.title.SetMaxLines, c.title, 2)
+    -- The portrait opens the player's sheet; the book draws its frame and its backdrop.
+    c.face = CreateFrame("Button", nil, c)
+    c.face.raceIcon = c.face:CreateTexture(nil, "ARTWORK")
+    c.face.raceIcon:SetAllPoints()
+    c.face.classIcon = c.face:CreateTexture(nil, "OVERLAY")
+    c.face.classIcon:SetSize(15, 15)
+    c.face.classIcon:SetPoint("BOTTOMRIGHT", 2, -2)
+    c.face:SetScript("OnClick", function() if c.entry then showDossier(c.entry.target, c.entry.name) end end)
+    c.face:SetScript("OnEnter", function(self)
+        if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") GameTooltip:SetText(L("Fiche du joueur")) GameTooltip:Show() end
+    end)
+    c.face:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    c.plaque = c:CreateTexture(nil, "ARTWORK")
+    c.plaque:SetTexture(A.BountyPlaque)
+    c.plaque:SetTexCoord(2 / 256, 254 / 256, 2 / 128, 126 / 128)
+    c.reward = text(c, 0, 0, 100, 14, 11, t.inkMuted)
+    c.reward:SetJustifyH("CENTER")
+    UI.oneLine(c.reward)
+    c.amount = text(c, 0, 0, 100, 26, 20, t.ink)
+    UI.journalFont(c.amount, "GameFontNormalLarge", 20)
+    c.amount:SetJustifyH("CENTER")
+    GL.Safe(c.amount.SetJustifyV, c.amount, "MIDDLE")
+    UI.oneLine(c.amount)
+    c.icons, c.lines = {}, {}
+    for i = 1, 4 do
+        c.icons[i] = c:CreateTexture(nil, "ARTWORK")
+        c.icons[i]:SetTexture(pictures[i])
+        c.icons[i]:SetVertexColor(0.42, 0.23, 0.09, 1)
+        c.lines[i] = text(c, 0, 0, 100, 18, 13, t.ink)
+        GL.Safe(c.lines[i].SetJustifyV, c.lines[i], "MIDDLE")
+        UI.oneLine(c.lines[i])
+    end
+    c.owner = text(c, 0, 0, 100, 14, 12, t.ink)
+    c.owner:SetAlpha(0.8)
+    c.owner:SetJustifyH("CENTER")
+    UI.oneLine(c.owner)
+    c:SetScript("OnClick", function(self) if self.entry then selectOrder(self.entry.id) end end)
+    c:SetScript("OnEnter", function(self)
+        local o = self.entry
+        if o then self.title:SetTextColor(0.45, 0.10, 0.08) end
+        if not (o and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(UI.plain(o.name))
+        GameTooltip:AddLine(huntRules(o.group, o.split), 1, 0.82, 0.55, true)
+        if o.souvenir and o.souvenir ~= "none" then
+            GameTooltip:AddLine(L("Souvenir facultatif : %s."):format(souvenirs[o.souvenir] or souvenirs.none), 0.8, 0.8, 0.8, true)
+        end
+        if o.note and o.note ~= "" then GameTooltip:AddLine(UI.plain(o.note), 0.9, 0.9, 0.9, true) end
+        GameTooltip:AddLine(L("Un clic ouvre le contrat."), 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function(self)
+        self.title:SetTextColor(unpack(t.ink))
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    return c
+end
+-- A name on one line, smaller if need be; past two thirds of its size, on two lines (never cut).
+local function fitName(label, name, biggest)
+    GL.Safe(label.SetWordWrap, label, false)
+    label:SetText(name)
+    -- Never smaller than the conditions under it (design critique, 28/11): two lines rather.
+    local size, least = biggest, math.floor(biggest * 0.85)
+    UI.journalFont(label, "GameFontNormalLarge", size)
+    while size > least and (GL.Safe(label.GetStringWidth, label) or 0) > label:GetWidth() - 2 do
+        size = size - 1
+        UI.journalFont(label, "GameFontNormalLarge", size)
+    end
+    GL.Safe(label.SetWordWrap, label, (GL.Safe(label.GetStringWidth, label) or 0) > label:GetWidth() - 2)
+end
+-- Lays a contract out at its width: every place is a share of the paper, as on the kit's guide.
+local function layCard(c, w, big)
+    local h = math.floor(w / PAPER + 0.5)
+    c:SetSize(w, h)
+    local function at(region, x, y, rw, rh)
+        region:ClearAllPoints()
+        region:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(x * w + 0.5), -math.floor(y * h + 0.5))
+        region:SetSize(math.floor(rw * w + 0.5), math.floor(rh * h + 0.5))
+    end
+    at(c.kicker, 0.18, 0.095, 0.64, 0.05)
+    UI.journalFont(c.kicker, "GameFontHighlight", big and 12 or 11)
+    for i, x in ipairs({ 0.07, 0.83 }) do
+        c.rules[i]:ClearAllPoints()
+        c.rules[i]:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(x * w + 0.5), -math.floor(0.12 * h + 0.5))
+        c.rules[i]:SetSize(math.floor(0.10 * w + 0.5), 1)
+    end
+    at(c.title, 0.09, 0.145, 0.82, 0.135)
+    c.titleSize = big and 19 or 16
+    local side = math.floor(0.27 * w + 0.5)
+    c.face:ClearAllPoints()
+    c.face:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(0.11 * w + 0.5), -math.floor(0.305 * h + 0.5))
+    c.face:SetSize(side, side)
+    -- The kit's guide (28/11): at this size "Récompense" goes above the plaque, the amount alone in it.
+    local pw = math.floor(0.52 * w + 0.5)
+    local ph = math.floor(pw / PLAQUE + 0.5)
+    c.plaque:ClearAllPoints()
+    c.plaque:SetPoint("LEFT", c.face, "RIGHT", math.floor(0.02 * w + 0.5), -7)
+    c.plaque:SetSize(pw, ph)
+    c.reward:ClearAllPoints()
+    c.reward:SetPoint("BOTTOM", c.plaque, "TOP", 0, 1)
+    c.reward:SetSize(pw, 14)
+    UI.journalFont(c.reward, "GameFontHighlight", big and 12 or 11)
+    c.amount:ClearAllPoints()
+    c.amount:SetPoint("CENTER", c.plaque, "CENTER", 0, 0)
+    c.amount:SetSize(math.floor(pw * 0.78 + 0.5), math.floor(ph * 0.62 + 0.5))
+    UI.journalFont(c.amount, "GameFontNormalLarge", big and 20 or 17)
+    local icon = math.floor((big and 0.075 or 0.08) * w + 0.5)
+    for i = 1, 4 do
+        local y = 0.565 + (i - 1) * 0.073
+        c.icons[i]:ClearAllPoints()
+        c.icons[i]:SetPoint("CENTER", c, "TOPLEFT", math.floor(0.13 * w + 0.5), -math.floor((y + 0.0365) * h + 0.5))
+        c.icons[i]:SetSize(math.floor(icon * math.min(1.2, ICON_RATIO[i]) + 0.5), math.floor(icon * math.min(1.2, ICON_RATIO[i]) / ICON_RATIO[i] + 0.5))
+        at(c.lines[i], 0.21, y, 0.72, 0.073)
+        UI.journalFont(c.lines[i], "GameFontHighlight", big and 13 or 12)
+    end
+    c.ownerRule:ClearAllPoints()
+    c.ownerRule:SetPoint("TOP", c, "TOPLEFT", math.floor(0.5 * w + 0.5), -math.floor(0.868 * h + 0.5))
+    c.ownerRule:SetSize(math.floor(0.4 * w + 0.5), 1)
+    at(c.owner, 0.10, 0.878, 0.80, 0.05)
+    UI.journalFont(c.owner, "GameFontHighlight", big and 12 or 11)
+end
+-- A page of contracts: the richest of the page in the middle, the others on each side; a page of
+-- two or one keeps its contracts together in the middle of the page.
+local function paintCards(list)
+    local page = {}
+    for i = 1, CARDS do page[i] = list[f.offset + i] end
+    local order = #page == 3 and { 2, 1, 3 } or #page == 2 and { 1, 2 } or { 1 }
+    local widths, span = {}, 0
+    for _, rank in ipairs(order) do
+        if page[rank] then
+            widths[rank] = rank == 1 and #page > 1 and BIG or #page == 1 and BIG or SMALL
+            span = span + widths[rank]
+        end
+    end
+    span = span + GAP * math.max(0, #page - 1)
+    local x = 26 + math.floor((612 - span) / 2)
+    local top, bottom = 104, 452
+    for _, rank in ipairs(order) do
+        local c, o = f.cards[rank], page[rank]
+        if o then
+            local w = widths[rank]
+            layCard(c, w, w == BIG)
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", f.list, "TOPLEFT", x, -(top + math.floor((bottom - top - c:GetHeight()) / 2)))
+            x = x + w + GAP
+            c.entry = o
+            local pot = total(o)
+            c.kicker:SetText(pot > 0 and L("CONTRAT DE CHASSE") or L("AVIS DE RECHERCHE"))
+            fitName(c.title, UI.plain(o.name), c.titleSize)
+            GL.PaintBookPortrait(c.face, contact(o.target) or { guid = o.target, fullName = o.name })
+            c.reward:SetText(pot > 0 and L("Récompense") or L("Sans or"))
+            c.amount:SetText(pot > 0 and money(pot) or L("Avis"))
+            for i, line in ipairs(cardLines(o)) do c.lines[i]:SetText(line) end
+            local none = not o.souvenir or o.souvenir == "none"
+            c.lines[4]:SetTextColor(unpack(none and t.inkMuted or t.ink))
+            c.owner:SetText(L("par %s"):format(UI.plain(who(o.owner))))
+            c:Show()
+        end
+    end
+    for i = 1, CARDS do
+        if not page[i] then
+            f.cards[i].entry = nil
+            f.cards[i]:Hide()
+        end
+    end
+end
+
 refresh=function()
     if not f or not f:IsShown() then return end
     UI.paintStains(f,(f.creating and "create" or f.tab or "")..":"..tostring(f.selected or ""))
@@ -739,15 +963,21 @@ refresh=function()
                 list[#list+1]=o
             end
         end
+        local contracts=f.tab=="active"
         table.sort(list,function(x,y)
+            -- The bounties to hunt: the most gold first, then the latest (owner, 28/11).
+            if contracts and total(x)~=total(y) then return total(x)>total(y) end
             local xt,yt=(x.winner and x.winner.time) or x.at,(y.winner and y.winner.time) or y.at
             if xt~=yt then return xt>yt end
             return x.id>y.id
         end)
+        local per=contracts and CARDS or pageSize
         for index,o in ipairs(list) do
             if o.id==f.selected then
                 selected=o
-                if f.reveal and (index<=f.offset or index>f.offset+pageSize) then f.offset=index-1 end
+                if f.reveal and (index<=f.offset or index>f.offset+per) then
+                    f.offset=contracts and math.floor((index-1)/CARDS)*CARDS or index-1
+                end
                 break
             end
         end
@@ -762,7 +992,11 @@ refresh=function()
         if not selected then f.viewing=nil end
     end
     f.order=not creating and selected or nil
-    f.offset=math.max(0,math.min(f.offset,#list-pageSize))
+    local cards=not creating and f.tab=="active"
+    local per=cards and CARDS or pageSize
+    -- The contracts turn by whole pages; the lines by the list's own steps.
+    f.offset=cards and math.max(0,math.min(f.offset,math.floor(math.max(0,#list-1)/CARDS)*CARDS))
+        or math.max(0,math.min(f.offset,#list-pageSize))
     f.count=#list
     local listing=choosing or not creating and not f.viewing
     visible(f.list,listing)
@@ -773,7 +1007,7 @@ refresh=function()
     f.heading:SetText(choosing and L("Choisir la cible") or f.tab=="history" and L("Historique") or L("Primes de la guilde"))
     f.lead:SetText(choosing and L("Les adversaires de votre carnet. Un clic choisit la cible.")
         or f.tab=="history" and L("Les primes terminées qui vous concernent, et leur règlement.")
-        or L("Les cibles mises à prix par la guilde. Un clic ouvre le contrat."))
+        or L("Cliquez sur un contrat pour l’ouvrir, sur un portrait pour la fiche du joueur."))
     visible(f.viewCycle,not choosing)
     visible(f.openFilters,not choosing)
     if not choosing then
@@ -785,8 +1019,14 @@ refresh=function()
         f.openFilters:SetText(active>0 and (L("Filtres").." · "..active) or L("Filtres"))
         UI.selectButton(f.openFilters,active>0)
     end
+    if cards and listing then paintCards(list) else
+        for _,c in ipairs(f.cards) do
+            c.entry=nil
+            c:Hide()
+        end
+    end
     for i,row in ipairs(f.rows) do
-        local e=listing and list[i+f.offset]
+        local e=listing and not cards and list[i+f.offset]
         row.entry=e or nil
         visible(row,e~=nil and e~=false)
         if e then
@@ -816,10 +1056,10 @@ refresh=function()
         end
     end
     f.prev:SetEnabled(f.offset>0)
-    f.next:SetEnabled(f.offset+pageSize<#list)
-    visible(f.prev,listing and #list>pageSize)
-    visible(f.next,listing and #list>pageSize)
-    f.page:SetText(listing and #list>0 and ((f.offset+1).."–"..math.min(f.offset+pageSize,#list).." / "..#list) or "")
+    f.next:SetEnabled(f.offset+per<#list)
+    visible(f.prev,listing and #list>per)
+    visible(f.next,listing and #list>per)
+    f.page:SetText(listing and #list>0 and L("%d–%d sur %d"):format(f.offset+1,math.min(f.offset+per,#list),#list) or "")
     f.empty:SetText(listing and #list==0 and (query~="" and L("Aucun résultat pour cette recherche.")
         or choosing and L("Aucun adversaire identifié. Ciblez un adversaire en jeu.")
         or f.tab=="active" and not GL.Safe(GetGuildInfo,"player") and L("Rejoignez une guilde pour utiliser les primes.")
@@ -855,6 +1095,7 @@ local function build()
     f.new=entry(L("Nouvelle prime"),244,function() startForm(nil) end)
     -- The key figures, drawn like those of the player sheet and of Relations.
     f.keyHeading=text(f,40,300,166,18,12,t.brass,L("Chiffres clés"))
+    UI.journalFont(f.keyHeading,"GameFontNormalLarge",12)
     f.tally={}
     for i=1,4 do
         local cell=CreateFrame("Button",nil,f)
@@ -891,8 +1132,15 @@ local function build()
     f.heading=text(list,26,18,600,30,21,t.ink)
     UI.journalFont(f.heading,"GameFontNormalLarge",21)
     f.lead=text(list,26,48,612,20,13,t.inkMuted)
-    f.search=input(list,26,72,236,64,false)
-    f.placeholder=text(f.search,9,5,220,19,12,t.muted,L("Rechercher…"))
+    f.search=input(list,26,72,236,64,true)
+    f.search:SetTextInsets(28,6,3,3)
+    f.glass=f.search:CreateTexture(nil,"OVERLAY")
+    f.glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
+    f.glass:SetSize(14,14)
+    f.glass:SetPoint("LEFT",8,-1)
+    f.glass:SetVertexColor(.30,.19,.10,1)
+    f.placeholder=text(f.search,28,6,200,19,12,t.inkMuted,L("Rechercher une cible…"))
+    f.placeholder:SetAlpha(.75)
     f.viewCycle=button(list,"",266,72,200,function()
         local views=filterLists[f.tab]
         for i,v in ipairs(views) do
@@ -966,13 +1214,16 @@ local function build()
         f.rows[i]=row
     end
     f.empty=text(list,26,124,612,60,14,t.inkMuted)
+    f.cards={}
+    for i=1,CARDS do f.cards[i]=makeCard(list) end
     local function shift(n)
         f.offset=math.max(0,f.offset+n)
         refresh()
     end
-    f.prev=button(list,"‹",26,464,48,function() shift(-pageSize) end,true)
-    f.next=button(list,"›",590,464,48,function() shift(pageSize) end,true)
-    f.page=text(list,80,470,504,18,12,t.inkMuted)
+    local function step() return f.tab=="active" and not f.creating and CARDS or pageSize end
+    f.prev=button(list,"‹",214,464,48,function() shift(-step()) end,true)
+    f.next=button(list,"›",402,464,48,function() shift(step()) end,true)
+    f.page=text(list,262,470,140,18,12,t.inkMuted)
     f.page:SetJustifyH("CENTER")
     -- The panel of filters, drawn like the Journal's: a caption per group, two columns, then Effacer
     -- and Fermer.

@@ -29,10 +29,13 @@ assert(GL.Bounties.Post(b.guid,b.fullName,10000))
 local f=GL.OpenBounties()
 -- The narrow book (0.56.0): the lists and the key figures on the left, the list on the page, the
 -- Journal's three controls above it. A click on a line opens the contract.
-assert(f.list:IsShown() and not f.detail:IsShown() and f.count==1 and f.rows[1].amount:GetText()=="1 PO")
+-- The bounties to hunt are contracts (owner's kit, 28/11): three a page, the richest in the middle.
+assert(f.list:IsShown() and not f.detail:IsShown() and f.count==1 and f.cards[1]:IsShown() and f.cards[1].amount:GetText()=="1 PO")
+assert(not f.rows[1]:IsShown() and not f.cards[2]:IsShown() and f.cards[1].kicker:GetText()=="CONTRAT DE CHASSE")
 assert(f.tally[1].label:GetText()=="Primes ouvertes" and f.tally[1].value:GetText()=="1" and f.tally[2].value:GetText()=="1 PO")
 assert(f.viewCycle:GetText()=="En cours · 1" and f.openFilters:GetText()=="Filtres" and f.heading:GetText()=="Primes de la guilde")
-assert(f.rows[1].meta:GetText():find("0/1 victoires",1,true))
+assert(f.cards[1].lines[1]:GetText()=="0/1 victoires" and f.cards[1].lines[2]:GetText()=="Groupe · parts égales", f.cards[1].lines[2]:GetText())
+assert(f.cards[1].lines[3]:GetText():find("Échéance",1,true) and f.cards[1].lines[4]:GetText()=="Sans souvenir demandé")
 local function filter(group,i)
     if not f.filters:IsShown() then click(f.openFilters) end
     click(f.filterGroups[group].choices[i])
@@ -83,7 +86,7 @@ assert(f.detail.note:GetText()=="New instructions")
 now=now+60; click(f.tools.renew); assert(f.order.expires>o.expires)
 -- Typing a search goes back to the list.
 f.search:SetText("BeTa"); assert(f.count==1 and f.order.target==b.guid and f.list:IsShown() and not f.detail:IsShown())
-click(f.rows[1])
+click(f.cards[1])
 assert(f:IsShown() and f.order.target==b.guid and f.detail.dossier:IsVisible() and f.detail.price:GetText()=="1 PO")
 click(f.detail.face)
 assert(not f:IsShown() and GrudgeLedgerPlayerDossier:IsShown())
@@ -101,8 +104,9 @@ click(f.tools.pin)
 f.search:SetText("")
 view("pinned")
 assert(f.count==1 and f.order.target==b.guid and f.viewCycle:GetText()=="Épinglées · 1")
--- The line's own "Fiche" opens the sheet without opening the contract.
-click(f.rows[1].sheet); assert(dossier:IsShown() and dossier.guid==b.guid); dossier.onReturn()
+-- The contract's portrait opens the sheet without opening the contract.
+click(f.cards[1].face); assert(dossier:IsShown() and dossier.guid==b.guid); dossier.onReturn()
+assert(not f.detail:IsShown())
 click(f.new)
 f.search:SetText("Alpha")
 assert(f.count==1)
@@ -185,9 +189,13 @@ for i=1,8 do
 end
 GL.OpenBounties()
 -- A wanted notice reads "Avis" where a bounty shows its gold.
-assert(f.count==8 and f.rows[1].amount:GetText()=="Avis" and f.next:IsEnabled() and not f.prev:IsEnabled()); click(f.next)
-assert(f.offset==2 and not f.next:IsEnabled())
-click(f.prev); assert(f.offset==0)
+assert(f.count==8 and f.cards[1].amount:GetText()=="Avis" and f.cards[1].kicker:GetText()=="AVIS DE RECHERCHE")
+assert(f.cards[3]:IsShown() and f.page:GetText()=="1–3 sur 8" and f.next:IsEnabled() and not f.prev:IsEnabled())
+-- The middle one is the first and the largest; the pages turn three at a time.
+assert(f.cards[1]:GetWidth()>f.cards[2]:GetWidth() and f.cards[2]:GetWidth()==f.cards[3]:GetWidth())
+click(f.next); assert(f.offset==3 and f.next:IsEnabled())
+click(f.next); assert(f.offset==6 and not f.next:IsEnabled() and f.page:GetText()=="7–8 sur 8" and not f.cards[3]:IsShown())
+click(f.prev); click(f.prev); assert(f.offset==0)
 filter(1,2); assert(f.count==0, "the type filter keeps bounties in gold")
 filter(1,3); assert(f.count==8)
 click(f.filters.clear); click(f.filters.close)

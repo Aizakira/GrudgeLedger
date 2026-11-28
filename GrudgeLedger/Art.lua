@@ -42,6 +42,10 @@ GL.Art = {
     -- (ToileAlliance, PrimeGrande…). Each is a power-of-two texture stretched from its drawing:
     -- WantedRatio gives the width over height to draw it at (tools/import_wanted_kit.py prints them).
     Wanted = media .. "AvisRecherche\\",
+    -- The bounties to hunt as contracts (owner's kit, 28/11; tools/import_bounty_contract_kit.py):
+    -- the paper (0.746 to 1), the reward's plaque (2.63 to 1), the deadline's calendar, the souvenir's camera.
+    BountyContract = media .. "Primes\\Contrat", BountyPlaque = media .. "Primes\\Plaque",
+    BountyDeadline = media .. "Primes\\Echeance", BountySouvenir = media .. "Primes\\Souvenir",
 }
 GL.Art.WantedRatio = {
     FanionAlliance = 1.102, FanionHorde = 0.805, EmblemeAlliance = 0.754, EmblemeHorde = 0.641,
