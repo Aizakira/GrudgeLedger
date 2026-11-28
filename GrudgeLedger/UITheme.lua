@@ -32,6 +32,18 @@ local function fitOneLine(region)
     if not path then return end
     local size, least = base, math.max(8, math.floor(base * 0.67))
     region:SetFont(path, size, flags)
+    -- The book's font may not be loaded yet when the frame is built: the game then measures nothing
+    -- and the word stays cut (owner's capture, 28/11: "Ennemis de la g…"). Measured again a moment
+    -- later, a few times at most.
+    local text = GL.Safe(region.GetText, region)
+    if (GL.Safe(region.GetStringWidth, region) or 0) <= 0 and type(text) == "string" and text ~= "" then
+        region.fitTries = (region.fitTries or 0) + 1
+        if region.fitTries <= 5 and C_Timer and C_Timer.After then
+            C_Timer.After(0.2 * region.fitTries, function() fitOneLine(region) end)
+        end
+        return
+    end
+    region.fitTries = nil
     -- Two units of margin: the game rounds the letters’ size, and a word at the very edge is cut.
     while size > least and (GL.Safe(region.GetStringWidth, region) or 0) > width - 2 do
         size = size - 1
@@ -53,6 +65,8 @@ local function oneLine(region, owner)
             end
         end
     end
+    -- And each time its button shows: the font is surely there by then.
+    if owner then GL.Safe(owner.HookScript, owner, "OnShow", function() fitOneLine(region) end) end
     fitOneLine(region)
     return region
 end
