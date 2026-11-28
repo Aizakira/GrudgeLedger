@@ -815,26 +815,6 @@ local function paintRivals(page)
     page.count:SetText(#all > 0 and L("Page %d sur %d"):format(page.number, pages) or "")
 end
 
--- Guild crests: the guilds that weigh in your book, hostile or friendly, six at most.
-local CRESTS = 6
-function R.Guilds()
-    local list = {}
-    for _, row in ipairs(GL.GuildStatistics()) do
-        local hostile = (row.deaths or 0) + (row.aggressions or 0) + (row.grudges or 0)
-        local weight = hostile + (row.friends or 0) + (row.kills or 0)
-        if weight > 0 then
-            local rule = GL.GetGuildRule(row.name, row.realm)
-            -- "En guerre" is your own word (a guild rule). Without a rule the facts only say hostile or friendly.
-            local stance = rule and rule.reaction or hostile > 0 and "hostile" or (row.friends or 0) > 0 and "friend" or "neutral"
-            list[#list + 1] = { row = row, weight = weight, stance = stance, ruled = rule ~= nil }
-        end
-    end
-    table.sort(list, function(a, b)
-        if a.weight ~= b.weight then return a.weight > b.weight end
-        return tostring(a.row.key) < tostring(b.row.key)
-    end)
-    return list
-end
 -- "Ok Bodycount" gives "OB", "ducks" gives "D": the first letter of the first two words, whole
 -- UTF-8 letters only.
 -- Articles and small linking words are skipped (owner's kit, 26/11: "Les Corbeaux" and "La Compagnie"
@@ -937,65 +917,7 @@ function R.PaintCrest(f, guild)
     f.choice, f.placed = choice, placed
 end
 R.CrestFrame = crestFrame
-local function buildGuilds(host)
-    local page = CreateFrame("Frame", nil, host)
-    page:SetAllPoints()
-    page.title = Panels.Text(page, X(26), -18, S(400), 21, true)
-    page.lead = Panels.Text(page, X(26), -47, S(540), 13, false, UI.theme.inkMuted)
-    page.cards = {}
-    for i = 1, CRESTS do
-        local card = CreateFrame("Button", nil, page)
-        card:SetPoint("TOPLEFT", X(26) + ((i - 1) % 2) * S(274), -80 - math.floor((i - 1) / 2) * 124)
-        card:SetSize(S(266), 116)
-        UI.surface(card, { 0.79, 0.66, 0.42 })
-        UI.surface(card, { 0.96, 0.91, 0.78 }, 1, 1)
-        card.crest = crestFrame(card, 52)
-        card.crest:SetPoint("TOPLEFT", S(9), -10)
-        card.name = Panels.Text(card, S(66), -12, S(190), 15, true)
-        GL.Safe(card.name.SetWordWrap, card.name, false)
-        card.stance = Panels.Text(card, S(66), -33, S(190), 12, true, UI.theme.red)
-        card.lines = Panels.Text(card, S(66), -52, S(190), 11, false, UI.theme.inkMuted)
-        card.lines:SetHeight(54)
-        GL.Safe(card.lines.SetWordWrap, card.lines, true)
-        GL.Safe(card.lines.SetJustifyV, card.lines, "TOP")
-        card:SetScript("OnClick", function() R.OpenRankings(true) end)
-        page.cards[i] = card
-    end
-    page.empty = Panels.Text(page, X(26), -86, S(540), 13, false, UI.theme.inkMuted)
-    page.all = Panels.Link(page, X(304), -464, S(262), function() R.OpenRankings(true) end)
-    return page
-end
-local function paintGuilds(page)
-    page.title:SetText(L("Guildes"))
-    local guilds = R.Guilds()
-    page.lead:SetText(#guilds > 0 and L("Celles qui pèsent dans votre livre, en mal comme en bien.") or "")
-    local stances = { enemy = L("En guerre"), hostile = L("Hostile"), warning = L("Méfiance"), friend = L("Amie"), neutral = L("Neutre") }
-    for i, card in ipairs(page.cards) do
-        local entry = guilds[i]
-        if entry then
-            local row = entry.row
-            Panels.Fit(card.name, UI.plain(row.name), S(190), 15, 10, true)
-            R.PaintCrest(card.crest, row)
-            card.stance:SetText((stances[entry.stance] or stances.neutral) .. (entry.ruled and (" · " .. L("votre règle")) or ""))
-            local lines = {}
-            if (row.grudges or 0) > 0 then
-                lines[#lines + 1] = countForm(row.grudges, "%d membre vous doit quelque chose", "%d membres vous doivent quelque chose")
-            end
-            if (row.deaths or 0) + (row.aggressions or 0) > 0 then
-                lines[#lines + 1] = L("%d morts · %d agressions"):format(row.deaths or 0, row.aggressions or 0)
-            end
-            if (row.kills or 0) > 0 then lines[#lines + 1] = L("Vaincue %d fois"):format(row.kills) end
-            if (row.friends or 0) > 0 then lines[#lines + 1] = countForm(row.friends, "%d ami parmi eux", "%d amis parmi eux") end
-            card.lines:SetText(table.concat(lines, "\n"))
-            card:Show()
-        else
-            card:Hide()
-        end
-    end
-    page.empty:SetText(#guilds == 0 and L("Aucune guilde ne pèse encore dans votre livre.") or "")
-    page.all:SetText(#guilds > 0 and L("Tous les classements de guildes") or "")
-end
-
+-- The Guildes page and the guild's sheet are built in GuildPages.lua, loaded after this file.
 -- The guild's active members (owner 25/11): who uses the addon, which version, connected or when
 -- last heard, whether they share their fights. You first, then those connected, then the others.
 local MEMBER_ROWS = 8
@@ -2320,8 +2242,8 @@ local function buildRankings(host)
             if not item then return end
             if item.record then
                 openSheet(item.record)
-            elseif GL.ShowGuilds then
-                GL.ShowGuilds({ guild = item.name, realm = item.realm })
+            elseif R.OpenGuildSheet then
+                R.OpenGuildSheet(item.name, item.realm, item.faction)
             end
         end)
         page.rows[i] = row
@@ -3640,9 +3562,10 @@ R.HeadKit = { Alliance = { crest = "EcussonAlliance", field = "ChampAlliance", r
 -- the book's dark buttons, as in its left column, its words on the left, the kit's gold chevron on
 -- the right; under it, the choices in the guild journal's small menu. b.field is the kit's face,
 -- over the button's own (R.HeadKit).
-local function chooser(page, options, current, choose)
+local function chooser(page, options, current, choose, paper)
     local width = 168
-    local b = UI.button(page, "", 0, 0, width, nil, nil, false)
+    -- paper: the book's parchment button, for a page of plain paper (the Guildes page).
+    local b = UI.button(page, "", 0, 0, width, nil, nil, paper or false)
     -- Without the two clear pixels around the drawing (a sixteenth of this low texture's height).
     b.field = b:CreateTexture(nil, "ARTWORK", nil, 1)
     b.field:SetAllPoints()
@@ -3686,6 +3609,7 @@ local function chooser(page, options, current, choose)
     b:HookScript("OnHide", function() menu:Hide() end)
     return b
 end
+R.Chooser = chooser
 -- The page's border (owner, 28/11: the gold rules never met exactly, and the fourth flourish lay over
 -- the book's own ornament). One rule, drawn by one piece of the kit (the top edge, turned for the
 -- three other sides, so the four are alike), from corner to corner of a rectangle GAP inside the
@@ -4313,7 +4237,9 @@ local BOOKS = {
             { "rankings", "Amis", 2 }, { "rankings", "Guildes", "guild" } } },
     guild = { frame = "GrudgeLedgerGuild", nav = "guild",
         entries = { { "guildlog", "Journal de guilde" }, { "enemies", "Ennemis de la guilde" }, { "guilds", "Guildes" },
-            { "members", "Membres actifs" } } },
+            { "members", "Membres actifs" } },
+        -- A guild's sheet, reached from the Guildes page: no entry of its own, "Guildes" stays lit.
+        under = { guildsheet = "guilds" } },
 }
 -- The detailed tables live in UI.lua, next to the statistics they read; their figures go to the key
 -- figures of the left column, repainted whenever a filter of the page changes.
@@ -4323,14 +4249,17 @@ local function buildHonor(host)
     return page
 end
 local builders = { recap = function(host) return GL.Recap.BuildPage(host) end, honor = buildHonor, debts = buildDebts, rivals = buildRivals, lands = buildLands,
-    rankings = buildRankings, guildlog = buildGuildJournal, enemies = buildEnemies, guilds = buildGuilds, members = buildMembers }
+    rankings = buildRankings, guildlog = buildGuildJournal, enemies = buildEnemies, members = buildMembers,
+    guilds = function(host) return R.BuildGuilds(host) end, guildsheet = function(host) return R.BuildGuildSheet(host) end }
 local painters = { recap = function(page) GL.Recap.PaintPage(page) end, honor = function() GL.PaintHonorPage() end,
     debts = paintDebts, rivals = paintRivals, lands = paintLands,
-    rankings = paintRankings, guildlog = paintGuildJournal, enemies = paintEnemies, guilds = paintGuilds, members = paintMembers }
+    rankings = paintRankings, guildlog = paintGuildJournal, enemies = paintEnemies, members = paintMembers,
+    guilds = function(page) R.PaintGuilds(page) end, guildsheet = function(page) R.PaintGuildSheet(page) end }
 local pageBook = {}
 for key, spec in pairs(BOOKS) do
     for _, entry in ipairs(spec.entries) do pageBook[entry[1]] = key end
     for _, section in ipairs(spec.registry or {}) do pageBook[section[1]] = key end
+    for page in pairs(spec.under or {}) do pageBook[page] = key end
 end
 -- The pages reached through the Registre's sections, never from an entry of their own.
 local inRegistry = { honor = true, debts = true, rankings = true }
@@ -4460,6 +4389,7 @@ local function book(key)
     for _, section in ipairs(spec.registry or {}) do
         if not host.pages[section[1]] then host.pages[section[1]] = builders[section[1]](host) end
     end
+    for page in pairs(spec.under or {}) do host.pages[page] = builders[page](host) end
     f.host = host
     return f
 end
@@ -4585,7 +4515,8 @@ function R.Open(key)
             page:Hide()
         end
     end
-    for tabKey, tab in pairs(f.tabs) do UI.selectButton(tab, tabKey == f.page) end
+    local lit = BOOKS[bookKey].under and BOOKS[bookKey].under[f.page] or f.page
+    for tabKey, tab in pairs(f.tabs) do UI.selectButton(tab, tabKey == lit) end
     if f.tabs.registry then UI.selectButton(f.tabs.registry, inRegistry[f.page] == true) end
     if inRegistry[f.page] then f.registryLast = f.page end
     paintSections(f)

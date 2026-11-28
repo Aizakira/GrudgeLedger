@@ -39,6 +39,7 @@ Transport.lua
 Bounties.lua
 GuildMap.lua
 GuildStandings.lua
+GuildVerdicts.lua
 GuildRevocation.lua
 GuildProfiles.lua
 GuildProfilesUI.lua
@@ -57,5 +58,6 @@ RivalryRules.lua
 RivalryLines.lua
 RivalryLinesLocales.lua
 Relations.lua
+GuildPages.lua
 Recap.lua
 BountyUI.lua

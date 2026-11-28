@@ -4133,6 +4133,11 @@ SlashCmdList.GRUDGELEDGER = function(message)
     elseif command == "apercu" or command == "aperçu" or command == "preview" then
         -- The guild's enemies seen from a faction, with invented enemies (owner, 27/11).
         local side = (reason or ""):gsub("[A-Z]", string.lower)
+        -- The Guildes page with invented guilds (0.63.0): every state, before the guild has shared.
+        if side == "guildes" or side == "guilds" or side == "gilden" or side == "hermandades" or side == "guildas" then
+            if GL.RelationsPages and GL.RelationsPages.PreviewGuilds then GL.RelationsPages.PreviewGuilds(true) end
+            return
+        end
         if GL.RelationsPages and GL.RelationsPages.PreviewEnemies then
             GL.RelationsPages.PreviewEnemies(side == "alliance" and "alliance" or "horde")
         end

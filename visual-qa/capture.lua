@@ -741,6 +741,17 @@ function QA.capture(name)
                 }
             end
         end
+        if GL.GuildStandings then
+            -- The Guildes page and a guild's sheet, with the invented guilds of "/gl apercu guildes".
+            GL.GuildStandings.preview, GL.GuildStandings.previewed = (page == "guilds" or page == "guildsheet") or nil, nil
+            if page == "guildsheet" then
+                GL.RelationsPages.sheetGuild = { key = GL.GuildIdentity("Les Corbeaux de la Dernière Nuit", "Forever"),
+                    name = "Les Corbeaux de la Dernière Nuit", realm = "Forever", faction = "Horde" }
+                C_Map = C_Map or {}
+                local mapInfo = C_Map.GetMapInfo
+                C_Map.GetMapInfo = function(id) if id == 1434 then return { name = "Vallée de Strangleronce" } end return mapInfo and mapInfo(id) end
+            end
+        end
         if page == "rivals" then
             -- Six example rivals (invented names), fought this week, as the journal writes them.
             local at = GL.Now()
@@ -776,7 +787,9 @@ function QA.capture(name)
             local log = GrudgeLedgerGuild.host.pages.guildlog
             log.openFilters.scripts.OnClick(log.openFilters, "LeftButton")
         end
-        if page == "guildlog" or page == "enemies" or page == "guilds" or page == "members" then return GrudgeLedgerGuild end
+        if page == "guildlog" or page == "enemies" or page == "guilds" or page == "members" or page == "guildsheet" then
+            return GrudgeLedgerGuild
+        end
         return GrudgeLedgerRelations
     elseif name:find("^statistics") or name:find("^guild%-") then
         if name:find("%-small") then UIParent:SetSize(1024, 600) end

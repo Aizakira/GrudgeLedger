@@ -78,6 +78,9 @@ for name, expected_width, expected_height, transparent in (
     ("JournalGuilde/EnteteGravee.tga", 1024, 128, True), ("JournalGuilde/FleuronGauche.tga", 256, 32, True),
     ("JournalGuilde/FleuronDroit.tga", 256, 32, True), ("JournalGuilde/Fanion.tga", 32, 64, True),
     ("JournalGuilde/Victoire.tga", 64, 64, True), ("JournalGuilde/Mort.tga", 64, 64, True),
+    # The Guildes page (owner's kit, 28/11; tools/import_guild_register_kit.py).
+    ("Guildes/Fiche.tga", 512, 256, True), ("Guildes/FicheSelection.tga", 512, 256, True), ("Guildes/Pointe.tga", 32, 64, True),
+    ("Guildes/Champ.tga", 256, 32, True), ("Guildes/Etiquette.tga", 128, 32, True),
     *((f"Letters{name}.tga", 512, 256, True) for name in ("Hurlevent", "Chanteguerre", "Kaldorei", "Gnomeregan", "Karazhan", "Amani")),
     # The guild's enemies as wanted posters (owner's kit, 27/11; tools/import_wanted_kit.py).
     ("AvisRecherche/ToileAlliance.tga", 1024, 512, False), ("AvisRecherche/ToileHorde.tga", 1024, 512, False),

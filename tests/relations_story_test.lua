@@ -147,23 +147,64 @@ assert(lands:IsShown() and #R.Lands() == 1 and R.Lands()[1].zone == "Tanaris" an
 assert(lands.rows[1].zone:GetText() == "Tanaris" and lands.rows[1].counts:GetText() == "4 morts · 9 victoires" and not lands.rows[2]:IsShown())
 assert(lands.rows[1].who:GetText() == "Noni Vachementop ×3, Siro Siro", lands.rows[1].who:GetText())
 
--- Guilds, in the guild's book: without any guild known the page says so; "En guerre" needs your rule.
+-- Guilds, in the guild's book (0.63.0, GuildPages.lua): what the guild's members shared about the
+-- other guilds, never your own book alone. Without a guild nothing is shared, and the page says so.
 local g = R.OpenGuild("guilds")
 assert(g == GrudgeLedgerGuild and g.tabs.guilds.active and g.tabs.guildlog and g.tabs.enemies and not g.tabs.debts)
 local crests = g.host.pages.guilds
-assert(crests:IsShown() and #R.Guilds() == 0 and crests.empty:GetText():find("Aucune guilde", 1, true) and not crests.cards[1]:IsShown())
+assert(crests:IsShown() and crests.empty:GetText():find("Aucun membre", 1, true) and not crests.cards[1]:IsShown())
+-- Your own rule on a guild stays yours: it puts nothing on the guild's page by itself.
 local seen = person("Noni", "Vachementop", "0001")
 seen.guild, seen.guildSeenAt = "Ok Bodycount", now
 GL.Remember(seen)
-local known = R.Guilds()
-assert(#known == 1 and known[1].stance == "hostile" and not known[1].ruled, known[1] and known[1].stance)
 GL.SetGuildReaction("Ok Bodycount", "enemy")
-known = R.Guilds()
-assert(known[1].stance == "enemy" and known[1].ruled)
 R.Refresh()
-assert(crests.cards[1]:IsShown() and crests.cards[1].stance:GetText() == "En guerre · votre règle", crests.cards[1].stance:GetText())
-local drawn = crests.cards[1].crest.placed
-assert(drawn and drawn[1].letter == "O" and drawn[2].letter == "B" and R.Initials("ducks") == "D", "the crest draws OB")
+assert(not crests.cards[1]:IsShown(), "no guild, nothing shared: the page stays empty")
+-- With the invented guilds of "/gl apercu guildes": the worst first, a state on each card, the
+-- labels that fit, three figures, six cards a page.
+R.PreviewGuilds(true)
+local first = crests.cards[1]
+assert(first:IsShown() and first.name:GetText() == "Les Corbeaux de la Dernière Nuit" and first.badge.word:GetText() == "En guerre")
+assert(first.cells[1].value:GetText() == "5" and first.cells[1].label:GetText() == "membres touchés" and first.cells[2].value:GetText() == "14")
+assert(first.tagText ~= "" and crests.cards[6]:IsShown() and crests.count:GetText() == "Page 1 sur 2", crests.count:GetText())
+local drawn = first.crest.placed
+assert(drawn and drawn[1].letter == "C" and drawn[2].letter == "D" and R.Initials("ducks") == "D", "the crest draws CD")
+-- A view keeps its own: the friends, the most liked first.
+crests.view = 5
+R.Refresh()
+assert(first.name:GetText() == "Le Berger de la Bergerie" and first.badge.word:GetText() == "Alliée" and first.cells[1].label:GetText() == "voix pour")
+crests.view, crests.side = 1, 3
+R.Refresh()
+assert(first.badge.word:GetText() == "En guerre" and crests.count:GetText() == "", "the Horde's guilds fit one page")
+crests.side = 1
+-- The search.
+crests.query = "ducks"
+R.Refresh()
+assert(first.name:GetText() == "Ducks" and first.badge.word:GetText() == "Hostile" and not crests.cards[2]:IsShown())
+crests.query = nil
+R.Refresh()
+-- A card opens the guild's sheet: "Guildes" stays lit, the name is read, the reason is told.
+click(first)
+local sheet = g.host.pages.guildsheet
+assert(R.page == "guildsheet" and sheet:IsShown() and g.tabs.guilds.active, "the sheet lives under Guildes")
+assert(sheet.name:GetText() == "Les Corbeaux de la Dernière Nuit" and sheet.badge.word:GetText() == "En guerre")
+assert(sheet.reason:GetText() == "14 morts en 30 jours, dont 8 cette semaine, 5 membres touchés, 5 victoires en retour, 3 membres lui en veulent.",
+    sheet.reason:GetText())
+assert(sheet.hurt:GetText():find("Célestine (5)", 1, true) and sheet.hurt:GetText():find("Vous (1)", 1, true), sheet.hurt:GetText())
+assert(sheet.known[2].value:GetText() == "Shmigly Wins · 6 morts" and sheet.voices[2].value:GetText() == "3")
+-- An example writes nothing in your book.
+click(sheet.stances[1])
+assert(not GL.GetGuildRule("Les Corbeaux de la Dernière Nuit", "Forever"), "the example's buttons keep nothing")
+click(sheet.back)
+assert(R.page == "guilds")
+GL.GuildStandings.preview, GL.GuildStandings.previewed = nil, nil
+-- A guild no member spoke of still has a sheet, where your own opinion is given and read.
+R.OpenGuildSheet("Ok Bodycount")
+assert(sheet.badge.word:GetText() == "Sans histoire" and sheet.reason:GetText():find("Aucun membre", 1, true))
+assert(sheet.stances[3].active and not sheet.stances[1].active, "your rule (enemy) is the lit one")
+click(sheet.stances[2])
+assert(GL.GetGuildRule("Ok Bodycount").reaction == "warning" and sheet.stances[2].active)
+GL.SetGuildReaction("Ok Bodycount", "enemy")
 -- Articles, linking words and elisions are skipped, in every language; a name of such words keeps them.
 for name, initials in pairs({ ["Éclats d’Ombre"] = "ÉO", ["Les Corbeaux de la Dernière Nuit"] = "CD", ["La Compagnie du Lys"] = "CL",
     ["Les Veilleurs de l'Aube"] = "VA", ["The Order of Dawn"] = "OD", ["Los Hijos del Sol"] = "HS", ["Die Wächter"] = "W",
@@ -205,9 +246,8 @@ assert(rankings.group == 2 and f.sections[4].active and not f.sections[3].active
 for _, group in ipairs(rankings.groups) do
     for _, entry in ipairs(group.entries) do assert(entry[2] ~= "Adversaires les plus vaincus", "no repeat of the Adversaires") end
 end
--- The crests lead to the guild tab; a guild line shows its initials and your rule.
-click(g.tabs.guilds)
-click(crests.cards[1])
+-- Your own rankings of guilds, in the Registre; a guild line shows its initials and your rule.
+R.OpenRankings(true)
 assert(R.page == "rankings" and rankings.group == 3 and f.sections[5].active and rankings.rows[1].item.name == "Ok Bodycount"
     and rankings.rows[1].crest.placed and rankings.rows[1].crest.placed[2].letter == "B" and rankings.rows[1].initials:GetText() == "")
 -- The crest no longer tells the relation: the guild's name does, in the colour of your rule.

@@ -48,7 +48,8 @@ end
 local function said(at, guild, f)
     f = f or {}
     return table.concat({ at, "Realm", guild, f.faction or "H", f.deaths or 0, f.kills or 0, f.aggressions or 0, f.suffered or 0,
-        f.dealt or 0, f.friends or 0, f.grudges or 0, f.groups or 0, f.vote or "-", f.last or 0, f.mark or "" }, ";")
+        f.dealt or 0, f.friends or 0, f.grudges or 0, f.groups or 0, f.vote or "-", f.last or 0, f.mark or "", f.week or 0,
+        f.killers or 0, f.provoked or 0, f.packed or 0, f.since or 0, f.map or 0, f.top or "", f.topn or 0 }, ";")
 end
 local function lineOf(actor, guild)
     for _, p in ipairs(V.Lines()) do
@@ -64,10 +65,12 @@ end
 -- 1. Your line is read in your book: a death a week ago, an aggression six days ago, a victory
 -- yesterday against the same guild; a group and a declared opinion for another one.
 local start = now
-now = start - 7 * DAY
+now = start - 7 * DAY - 3600
 GL.RecordPvP(foe("Corbeau", "0001", "Les Corbeaux"), "death", "confirmed", "fixture", "d1")
 now = start - 6 * DAY
 GL.RecordAggression(foe("Corneille", "0002", "Les Corbeaux"), "confirmed", "fixture", "a1")
+-- A grudge is what you decided yourself: the aggressor is marked by hand.
+GL.SetReaction(foe("Corneille", "0002", "Les Corbeaux"), "enemy")
 now = start - 1 * DAY
 GL.RecordPvP(foe("Corbeau", "0001", "Les Corbeaux"), "kill", "confirmed", "fixture", "k1")
 -- The book keeps a group only with a player it knows, or of a guild you judged: the opinion first.
@@ -84,7 +87,10 @@ assert(crows and crows.mine and crows.deaths == 1 and crows.kills == 1 and crows
     "the fights of thirty days, the alt's death left out")
 assert(near(crows.suffered, 0.5 ^ (7 / 21) + 0.4 * 0.5 ^ (6 / 21)), "suffered: " .. crows.suffered)
 assert(near(crows.dealt, 0.5 ^ (1 / 21)), "dealt: " .. crows.dealt)
-assert(crows.grudges == 1 and crows.friends == 0 and crows.last == start - DAY, "the aggressor is a grudge")
+assert(crows.grudges == 1 and crows.friends == 0 and crows.last == start - DAY, "grudges: " .. crows.grudges)
+-- What gives the line its character: who killed you most, how many of them, since when.
+assert(crows.killers == 1 and crows.top == "Player-9-0001" and crows.topn == 1 and crows.since == start - 7 * DAY - 3600)
+assert(crows.provoked == 0 and crows.packed == 0 and crows.map == 0 and crows.week == 0, "a week and an hour ago: not this week's")
 assert(watch and watch.groups == 1 and watch.vote == "f" and watch.faction == "A" and watch.deaths == 0)
 assert(watch.friends == 0, "a member liked only through your rule on the guild is not counted twice")
 assert(crows.player == GL.GuildMap.OwnMark() and #crows.player == 8, "the line carries the player's mark")
@@ -105,6 +111,15 @@ assert(V.Publish() == 1 and lineOf(me, "Les Corbeaux").deaths == 2, "a new death
 assert(near(lineOf(me, "Les Corbeaux").suffered, 1 + 0.5 ^ (10 / 21) / 2 + 0.4 * 0.5 ^ (9 / 21)))
 drain()
 assert(count("GS;1;" .. me .. ";") == 1)
+sent = {}
+-- A death against a player whose guild nobody saw goes to no guild: it is counted apart.
+local errant = GL.IdentityFromName("Errant", "Test", "Player-9-0009")
+errant.faction = "Horde"
+GL.RecordPvP(errant, "death", "confirmed", "fixture", "d-errant")
+assert(V.Publish() == 1)
+local _, _, nobody = V.Summary()
+assert(nobody.deaths == 1 and not entry("?"), "the death without a guild is counted apart")
+drain()
 sent = {}
 
 -- 3. A member's line, heard from its author; malformed or out of bounds lines are refused.
@@ -151,7 +166,7 @@ hear("GS;1;" .. ally .. ";" .. said(now + 1, "La Meute", { deaths = 1, suffered 
 hear("GS;1;" .. alt .. ";" .. said(now + 1, "La Meute", { deaths = 2, suffered = 150, friends = 2, vote = "e", mark = "aaaaaaaa" }), "Allyalt-Realm")
 pack = entry("La Meute")
 assert(pack.members == 2 and pack.touched == 2 and pack.deaths == 4, "the alt is the same player: " .. pack.members)
-assert(pack.friends == 2 and pack.declaredAgainst == 1 and pack.declaredFor == 0, "ties and opinion counted once a player")
+assert(pack.friends == 2 and pack.contre == 1 and pack.pour == 0, "ties and opinion counted once a player")
 local list, sharing = V.Summary()
 assert(sharing == 3 and list[1].name == "La Meute", "three players share; the heaviest threat first")
 
@@ -185,7 +200,7 @@ sent = {}
 now = now + 60
 hear("Q", "Ally-Realm")
 drain(120)
-assert(count("R;GS;1;" .. me .. ";") == 2 and count("R;GS;1;" .. away .. ";") == 1, "the relay holds every member's lines")
+assert(count("R;GS;1;" .. me .. ";") == 3 and count("R;GS;1;" .. away .. ";") == 1, "the relay holds every member's lines")
 sent = {}
 now = now + 60
 hear("Q", "Allyalt-Realm")
@@ -205,8 +220,8 @@ assert(B.ShareFights(false))
 V.Publish()
 crows = lineOf(me, "Les Corbeaux")
 assert(crows.deaths == 0 and crows.kills == 0 and crows.suffered == 0 and crows.last == 0, "no fight leaves without the box")
--- Two grudges now: the aggressor, and the killer whose second death is not repaid.
-assert(crows.grudges == 2 and lineOf(me, "Les Veilleurs").vote == "f", "grudges: " .. crows.grudges)
+-- The killer is no grudge of yours until you say so: the fights already speak for themselves.
+assert(crows.grudges == 1 and lineOf(me, "Les Veilleurs").vote == "f", "grudges: " .. crows.grudges)
 -- Without either, the guild is asked to forget your lines.
 GL.SharedDossiers.ShareSocial(false)
 V.Publish()
@@ -215,7 +230,7 @@ drain()
 assert(count("GSX") == 1, "one withdrawal")
 assert(B.ShareFights(true))
 GL.SharedDossiers.ShareSocial(true)
-assert(V.Publish() == 2 and lineOf(me, "Les Corbeaux").deaths == 2)
+assert(V.Publish() == 3 and lineOf(me, "Les Corbeaux").deaths == 2)
 
 -- 11. An unchanged line is said again after thirty days; unsaid for sixty, a line leaves.
 drain()

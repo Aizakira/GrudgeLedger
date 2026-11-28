@@ -33,6 +33,11 @@ GL.Art = {
     GuildLogPennant = media .. "JournalGuilde\\Fanion",
     GuildLogVictory = media .. "JournalGuilde\\Victoire",
     GuildLogDeath = media .. "JournalGuilde\\Mort",
+    -- The Guildes page (owner's kit, 28/11; tools/import_guild_register_kit.py): the card and its gold
+    -- outline (the same cut, one over the other), the pointer, the parchment field, and the state's
+    -- label in grey, tinted by the game.
+    GuildCard = media .. "Guildes\\Fiche", GuildCardGold = media .. "Guildes\\FicheSelection",
+    GuildPointer = media .. "Guildes\\Pointe", GuildField = media .. "Guildes\\Champ", GuildLabel = media .. "Guildes\\Etiquette",
     -- The guild's enemies as wanted posters (owner's kit, 27/11): a picture is Wanted .. its name
     -- (ToileAlliance, PrimeGrande…). Each is a power-of-two texture stretched from its drawing:
     -- WantedRatio gives the width over height to draw it at (tools/import_wanted_kit.py prints them).
