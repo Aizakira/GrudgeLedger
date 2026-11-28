@@ -33,7 +33,7 @@ local f=GL.OpenBounties()
 -- The board (owner’s kit, 28/11 evening): the richest tall on the left, two wide on the right.
 assert(f.list:IsShown() and not f.detail:IsShown() and f.count==1 and f.cards[1]:IsShown() and f.cards[1].amount:GetText()=="Prime · 1 PO")
 assert(not f.rows[1]:IsShown() and not f.cards[2]:IsShown() and f.cards[1].kicker:GetText()=="RECHERCHÉ" and f.board:IsShown())
-assert(f.cards[1].ribbon:IsShown() and f.cards[1].open:IsShown() and f.cards[1].pins[1]:IsShown())
+assert(f.cards[1].ribbon:IsShown() and not f.cards[1].open and f.cards[1].pins[1]:IsShown() and not f.viewCycle.paper)
 assert(f.tally[1].label:GetText()=="Primes ouvertes" and f.tally[1].value:GetText()=="1" and f.tally[2].value:GetText()=="1 PO")
 assert(f.viewCycle:GetText()=="En cours · 1" and f.openFilters:GetText()=="Filtres" and f.heading:GetText()=="Primes de la guilde")
 assert(f.cards[1].lines[1]:GetText()=="0/1 victoires" and f.cards[1].lines[2]:GetText()=="Groupe · parts égales", f.cards[1].lines[2]:GetText())

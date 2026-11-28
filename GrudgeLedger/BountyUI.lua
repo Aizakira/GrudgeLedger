@@ -832,8 +832,6 @@ local function makeCard(parent)
     UI.journalFont(c.owner, "GameFontHighlight", 12, true)
     c.owner:SetJustifyH("CENTER")
     UI.oneLine(c.owner)
-    c.open = UI.button(c, L("Ouvrir le contrat"), 0, 0, 150, function() if c.entry then selectOrder(c.entry.id) end end, true, false)
-    c.open:SetHeight(26)
     c:SetScript("OnClick", function(self) if self.entry then selectOrder(self.entry.id) end end)
     c:SetScript("OnEnter", function(self)
         local o = self.entry
@@ -891,6 +889,12 @@ local function turn(texture, w, h, e, degrees, mirror)
     end
     texture:SetTexCoord(unpack(coords))
 end
+-- Where a point of a turned paper shows: (px, py) from the paper's middle, y down.
+local function turned(px, py, degrees)
+    local a = math.rad(degrees)
+    local c, s = math.cos(a), math.sin(a)
+    return c * px - s * py, s * px + c * py
+end
 local function place(region, c, x, y, w, h)
     region:ClearAllPoints()
     region:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(x + 0.5), -math.floor(y + 0.5))
@@ -931,23 +935,31 @@ local function layCard(c, o, spot, faction, first)
         pin:SetSize(math.floor(size * ratioPin + 0.5), size)
         pin:ClearAllPoints()
         local two = spot.tall or seed % 3 ~= 0
-        if two then
-            pin:SetPoint("CENTER", c, "TOPLEFT", (i == 1 and 0.12 or 0.88) * w, -math.max(6, h * 0.035))
-        else
-            pin:SetPoint("CENTER", c, "TOP", (seed % 7 - 3) * 2, -math.max(6, h * 0.035))
-        end
+        -- On the paper, under its top edge, clear of the curled corners (owner, 28/11: the tall
+        -- paper's nail floated beside it), and where the turned paper really is.
+        -- Under the red cartouche on the guild's richest, which covers the top edge.
+        local px = two and (i == 1 and -0.37 or 0.37) * w or (seed % 7 - 3) * 2
+        local py = -h / 2 + math.max(9, h * (spot.tall and (first and gold and 0.1 or 0.05) or 0.07))
+        local dx, dy = turned(px, py, spot.turn)
+        pin:SetPoint("CENTER", c, "CENTER", dx, -dy)
         if two or i == 1 then pin:Show() else pin:Hide() end
     end
     -- The guild's richest bounty wears its red cartouche above the paper.
     local rib = first and gold
     if rib then
-        local rw = math.floor(w * 0.74 + 0.5)
+        -- In the paper's own slant (owner, 28/11): turned like it, on its top edge.
+        local rw = math.floor(w * 0.78 + 0.5)
+        local rh = math.floor(rw / RATIO.CartoucheRouge + 0.5)
+        local re = math.max(4, math.floor(rw * 0.04 + 0.5))
+        local dx, dy = turned(0, -h / 2 + rh * 0.15, spot.turn)
         c.ribbon:ClearAllPoints()
-        c.ribbon:SetPoint("BOTTOM", c, "TOP", 0, -math.floor(h * 0.05))
-        c.ribbon:SetSize(rw, math.floor(rw / RATIO.CartoucheRouge + 0.5))
+        c.ribbon:SetPoint("CENTER", c, "CENTER", dx, -dy)
+        c.ribbon:SetSize(rw + 2 * re, rh + 2 * re)
+        turn(c.ribbon, rw, rh, re, spot.turn)
         c.ribbonWord:ClearAllPoints()
-        c.ribbonWord:SetPoint("CENTER", c.ribbon, "CENTER", 0, 0)
-        c.ribbonWord:SetSize(rw - 30, 18)
+        c.ribbonWord:SetPoint("CENTER", c, "CENTER", dx, -dy)
+        c.ribbonWord:SetSize(rw - 34, 18)
+        GL.Safe(c.ribbonWord.SetRotation, c.ribbonWord, -math.rad(spot.turn))
         UI.journalFont(c.ribbonWord, "GameFontNormalLarge", 14)
         c.ribbonWord:SetText(L("Plus forte prime"))
         c.ribbon:Show()
@@ -975,32 +987,26 @@ local function layCard(c, o, spot, faction, first)
         place(c.face, c, x0 + iw * 0.31, fy, side, side)
         c.sheet:ClearAllPoints()
         c.sheet:SetPoint("BOTTOMLEFT", c.face, "BOTTOMRIGHT", 10, 4)
-        local cy = fy + side + ih * 0.035
-        local cw = iw * 1.02
+        local cy = fy + side + ih * 0.03
+        local cw = iw * 1.08
         local ch = cw / RATIO.CartoucheOr
-        place(c.cartouche, c, x0 - iw * 0.01, cy, cw, ch)
-        place(c.amount, c, x0 + cw * 0.14, cy, cw * 0.72, ch)
-        UI.journalFont(c.amount, "GameFontNormalLarge", 20)
-        local ly, step = cy + ch + ih * 0.025, ih * 0.066
+        place(c.cartouche, c, x0 - iw * 0.04, cy, cw, ch)
+        place(c.amount, c, x0 - iw * 0.04 + cw * 0.1, cy, cw * 0.8, ch)
+        UI.journalFont(c.amount, "GameFontNormalLarge", 19)
+        local ly, step = cy + ch + ih * 0.03, ih * 0.07
         for i = 1, 4 do
             local y = ly + (i - 1) * step
             c.icons[i]:ClearAllPoints()
             c.icons[i]:SetPoint("CENTER", c, "TOPLEFT", x0 + iw * 0.07, -(y + step / 2))
             local isz = math.floor(step * 0.7 + 0.5)
             c.icons[i]:SetSize(math.floor(isz * math.min(1.3, ICON_RATIO[i]) + 0.5), math.floor(isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i] + 0.5))
-            place(c.lines[i], c, x0 + iw * 0.16, y, iw * 0.84, step)
-            UI.journalFont(c.lines[i], "GameFontHighlight", 14)
+            place(c.lines[i], c, x0 + iw * 0.15, y, iw * 0.88, step)
+            UI.journalFont(c.lines[i], "GameFontHighlight", 13)
         end
-        sheetY = ly + 4 * step + ih * 0.01
+        sheetY = ly + 4 * step + ih * 0.02
         place(c.ownerRule, c, x0 + iw * 0.1, sheetY, iw * 0.8, 1)
         place(c.owner, c, x0, sheetY + 2, iw, 16)
         UI.journalFont(c.owner, "GameFontHighlight", 12, true)
-        c.open:ClearAllPoints()
-        c.open:SetPoint("CENTER", c, "BOTTOM", 0, math.floor(h * 0.045))
-        c.open:SetWidth(math.floor(w * 0.66 + 0.5))
-        -- The book's red button, as on the kit's mockup.
-        UI.selectButton(c.open, true)
-        c.open:Show()
     else
         side = math.floor(ih * 0.44 + 0.5)
         local fy = tY + tH + ih * 0.03
@@ -1028,7 +1034,6 @@ local function layCard(c, o, spot, faction, first)
         place(c.ownerRule, c, rx + rw * 0.1, sheetY, rw * 0.8, 1)
         place(c.owner, c, rx, sheetY + 1, rw, 15)
         UI.journalFont(c.owner, "GameFontHighlight", 11, true)
-        c.open:Hide()
     end
     local pot = total(o)
     c.amount:SetText(gold and L("Prime · %s"):format(money(pot)) or L("Avis sans or"))
@@ -1125,6 +1130,22 @@ refresh=function()
     visible(f.iron,onBoard)
     for _,o in ipairs(f.ornaments) do visible(o,onBoard) end
     visible(f.lead,not onBoard)
+    visible(f.searchDark,onBoard)
+    for _,a in ipairs(f.arrows) do visible(a,onBoard) end
+    -- Dark controls on the wood, parchment ones on the paper pages.
+    for _,b in ipairs({f.viewCycle,f.openFilters}) do
+        b.paper=not onBoard
+        if b.shadow then visible(b.shadow,not onBoard) end
+    end
+    -- The page's arrows, dark on the wood.
+    f.prev.arrowTextureName="JournalReference"..(onBoard and "Dark" or "").."ArrowLeft"
+    f.next.arrowTextureName="JournalReference"..(onBoard and "Dark" or "").."ArrowRight"
+    f.prev.paper,f.next.paper=not onBoard,not onBoard
+    UI.selectButton(f.prev,false)
+    UI.selectButton(f.next,false)
+    f.search:SetTextColor(unpack(onBoard and t.paper or t.ink))
+    f.placeholder:SetTextColor(unpack(onBoard and t.muted or t.inkMuted))
+    f.glass:SetVertexColor(unpack(onBoard and {.85,.74,.52,1} or {.30,.19,.10,1}))
     f.heading:ClearAllPoints()
     f.search:ClearAllPoints()
     f.viewCycle:ClearAllPoints()
@@ -1133,21 +1154,22 @@ refresh=function()
     f.next:ClearAllPoints()
     f.page:ClearAllPoints()
     if onBoard then
-        f.heading:SetPoint("TOP",f.list,"TOP",0,-12)
-        f.heading:SetWidth(380)
+        f.heading:SetPoint("TOP",f.list,"TOP",0,-8)
+        f.heading:SetWidth(420)
+        f.heading:SetHeight(34)
         f.heading:SetJustifyH("CENTER")
-        f.heading:SetTextColor(.98,.88,.62)
-        UI.journalFont(f.heading,"GameFontNormalLarge",23)
-        local half=math.floor(math.min(380,(GL.Safe(f.heading.GetStringWidth,f.heading) or 220))/2+0.5)
+        f.heading:SetTextColor(.98,.90,.70)
+        UI.journalFont(f.heading,"GameFontNormalLarge",28)
+        local half=math.floor(math.min(420,(GL.Safe(f.heading.GetStringWidth,f.heading) or 260))/2+0.5)
         f.ornaments[1]:ClearAllPoints()
-        f.ornaments[1]:SetPoint("RIGHT",f.list,"TOP",-half-12,-27)
+        f.ornaments[1]:SetPoint("RIGHT",f.list,"TOP",-half-10,-26)
         f.ornaments[2]:ClearAllPoints()
-        f.ornaments[2]:SetPoint("LEFT",f.list,"TOP",half+12,-27)
-        f.search:SetPoint("TOPLEFT",58,-46)
-        f.search:SetWidth(250)
-        f.viewCycle:SetPoint("TOPLEFT",318,-46)
-        f.viewCycle:SetWidth(150)
-        f.openFilters:SetPoint("TOPLEFT",478,-46)
+        f.ornaments[2]:SetPoint("LEFT",f.list,"TOP",half+10,-26)
+        f.search:SetPoint("TOPLEFT",64,-48)
+        f.search:SetWidth(262)
+        f.viewCycle:SetPoint("TOPLEFT",336,-48)
+        f.viewCycle:SetWidth(132)
+        f.openFilters:SetPoint("TOPLEFT",478,-48)
         f.openFilters:SetWidth(132)
         f.prev:SetPoint("TOPLEFT",230,-474)
         f.next:SetPoint("TOPLEFT",402,-474)
@@ -1156,6 +1178,7 @@ refresh=function()
     else
         f.heading:SetPoint("TOPLEFT",26,-18)
         f.heading:SetWidth(600)
+        f.heading:SetHeight(30)
         f.heading:SetJustifyH("LEFT")
         f.heading:SetTextColor(unpack(t.ink))
         UI.journalFont(f.heading,"GameFontNormalLarge",21)
@@ -1407,13 +1430,25 @@ local function build()
     f.iron=list:CreateTexture(nil,"BORDER",nil,1)
     f.iron:SetTexture(BOARD.."CadreFer")
     f.iron:SetAllPoints(f.board)
+    -- The board's dark skin for the search, over its parchment one, and the gold arrows of the choices.
+    f.searchDark=f.search:CreateTexture(nil,"BACKGROUND",nil,4)
+    f.searchDark:SetAllPoints()
+    f.searchDark:SetTexture(media.."JournalReferenceField")
+    f.arrows={}
+    for i,b in ipairs({f.viewCycle,f.openFilters}) do
+        local a=b:CreateTexture(nil,"OVERLAY",nil,2)
+        a:SetTexture((GL.Art and GL.Art.Wanted or "").."Chevron")
+        a:SetSize(12,7)
+        a:SetPoint("RIGHT",-11,-1)
+        f.arrows[i]=a
+    end
     f.ornaments={}
     for i=1,2 do
         local o=list:CreateTexture(nil,"ARTWORK")
         o:SetTexture(BOARD.."Ornements")
         -- Each half of the drawing on its side of the title, whatever the title's length.
         o:SetTexCoord(i==1 and 2/1024 or 0.58,i==1 and 0.42 or 1022/1024,2/32,30/32)
-        o:SetSize(150,6)
+        o:SetSize(128,8)
         f.ornaments[i]=o
     end
     f.cards={}
