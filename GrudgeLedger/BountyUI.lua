@@ -740,7 +740,7 @@ local TALL = { Alliance = { "Humain", "ElfeNuit", "ElfeSang", "Aerien", "Roublar
 local WIDE = { Alliance = "PapierHumainLarge", Horde = "PapierTaurenLarge" }
 local NAILS = { "ClouSimpleFace", "ClouSimpleGauche", "ClouSimpleDroite", "*ClouFace", "*ClouGauche", "*ClouDroite" }
 local splitShort = { winner = L("Groupe · au vainqueur"), equal = L("Groupe · parts égales") }
-local souvenirLines = { none = L("Sans souvenir demandé"), screenshot = L("Souvenir : capture d’écran"), video = L("Souvenir : vidéo") }
+local souvenirLines = { none = L("Sans souvenir demandé"), screenshot = L("Souvenir : capture"), video = L("Souvenir : vidéo") }
 local function cardLines(o)
     return {
         L("%d/%d victoires"):format(B.Progress(o), o.quota or 1),
@@ -849,10 +849,12 @@ local function makeCard(parent)
             GameTooltip:AddLine(L("Souvenir facultatif : %s."):format(souvenirs[o.souvenir] or souvenirs.none), 0.8, 0.8, 0.8, true)
         end
         if o.note and o.note ~= "" then GameTooltip:AddLine(UI.plain(o.note), 0.9, 0.9, 0.9, true) end
-        GameTooltip:AddLine(L("Un clic ouvre le contrat."), 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(L("Un clic ouvre le contrat."), 0, 1, 0, true)
         GameTooltip:Show()
     end)
     c:SetScript("OnLeave", function(self)
+        -- Over the portrait or "Fiche" the pointer is still on the paper: it stays lifted.
+        if GL.Safe(self.IsMouseOver, self) == true then return end
         self.title:SetTextColor(unpack(t.ink))
         if self.at then
             self:ClearAllPoints()
@@ -863,10 +865,10 @@ local function makeCard(parent)
     return c
 end
 -- A name on one line, smaller if need be; past 85 % of its size, on two lines (never cut).
-local function fitName(label, name, biggest)
+local function fitName(label, name, biggest, smallest)
     GL.Safe(label.SetWordWrap, label, false)
     label:SetText(name)
-    local size, least = biggest, math.floor(biggest * 0.85)
+    local size, least = biggest, smallest or math.floor(biggest * 0.85)
     UI.journalFont(label, "GameFontNormalLarge", size)
     while size > least and (GL.Safe(label.GetStringWidth, label) or 0) > label:GetWidth() - 2 do
         size = size - 1
@@ -895,10 +897,45 @@ local function turned(px, py, degrees)
     local c, s = math.cos(a), math.sin(a)
     return c * px - s * py, s * px + c * py
 end
-local function place(region, c, x, y, w, h)
-    region:ClearAllPoints()
-    region:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(x + 0.5), -math.floor(y + 0.5))
-    if w then region:SetSize(math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))) end
+-- The angle drawn into each paper (measured once on its silhouette, 28/11): the writing turns by
+-- it as well as by the paper's own turn on the board, so that it follows the paper (owner, 28/11).
+local DRAWN = {
+    AfficheAerienGrande = 0.2, PrimeAerienGrande = 0.6, AfficheDemonisteGrande = -0.6, PrimeDemonisteGrande = -0.6,
+    PrimeElfeSangGrande = 0.2, AfficheHumainGrande = -1.2, PrimeHumainGrande = -1.2, AfficheMortVivantGrande = -0.8,
+    PrimeMortVivantGrande = -0.8, AfficheRoublardGrande = -0.2, PrimeRoublardGrande = -0.2, AfficheTaurenGrande = -0.6,
+    PrimeTaurenGrande = -0.6, PapierOrcGrand = -0.2, PapierHumainLarge = -0.4, PapierTaurenLarge = -1.4,
+}
+-- Every piece of a poster is first laid out straight, written down here (its middle, its size),
+-- then the whole poster turns at once (owner, 28/11: "tu crées l'affiche, et ensuite tu fais une
+-- rotation avec elle"): each piece moves around the paper's middle and turns by the same angle. The
+-- game cannot turn a frame, only its pictures and its words: a button ("Fiche") moves with the
+-- paper and stays upright; the portrait's picture and frame turn.
+local function lay(c, region, x, y, w, h, upright)
+    c.laid[#c.laid + 1] = { region = region, x = x + w / 2, y = y + h / 2, w = w, h = h, upright = upright }
+end
+local function spin(c, w, h, degrees)
+    local a = math.rad(degrees)
+    for _, piece in ipairs(c.laid) do
+        local region, x, pw = piece.region, piece.x, piece.w
+        -- The game turns a line about its own middle: a line shorter than its field, set to the left,
+        -- gets a field of its own length first (as the enemies' posters do). Never narrower than the
+        -- line: a field too narrow shows nothing.
+        local line = region.GetStringWidth and GL.Safe(region.GetStringWidth, region)
+        local justify = region.GetJustifyH and GL.Safe(region.GetJustifyH, region)
+        if type(line) == "number" and line > 0 and line + 6 < pw and justify == "LEFT" then
+            x = x - pw / 2 + (line + 6) / 2
+            pw = line + 6
+        end
+        local dx, dy = turned(x - w / 2, piece.y - h / 2, degrees)
+        region:ClearAllPoints()
+        region:SetPoint("CENTER", c, "CENTER", math.floor(dx + 0.5), -math.floor(dy + 0.5))
+        region:SetSize(math.max(1, math.floor(pw + 0.5)), math.max(1, math.floor(piece.h + 0.5)))
+        if not piece.upright then GL.Safe(region.SetRotation, region, -a) end
+    end
+    -- The portrait: its picture and its frame turn on the portrait's own middle.
+    for _, art in ipairs({ c.face.raceIcon, c.face.portraitRim, c.face.portraitBack }) do
+        if art then GL.Safe(art.SetRotation, art, -a) end
+    end
 end
 -- Lays one poster out: tall (the page's richest) or wide; first: the guild's richest of all.
 local function layCard(c, o, spot, faction, first)
@@ -915,53 +952,45 @@ local function layCard(c, o, spot, faction, first)
     turn(c.paper, w, h, e, spot.turn, spot.mirror)
     -- A notice without gold on a gold-only paper of the board: a paler, plainer paper.
     local plainBoard = not gold and texture:find("Primes\\Papier", 1, true)
-    c.paper:SetVertexColor(plainBoard and 0.93 or 1, plainBoard and 0.88 or 1, plainBoard and 0.78 or 1, 1)
+    -- The enemies' tall papers are paler than the board's: warmed, the richest never looks the poorest
+    -- (design critique, 28/11).
+    local warm = spot.tall and not plainBoard
+    c.paper:SetVertexColor(plainBoard and 0.93 or 1, plainBoard and 0.88 or warm and 0.93 or 1, plainBoard and 0.78 or warm and 0.80 or 1, 1)
     c.light:SetTexture(texture)
     c.light:SetAllPoints(c.paper)
     turn(c.light, w, h, e, spot.turn, spot.mirror)
+    local name = texture:match("([^\\]+)$")
+    local drawn = DRAWN[name] or 0
+    local most = spot.tall and 2.5 or 1.5
+    local angle = math.max(-most, math.min(most, spot.turn + (spot.mirror and -drawn or drawn)))
+    c.laid = {}
     local x0, y0 = zone[1] * w, zone[2] * h
     local iw, ih = w * (1 - zone[1] - zone[3]), h * (1 - zone[2] - zone[4])
-    -- Straight writing on a turned paper keeps off the corners the turn moves.
-    local s = math.abs(math.sin(math.rad(spot.turn)))
-    x0, iw, y0, ih = x0 + ih * s / 4, iw - ih * s / 2, y0 + iw * s / 4, ih - iw * s / 2
-    -- The nails: one or two, of the board's and the posters' own, by the bounty.
+    local bottom = y0 + ih
+    -- The nails: one or two, of the board's and the posters' own, by the bounty; on the paper,
+    -- under its top edge, clear of the curled corners, and where the turned paper really is.
     local seed = hash(tostring(o.id))
+    local two = spot.tall or seed % 3 ~= 0
     for i, pin in ipairs(c.pins) do
-        local name = NAILS[(seed + i * 3) % #NAILS + 1]
-        local file = name:sub(1, 1) == "*" and wanted() .. name:sub(2) or BOARD .. name
-        local ratioPin = RATIO[name] or GL.Art and GL.Art.WantedRatio and GL.Art.WantedRatio[name:sub(2)] or 0.8
+        local nail = NAILS[(seed + i * 3) % #NAILS + 1]
+        local file = nail:sub(1, 1) == "*" and wanted() .. nail:sub(2) or BOARD .. nail
+        local ratioPin = RATIO[nail] or GL.Art and GL.Art.WantedRatio and GL.Art.WantedRatio[nail:sub(2)] or 0.8
         local size = math.floor(math.max(17, w * 0.075) + 0.5)
         pin:SetTexture(file)
-        pin:SetSize(math.floor(size * ratioPin + 0.5), size)
-        pin:ClearAllPoints()
-        local two = spot.tall or seed % 3 ~= 0
-        -- On the paper, under its top edge, clear of the curled corners (owner, 28/11: the tall
-        -- paper's nail floated beside it), and where the turned paper really is.
-        -- Under the red cartouche on the guild's richest, which covers the top edge.
         local px = two and (i == 1 and -0.37 or 0.37) * w or (seed % 7 - 3) * 2
         local py = -h / 2 + math.max(9, h * (spot.tall and (first and gold and 0.1 or 0.05) or 0.07))
-        local dx, dy = turned(px, py, spot.turn)
-        pin:SetPoint("CENTER", c, "CENTER", dx, -dy)
+        lay(c, pin, w / 2 + px - size * ratioPin / 2, h / 2 + py - size / 2, size * ratioPin, size, true)
         if two or i == 1 then pin:Show() else pin:Hide() end
     end
-    -- The guild's richest bounty wears its red cartouche above the paper.
-    local rib = first and gold
-    if rib then
-        -- In the paper's own slant (owner, 28/11): turned like it, on its top edge.
-        local rw = math.floor(w * 0.78 + 0.5)
-        local rh = math.floor(rw / RATIO.CartoucheRouge + 0.5)
-        local re = math.max(4, math.floor(rw * 0.04 + 0.5))
-        local dx, dy = turned(0, -h / 2 + rh * 0.15, spot.turn)
-        c.ribbon:ClearAllPoints()
-        c.ribbon:SetPoint("CENTER", c, "CENTER", dx, -dy)
-        c.ribbon:SetSize(rw + 2 * re, rh + 2 * re)
-        turn(c.ribbon, rw, rh, re, spot.turn)
-        c.ribbonWord:ClearAllPoints()
-        c.ribbonWord:SetPoint("CENTER", c, "CENTER", dx, -dy)
-        c.ribbonWord:SetSize(rw - 34, 18)
-        GL.Safe(c.ribbonWord.SetRotation, c.ribbonWord, -math.rad(spot.turn))
+    -- The guild's richest bounty wears its red cartouche on the paper's top edge.
+    if first and gold then
+        local rw = w * 0.78
+        local rh = rw / RATIO.CartoucheRouge
+        c.ribbon:SetTexCoord(2 / 512, 510 / 512, 2 / 128, 126 / 128)
+        lay(c, c.ribbon, (w - rw) / 2, -rh * 0.35, rw, rh)
         UI.journalFont(c.ribbonWord, "GameFontNormalLarge", 14)
         c.ribbonWord:SetText(L("Plus forte prime"))
+        lay(c, c.ribbonWord, (w - rw) / 2 + 17, -rh * 0.35 + (rh - 18) / 2, rw - 34, 18)
         c.ribbon:Show()
         c.ribbonWord:Show()
     else
@@ -971,79 +1000,82 @@ local function layCard(c, o, spot, faction, first)
     local big = spot.tall
     c.kicker:SetText(L("RECHERCHÉ"))
     UI.journalFont(c.kicker, "GameFontNormalLarge", big and 14 or 12)
-    local kw = math.floor(math.min(iw * (big and 0.62 or 0.42), (GL.Safe(c.kicker.GetStringWidth, c.kicker) or 60) + 34) + 0.5)
-    local kh = math.floor(kw / RATIO.MarqueRecherche * 1.25 + 0.5)
+    local kw = math.min(iw * (big and 0.62 or 0.42), (GL.Safe(c.kicker.GetStringWidth, c.kicker) or 60) + 34)
+    -- A wide paper keeps its height for its lines: a thinner mark there.
+    local kh = kw / RATIO.MarqueRecherche * (big and 1.25 or 0.8)
     local ky = y0 + (big and ih * 0.02 or 0)
-    place(c.mark, c, x0 + (iw - kw) / 2, ky, kw, kh)
-    place(c.kicker, c, x0 + (iw - kw) / 2 + 6, ky, kw - 12, kh)
+    lay(c, c.mark, x0 + (iw - kw) / 2, ky, kw, kh)
+    lay(c, c.kicker, x0 + (iw - kw) / 2 + 6, ky, kw - 12, kh)
     local tY = ky + kh + 2
-    local tH = big and ih * 0.13 or ih * 0.17
-    place(c.title, c, x0, tY, iw, tH)
-    c.titleSize = big and 23 or 18
-    local side, sheetY
+    local tH = big and ih * 0.13 or ih * 0.13
+    c.title:SetSize(iw, tH)
+    -- The tall one's name on one line down to 18 (its field holds one line of 26), then on two.
+    fitName(c.title, UI.plain(o.name), big and 26 or 18, big and 18 or nil)
+    lay(c, c.title, x0, tY, iw, tH)
+    local ownerH = big and 16 or 15
     if big then
-        side = math.floor(iw * 0.38 + 0.5)
+        local side = iw * 0.40
         local fy = tY + tH + ih * 0.015
-        place(c.face, c, x0 + iw * 0.31, fy, side, side)
-        c.sheet:ClearAllPoints()
-        c.sheet:SetPoint("BOTTOMLEFT", c.face, "BOTTOMRIGHT", 10, 4)
+        lay(c, c.face, x0 + iw * 0.20, fy, side, side, true)
+        lay(c, c.sheet, math.min(x0 + iw * 0.20 + side + 8, x0 + iw - 64), fy + side - 26, 64, 22, true)
         local cy = fy + side + ih * 0.03
         local cw = iw * 1.08
         local ch = cw / RATIO.CartoucheOr
-        place(c.cartouche, c, x0 - iw * 0.04, cy, cw, ch)
-        place(c.amount, c, x0 - iw * 0.04 + cw * 0.1, cy, cw * 0.8, ch)
-        UI.journalFont(c.amount, "GameFontNormalLarge", 19)
-        local ly, step = cy + ch + ih * 0.03, ih * 0.07
+        lay(c, c.cartouche, x0 - iw * 0.04, cy, cw, ch)
+        UI.journalFont(c.amount, "GameFontNormalLarge", 21)
+        lay(c, c.amount, x0 - iw * 0.04 + cw * 0.1, cy, cw * 0.8, ch)
+        local ly = cy + ch + ih * 0.03
+        local step = math.min(ih * 0.07, (bottom - ownerH - 6 - ly) / 4)
         for i = 1, 4 do
             local y = ly + (i - 1) * step
-            c.icons[i]:ClearAllPoints()
-            c.icons[i]:SetPoint("CENTER", c, "TOPLEFT", x0 + iw * 0.07, -(y + step / 2))
-            local isz = math.floor(step * 0.7 + 0.5)
-            c.icons[i]:SetSize(math.floor(isz * math.min(1.3, ICON_RATIO[i]) + 0.5), math.floor(isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i] + 0.5))
-            place(c.lines[i], c, x0 + iw * 0.15, y, iw * 0.88, step)
+            local isz = step * 0.7
+            local iwid, iht = isz * math.min(1.3, ICON_RATIO[i]), isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i]
+            lay(c, c.icons[i], x0 + iw * 0.07 - iwid / 2, y + (step - iht) / 2, iwid, iht)
             UI.journalFont(c.lines[i], "GameFontHighlight", 13)
+            lay(c, c.lines[i], x0 + iw * 0.15, y, iw * 0.88, step)
         end
-        sheetY = ly + 4 * step + ih * 0.02
-        place(c.ownerRule, c, x0 + iw * 0.1, sheetY, iw * 0.8, 1)
-        place(c.owner, c, x0, sheetY + 2, iw, 16)
+        local oy = ly + 4 * step + 4
+        lay(c, c.ownerRule, x0 + iw * 0.1, oy, iw * 0.8, 1)
         UI.journalFont(c.owner, "GameFontHighlight", 12, true)
+        lay(c, c.owner, x0, oy + 2, iw, ownerH)
     else
-        side = math.floor(ih * 0.44 + 0.5)
-        local fy = tY + tH + ih * 0.03
-        place(c.face, c, x0 + iw * 0.03, fy, side, side)
-        c.sheet:ClearAllPoints()
-        c.sheet:SetPoint("TOP", c.face, "BOTTOM", 0, -4)
+        local side = ih * 0.44
+        local fy = tY + tH + ih * 0.02
+        lay(c, c.face, x0 + iw * 0.03, fy, side, side, true)
+        lay(c, c.sheet, x0 + iw * 0.03 + (side - 64) / 2, fy + side + 4, 64, 22, true)
         local rx = x0 + iw * 0.03 + side + iw * 0.05
         local rw = x0 + iw - rx
-        local ch = math.min(ih * 0.2, rw / RATIO.CartoucheOr)
+        local ch = math.min(ih * 0.16, rw / RATIO.CartoucheOr)
         local cw = ch * RATIO.CartoucheOr
-        place(c.cartouche, c, rx + (rw - cw) / 2, fy - ih * 0.02, cw, ch)
-        place(c.amount, c, rx + (rw - cw) / 2 + cw * 0.14, fy - ih * 0.02, cw * 0.72, ch)
+        local cy = fy - ih * 0.02
+        lay(c, c.cartouche, rx + (rw - cw) / 2, cy, cw, ch)
         UI.journalFont(c.amount, "GameFontNormalLarge", 16)
-        local ly, step = fy - ih * 0.02 + ch + ih * 0.012, ih * 0.094
+        lay(c, c.amount, rx + (rw - cw) / 2 + cw * 0.12, cy, cw * 0.76, ch)
+        -- The four lines and the signature end inside the printed frame (owner, 28/11: the
+        -- signature ran over it).
+        local ly = cy + ch + ih * 0.01
+        local step = (bottom - ownerH - 2 - ly) / 4
         for i = 1, 4 do
             local y = ly + (i - 1) * step
-            c.icons[i]:ClearAllPoints()
-            c.icons[i]:SetPoint("CENTER", c, "TOPLEFT", rx + 8, -(y + step / 2))
-            local isz = math.floor(step * 0.72 + 0.5)
-            c.icons[i]:SetSize(math.floor(isz * math.min(1.3, ICON_RATIO[i]) + 0.5), math.floor(isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i] + 0.5))
-            place(c.lines[i], c, rx + 20, y, rw - 20, step)
+            local isz = step * 0.72
+            local iwid, iht = isz * math.min(1.3, ICON_RATIO[i]), isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i]
+            lay(c, c.icons[i], rx + 8 - iwid / 2, y + (step - iht) / 2, iwid, iht)
             UI.journalFont(c.lines[i], "GameFontHighlight", 12)
+            lay(c, c.lines[i], rx + 20, y, rw - 20, step)
         end
-        sheetY = ly + 4 * step + ih * 0.005
-        place(c.ownerRule, c, rx + rw * 0.1, sheetY, rw * 0.8, 1)
-        place(c.owner, c, rx, sheetY + 1, rw, 15)
-        UI.journalFont(c.owner, "GameFontHighlight", 11, true)
+        UI.journalFont(c.owner, "GameFontHighlight", 12, true)
+        lay(c, c.ownerRule, rx + rw * 0.1, bottom - ownerH - 1, rw * 0.8, 1)
+        lay(c, c.owner, rx, bottom - ownerH, rw, ownerH)
     end
     local pot = total(o)
     c.amount:SetText(gold and L("Prime · %s"):format(money(pot)) or L("Avis sans or"))
     GL.Safe(c.cartouche.SetDesaturated, c.cartouche, not gold)
-    fitName(c.title, UI.plain(o.name), c.titleSize)
     GL.PaintBookPortrait(c.face, contact(o.target) or { guid = o.target, fullName = o.name })
     for i, line in ipairs(cardLines(o)) do c.lines[i]:SetText(line) end
     local none = not o.souvenir or o.souvenir == "none"
     c.lines[4]:SetTextColor(unpack(none and t.inkMuted or t.ink))
     c.owner:SetText(L("par %s"):format(UI.plain(who(o.owner))))
+    spin(c, w, h, angle)
 end
 -- The board of a page: the richest tall on the left, the two others wide on the right, the second
 -- over the third's top and the first's edge. Turns and nudges come from the bounties, so a page
@@ -1165,16 +1197,18 @@ refresh=function()
         f.ornaments[1]:SetPoint("RIGHT",f.list,"TOP",-half-10,-26)
         f.ornaments[2]:ClearAllPoints()
         f.ornaments[2]:SetPoint("LEFT",f.list,"TOP",half+10,-26)
-        f.search:SetPoint("TOPLEFT",64,-48)
-        f.search:SetWidth(262)
-        f.viewCycle:SetPoint("TOPLEFT",336,-48)
-        f.viewCycle:SetWidth(132)
-        f.openFilters:SetPoint("TOPLEFT",478,-48)
-        f.openFilters:SetWidth(132)
+        -- Across the board, between its iron posts (owner, 28/11).
+        f.search:SetPoint("TOPLEFT",44,-48)
+        f.search:SetWidth(302)
+        f.viewCycle:SetPoint("TOPLEFT",354,-48)
+        f.viewCycle:SetWidth(140)
+        f.openFilters:SetPoint("TOPLEFT",502,-48)
+        f.openFilters:SetWidth(118)
         f.prev:SetPoint("TOPLEFT",230,-474)
         f.next:SetPoint("TOPLEFT",402,-474)
         f.page:SetPoint("TOPLEFT",262,-480)
         f.page:SetTextColor(.95,.86,.66)
+        UI.journalFont(f.page,"GameFontHighlight",15)
     else
         f.heading:SetPoint("TOPLEFT",26,-18)
         f.heading:SetWidth(600)
@@ -1192,6 +1226,7 @@ refresh=function()
         f.next:SetPoint("TOPLEFT",402,-464)
         f.page:SetPoint("TOPLEFT",262,-470)
         f.page:SetTextColor(unpack(t.inkMuted))
+        UI.journalFont(f.page,"GameFontHighlight",12)
     end
     -- The contracts turn by whole pages; the lines by the list's own steps.
     f.offset=cards and math.max(0,math.min(f.offset,math.floor(math.max(0,#list-1)/CARDS)*CARDS))
