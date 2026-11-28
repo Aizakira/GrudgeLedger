@@ -4126,6 +4126,9 @@ SlashCmdList.GRUDGELEDGER = function(message)
     elseif command == "chronique" then GL.ShowJournal("history")
     elseif command == "primes" or command == "bounties" then GL.OpenBounties()
     elseif command == "guildes" then GL.ShowStatistics("guilds")
+    elseif command == "avis" then
+        -- What the guild's members shared about the other guilds, in the chat (0.63.0, to measure).
+        if GL.GuildStandings then GL.GuildStandings.Report() end
     elseif command == "guide" then GL.ShowGuide()
     elseif command == "apercu" or command == "aperçu" or command == "preview" then
         -- The guild's enemies seen from a faction, with invented enemies (owner, 27/11).

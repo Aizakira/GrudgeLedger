@@ -405,6 +405,17 @@ function M.Player(sender, value)
         rememberMember(sender, nil, value)
     end
 end
+-- The mark of the player behind a member, for the guild standings (one voice a player): yours, and
+-- the one a member announced, this session or before.
+function M.OwnMark()
+    local s = scope()
+    return type(s) == "table" and playerMark(s) or nil
+end
+function M.MarkOf(id)
+    local s = scope()
+    local known = type(s) == "table" and type(s.addonMembers) == "table" and s.addonMembers[id]
+    return players[id] or (type(known) == "table" and known.mark) or nil
+end
 -- How many players, and how many characters, were heard with the addon this session, you included.
 -- A member on a version without the mark counts as one player.
 function M.Players()

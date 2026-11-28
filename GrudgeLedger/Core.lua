@@ -862,6 +862,8 @@ local function guildIdentity(value, realm)
     name, realm = cleanName(name), cleanName(realm) or cleanName(GL.Safe(GetRealmName)) or "Forever"
     if name then return realm:lower() .. ":" .. name:lower(), name, realm end
 end
+-- A guild's key, clean name and realm, for the modules that speak of guilds (GuildStandings.lua).
+GL.GuildIdentity = guildIdentity
 -- The key of the guild of the character you play, or nil without a guild.
 function GL.OwnGuildKey()
     local name, _, _, realm = GL.Safe(GetGuildInfo, "player")

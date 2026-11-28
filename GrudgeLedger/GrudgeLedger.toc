@@ -38,6 +38,7 @@ DruidRadar.lua
 Transport.lua
 Bounties.lua
 GuildMap.lua
+GuildStandings.lua
 GuildRevocation.lua
 GuildProfiles.lua
 GuildProfilesUI.lua
