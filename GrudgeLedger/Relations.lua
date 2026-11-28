@@ -4227,8 +4227,8 @@ local BOOKS = {
         registry = { { "honor", "Adversaires" }, { "debts", "Dettes" }, { "rankings", "Menaces", 1 },
             { "rankings", "Amis", 2 }, { "rankings", "Guildes", "guild" } } },
     guild = { frame = "GrudgeLedgerGuild", nav = "guild",
-        entries = { { "guildlog", "Journal de guilde" }, { "enemies", "Ennemis de la guilde" }, { "guilds", "Guildes" },
-            { "members", "Membres actifs" } },
+        entries = { { "guildlog", "Journal de guilde", "journal-guilde" }, { "enemies", "Ennemis de la guilde", "ennemis-guilde" },
+            { "guilds", "Guildes", "guildes" }, { "members", "Membres actifs", "membres-actifs" } },
         -- A guild's sheet, reached from the Guildes page: no entry of its own, "Guildes" stays lit.
         under = { guildsheet = "guilds" } },
 }
@@ -4268,21 +4268,8 @@ local function book(key)
         local page = entry[1]
         local tab = UI.button(f, L(entry[2]), 38, -158 - (i - 1) * 36, 168, function()
             if page == "registry" then R.Open(f.registryLast or "honor") else R.Open(page) end
-        end, true)
+        end, true, nil, entry[3])
         tab:SetHeight(30)
-        -- Each entry of Relations carries its icon (the owner's kit, 25/11): 18 units near the left
-        -- edge; the label moves right just enough to clear it.
-        if entry[3] then
-            tab.icon = tab:CreateTexture(nil, "OVERLAY")
-            tab.icon:SetTexture(GL.Art.EntryIcon .. entry[3])
-            tab.icon:SetSize(18, 18)
-            tab.icon:SetPoint("LEFT", 8, 0)
-            if tab.caption then
-                tab.caption:ClearAllPoints()
-                tab.caption:SetPoint("CENTER", 10, 0)
-                tab.caption:SetSize(168 - 48, 22)
-            end
-        end
         f.tabs[page] = tab
     end
     -- The Registre's sections, under its entry, shown while one of them is open.
@@ -4319,6 +4306,7 @@ local function book(key)
         cell.label = UI.label(cell, "", nil, 0, -3, 126)
         GL.Safe(cell.label.SetWordWrap, cell.label, false)
         UI.journalFont(cell.label, "GameFontHighlight", 11)
+        UI.oneLine(cell.label)
         cell.label:SetTextColor(unpack(UI.theme.brass))
         cell.value = UI.label(cell, "", nil, 122, 0, 44)
         UI.journalFont(cell.value, "GameFontNormalLarge", 13)

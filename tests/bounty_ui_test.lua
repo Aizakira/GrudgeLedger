@@ -4,7 +4,7 @@ local now=1800000000
 GetServerTime=function() return now end
 GetNormalizedRealmName=function() return "Realm" end
 mock.units.player.guild="Test Guild"
-for _,name in ipairs({"Core","UITheme","UI","Transport","Bounties","DossierEquipment","DossierPanels","PlayerDossier","BountyUI"}) do
+for _,name in ipairs({"Core","Art","UITheme","UI","Transport","Bounties","DossierEquipment","DossierPanels","PlayerDossier","BountyUI"}) do
     assert(loadfile(TEST_ROOT.."/"..name..".lua"))("GrudgeLedger")
 end
 local GL=GrudgeLedger
@@ -26,7 +26,32 @@ assert(not GL.ContactBountyMode(GL.Get(ally)))
 assert(GL.ContactBountyMode(GL.Get(a))=="create")
 
 assert(GL.Bounties.Post(b.guid,b.fullName,10000))
-local f=GL.OpenBounties()
+local f
+-- Primes uses the same icon slot as Relations, including the creation entry.
+do
+    -- ponytail: capture construction calls; this fixture's GetPoint is a placeholder and SetTexture keeps no value.
+    local regions = getmetatable(UIParent).__index
+    local setPoint, setTexture = regions.SetPoint, regions.SetTexture
+    function regions:SetPoint(...)
+        setPoint(self, ...)
+        self.sidebarAt = { ... }
+    end
+    function regions:SetTexture(value)
+        setTexture(self, value)
+        self.sidebarTexture = value
+    end
+    f = GL.OpenBounties()
+    regions.SetPoint, regions.SetTexture = setPoint, setTexture
+    for _, entry in ipairs({ { f.activeTab, "a-chasser" }, { f.historyTab, "historique" }, { f.new, "nouvelle-prime" } }) do
+        local tab, name = entry[1], entry[2]
+        assert(tab.icon and tab.icon.sidebarTexture == "Interface\\AddOns\\GrudgeLedger\\Media\\RelationsCarte\\" .. name, name)
+        assert(tab.icon:GetWidth() == 18 and tab.icon:GetHeight() == 18, name .. ": icon size")
+        local iconAt, captionAt = tab.icon.sidebarAt, tab.caption.sidebarAt
+        assert(iconAt[1] == "LEFT" and iconAt[2] == 8 and iconAt[3] == 0, name .. ": icon anchor")
+        assert(tab.caption.fitInset == 48 and tab.caption:GetWidth() == tab:GetWidth() - 48, name .. ": caption room")
+        assert(captionAt[1] == "CENTER" and captionAt[2] == 10 and captionAt[3] == 0, name .. ": caption anchor")
+    end
+end
 -- The narrow book (0.56.0): the lists and the key figures on the left, the list on the page, the
 -- Journal's three controls above it. A click on a line opens the contract.
 -- The bounties to hunt are contracts (owner's kit, 28/11): three a page, the richest in the middle.
@@ -35,6 +60,16 @@ assert(f.list:IsShown() and not f.detail:IsShown() and f.count==1 and f.cards[1]
 assert(not f.rows[1]:IsShown() and not f.cards[2]:IsShown() and f.cards[1].kicker:GetText()=="RECHERCHÉ" and f.board:IsShown())
 assert(f.cards[1].ribbon:IsShown() and not f.cards[1].open and f.cards[1].pins[1]:IsShown() and not f.viewCycle.paper)
 assert(f.tally[1].label:GetText()=="Primes ouvertes" and f.tally[1].value:GetText()=="1" and f.tally[2].value:GetText()=="1 PO")
+-- Long translations must fit the key figures' existing label column.
+do
+    local label = f.tally[1].label
+    local previous = label:GetText()
+    function label:GetStringWidth() return #self:GetText() * self.font[2] * 0.6 end
+    label:SetText("Recompensas abiertas")
+    assert(label:GetStringWidth() <= label:GetWidth() - 2, "the Spanish bounty label fits its column")
+    label:SetText(previous)
+    label.GetStringWidth = nil
+end
 assert(f.viewCycle:GetText()=="En cours · 1" and f.openFilters:GetText()=="Filtres" and f.heading:GetText()=="Primes de la guilde")
 assert(f.cards[1].lines[1]:GetText()=="0/1 victoires" and f.cards[1].lines[2]:GetText()=="Groupe · parts égales", f.cards[1].lines[2]:GetText())
 assert(f.cards[1].lines[3]:GetText():find("Échéance",1,true) and f.cards[1].lines[4]:GetText()=="Sans souvenir demandé")

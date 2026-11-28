@@ -184,7 +184,7 @@ local function inReferenceTree(frame)
     end
     return false
 end
-local function button(parent, text, x, y, width, callback, selectable, paper)
+local function button(parent, text, x, y, width, callback, selectable, paper, entryIcon)
     local b = CreateFrame("Button", nil, parent)
     -- In the Relations and Guilde book, a control on a page (not on the window's leather) is a parchment one.
     if paper == nil and not parent.referenceTree and inReferenceTree(parent) then paper = true end
@@ -250,6 +250,17 @@ local function button(parent, text, x, y, width, callback, selectable, paper)
     caption:ClearAllPoints()
     caption:SetPoint("CENTER")
     caption:SetSize(width - 14, 22)
+    -- All book entries share the Relations icon slot; fitting uses the remaining caption width.
+    if entryIcon then
+        b.icon = b:CreateTexture(nil, "OVERLAY")
+        b.icon:SetTexture(GL.Art.EntryIcon .. entryIcon)
+        b.icon:SetSize(18, 18)
+        b.icon:SetPoint("LEFT", 8, 0)
+        caption:ClearAllPoints()
+        caption:SetPoint("CENTER", 10, 0)
+        caption:SetSize(width - 48, 22)
+        caption.fitInset = 48
+    end
     caption:SetJustifyH("CENTER")
     GL.Safe(caption.SetJustifyV, caption, "MIDDLE")
     GL.Safe(caption.SetWordWrap, caption, false)

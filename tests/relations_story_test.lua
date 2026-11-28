@@ -151,6 +151,30 @@ assert(lands.rows[1].who:GetText() == "Noni Vachementop ×3, Siro Siro", lands.r
 -- other guilds, never your own book alone. Without a guild nothing is shared, and the page says so.
 local g = R.OpenGuild("guilds")
 assert(g == GrudgeLedgerGuild and g.tabs.guilds.active and g.tabs.guildlog and g.tabs.enemies and not g.tabs.debts)
+-- Long translations must fit the key figures' existing label column.
+do
+    local label = g.tally[4].label
+    local previous = label:GetText()
+    function label:GetStringWidth() return #self:GetText() * self.font[2] * 0.6 end
+    label:SetText("Miembros que comparten")
+    assert(label:GetStringWidth() <= label:GetWidth() - 2, "the Spanish guild label fits its column")
+    label:SetText(previous)
+    label.GetStringWidth = nil
+end
+-- Relations and Guilde use the same icon slot and leave its space out of caption fitting.
+do
+    for _, entry in ipairs({ { f.tabs.recap, "bilan" }, { f.tabs.rivals, "rivalites" }, { f.tabs.lands, "carte" },
+        { f.tabs.registry, "tableaux-detailles" }, { g.tabs.guildlog, "journal-guilde" }, { g.tabs.enemies, "ennemis-guilde" },
+        { g.tabs.guilds, "guildes" }, { g.tabs.members, "membres-actifs" } }) do
+        local tab, name = entry[1], entry[2]
+        assert(tab.icon and tab.icon.texture == "Interface\\AddOns\\GrudgeLedger\\Media\\RelationsCarte\\" .. name, name)
+        assert(tab.icon:GetWidth() == 18 and tab.icon:GetHeight() == 18, name .. ": icon size")
+        assert(tab.icon.at[1] == "LEFT" and tab.icon.at[2] == 8 and tab.icon.at[3] == 0, name .. ": icon anchor")
+        assert(tab.caption.fitInset == 48 and tab.caption:GetWidth() == tab:GetWidth() - 48, name .. ": caption room")
+        assert(tab.caption.at[1] == "CENTER" and tab.caption.at[2] == 10 and tab.caption.at[3] == 0, name .. ": caption anchor")
+    end
+    for _, section in ipairs(f.sections) do assert(not section.icon, "Registre sections keep their plain labels") end
+end
 local crests = g.host.pages.guilds
 assert(crests:IsShown() and crests.empty:GetText():find("Aucun membre", 1, true) and not crests.cards[1]:IsShown())
 -- Your own rule on a guild stays yours: it puts nothing on the guild's page by itself.
