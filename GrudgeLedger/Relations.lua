@@ -1016,9 +1016,28 @@ local function buildMembers(host)
     band:SetPoint("TOPLEFT", X(26), -84)
     band:SetSize(S(540), 22)
     band:SetColorTexture(0.44, 0.28, 0.13, 0.18)
-    page.columnName = Panels.Text(page, X(30), -88, S(300), 12, false, UI.theme.inkMuted)
-    page.columnSeen = Panels.Text(page, X(416), -88, S(146), 12, false, UI.theme.inkMuted)
+    page.columnName = Panels.Text(page, X(32), -88, S(270), 12, false, UI.theme.inkMuted)
+    page.columnSeen = Panels.Text(page, X(418), -88, S(146), 12, false, UI.theme.inkMuted)
     page.columnSeen:SetJustifyH("RIGHT")
+    -- What each member shared these seven days (owner, 28/11: a glance at who shares a lot, never a
+    -- judgement): two columns of plain numbers between the name and the date, each under its heading,
+    -- the same for everyone, you included; nothing where there is nothing (design critique, 28/11:
+    -- a word like "rien" next to a name reads as a verdict, and numbers in a sentence do not line
+    -- up). The headings say what they count when the pointer is on them.
+    page.columnFights = Panels.Text(page, X(312), -88, S(84), 12, false, UI.theme.inkMuted)
+    page.columnPosted = Panels.Text(page, X(398), -88, S(70), 12, false, UI.theme.inkMuted)
+    page.sharedHelp = CreateFrame("Frame", nil, page)
+    page.sharedHelp:SetPoint("TOPLEFT", X(308), -84)
+    page.sharedHelp:SetSize(S(164), 22)
+    page.sharedHelp:EnableMouse(true)
+    page.sharedHelp:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L("Partagé avec la guilde ces 7 derniers jours : ses combats, ses avis de recherche et ses primes."), 1, 1, 1, 1, true)
+        GameTooltip:AddLine(L("40+ : l’addon garde au plus 40 combats par membre."), 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    page.sharedHelp:SetScript("OnLeave", function(self) if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
     page.rows = {}
     for i = 1, MEMBER_ROWS do
         local row = CreateFrame("Frame", nil, page)
@@ -1029,11 +1048,13 @@ local function buildMembers(host)
         rule:SetPoint("BOTTOMRIGHT")
         rule:SetHeight(1)
         rule:SetColorTexture(0.49, 0.32, 0.13, 0.32)
-        row.name = Panels.Text(row, S(6), -4, S(330), 14, true)
+        row.name = Panels.Text(row, S(6), -4, S(270), 14, true)
+        row.fights = Panels.Text(row, S(286), -6, S(80), 12)
+        row.posted = Panels.Text(row, S(372), -6, S(52), 12)
         GL.Safe(row.name.SetWordWrap, row.name, false)
         row.meta = Panels.Text(row, S(6), -23, S(390), 11, false, UI.theme.inkMuted)
         GL.Safe(row.meta.SetWordWrap, row.meta, false)
-        row.seen = Panels.Text(row, S(396), -12, S(142), 14, true)
+        row.seen = Panels.Text(row, S(428), -4, S(110), 14, true)
         row.seen:SetJustifyH("RIGHT")
         page.rows[i] = row
     end
@@ -1056,9 +1077,13 @@ local function paintMembers(page)
     local list = GL.GuildMap and GL.GuildMap.Members and GL.GuildMap.Members() or {}
     local current = 0
     for _, m in ipairs(list) do if m.current then current = current + 1 end end
-    page.lead:SetText(#list > 0 and L("Les membres dont l’addon a parlé ces 60 derniers jours : %d à jour sur %d."):format(current, #list) or "")
+    -- Said on the page itself: nobody is watched by a table everyone reads alike.
+    page.lead:SetText(#list > 0 and L("Les membres dont l’addon a parlé ces 60 derniers jours : %d à jour sur %d."):format(current, #list)
+        .. " " .. L("Chacun voit ce tableau à l’identique.") or "")
     page.columnName:SetText(L("Membre"))
     page.columnSeen:SetText(L("Vu"))
+    page.columnFights:SetText(L("Combats · 7 j"))
+    page.columnPosted:SetText(L("Avis · 7 j"))
     -- The first name heard for each player mark: alts say whose they are.
     local firstOfMark = {}
     for _, m in ipairs(list) do
@@ -1068,7 +1093,10 @@ local function paintMembers(page)
     for i, row in ipairs(page.rows) do
         local m = list[page.offset + i]
         if m then
-            Panels.Fit(row.name, UI.plain(m.you and (m.name .. " · " .. L("Vous")) or m.name), S(330), 14, 10, true)
+            Panels.Fit(row.name, UI.plain(m.you and (m.name .. " · " .. L("Vous")) or m.name), S(270), 14, 10, true)
+            -- "40+": the addon keeps forty fights of a member, there may have been more.
+            row.fights:SetText((m.fights or 0) > 0 and m.fights .. (m.more and "+" or "") or "")
+            row.posted:SetText((m.posted or 0) > 0 and tostring(m.posted) or "")
             local parts = {}
             if m.version then
                 parts[#parts + 1] = (m.current and L("Version %s · à jour") or L("Version %s · ancienne version")):format(m.version)
@@ -1080,8 +1108,11 @@ local function paintMembers(page)
             if main and main ~= m then parts[#parts + 1] = L("même joueur que %s"):format(UI.plain(main.name)) end
             Panels.Fit(row.meta, table.concat(parts, " · "), S(390), 11, 8)
             row.meta:SetTextColor(unpack(m.version and not m.current and UI.theme.red or UI.theme.inkMuted))
+            -- Connected stands out, in bold and a green dark enough to read on the paper; a date is
+            -- plain (design critique, 28/11: "il y a 12 j" weighed as much as the member's name).
+            UI.journalFont(row.seen, m.online and "GameFontNormalLarge" or "GameFontHighlight", m.online and 14 or 13)
             row.seen:SetText(m.online and L("En ligne") or heardSince(m.at))
-            row.seen:SetTextColor(unpack(m.online and { 0.18, 0.42, 0.20 } or UI.theme.ink))
+            row.seen:SetTextColor(unpack(m.online and { 0.13, 0.36, 0.15 } or UI.theme.ink))
             row:Show()
         else
             row:Hide()
@@ -2473,6 +2504,13 @@ local function elapsed(at)
     if delta < 86400 then return L("il y a %d h"):format(math.floor(delta / 3600)) end
     return L("il y a %d j"):format(math.floor(delta / 86400))
 end
+-- The same, short: "2 h", "3 j", for a line that has no room for more.
+local function brief(at)
+    local delta = math.max(0, GL.Now() - at)
+    if delta < 3600 then return L("%d min"):format(math.max(1, math.floor(delta / 60))) end
+    if delta < 86400 then return L("%d h"):format(math.floor(delta / 3600)) end
+    return L("%d j"):format(math.floor(delta / 86400))
+end
 -- Shortens a name on a character boundary, for the buttons of the panel.
 local function short(text, most)
     local out, count = {}, 0
@@ -3027,8 +3065,10 @@ function R.VictimNames(enemy, most)
         -- An example's names, cut like real ones.
         local names = {}
         for name in enemy.previewVictims:gmatch("[^,]+") do names[#names + 1] = name:match("^%s*(.-)%s*$") end
-        local text = table.concat(names, ", ", 1, math.min(most, #names))
-        if #names > most then text = text .. "\194\160" .. L("+%d"):format(#names - most) end
+        local shown = math.min(most, #names)
+        local others = math.max(#names, enemy.members or 0) - shown
+        local text = table.concat(names, ", ", 1, shown)
+        if others > 0 then text = text .. "\194\160" .. L("+%d"):format(others) end
         return text
     end
     local order = {}
@@ -3428,6 +3468,11 @@ local function buildPoster(page, index)
     p.figures = { posterFigure(p, "IconeMembres"), posterFigure(p, "IconeCrane"), posterFigure(p, "IconeLieu") }
     p.figures[3].italic = true
     p.seen = p.figures[3].words
+    -- What is written at a poster's foot stays above every nail and medal (design critique on the
+    -- owner's capture, 28/11: the nail of the poster below hid a bounty's amount): the ribbon, its
+    -- words and its seal live in a frame over the badges; the stamp too (placePoster).
+    p.foot = CreateFrame("Frame", nil, p)
+    p.foot:SetAllPoints()
     -- The cold-trail stamp: in the ribbon's place, or across the portrait when a ribbon is there.
     p.stamp = CreateFrame("Frame", nil, p)
     p.stamp:SetSize(100, 25)
@@ -3437,13 +3482,13 @@ local function buildPoster(page, index)
     p.stamp.words = Panels.Text(p.stamp, 8, -5, 84, style.label + 1, true, STAMP_INK)
     p.stamp.words:SetJustifyH("CENTER")
     p.stamp.words:SetDrawLayer("OVERLAY", 7)
-    p.ribbon = wantedTexture(p, "ARTWORK", 3, "Bandeau")
-    p.prize = Panels.Text(p, 0, 0, 100, style.label + 2, true, MEDAL_IVORY)
+    p.ribbon = wantedTexture(p.foot, "ARTWORK", 3, "Bandeau")
+    p.prize = Panels.Text(p.foot, 0, 0, 100, style.label + 2, true, MEDAL_IVORY)
     p.prize:ClearAllPoints()
     p.prize:SetPoint("CENTER", p.ribbon, "CENTER", -6, 1)
     p.prize:SetJustifyH("CENTER")
     p.prize:SetDrawLayer("OVERLAY", 7)
-    p.seal = wantedTexture(p, "OVERLAY", 4, "SceauPrime")
+    p.seal = wantedTexture(p.foot, "OVERLAY", 4, "SceauPrime")
     p.seal:SetPoint("CENTER", p.ribbon, "RIGHT", -8, 0)
     -- The whole paper takes the clicks, the portrait included (owner, 27/11: no button): a click opens
     -- the sheet, a right click posts a notice.
@@ -3575,8 +3620,10 @@ local function placePoster(page, p, spot)
     -- The poster's own layers follow it when it moves above or under a neighbour: the portrait just
     -- over the paper, the stamp over the portrait, the click area over everything.
     local level = GL.Safe(p.GetFrameLevel, p) or 1
+    local above = (GL.Safe(page.GetFrameLevel, page) or 1) + 140
     GL.Safe(p.face.SetFrameLevel, p.face, level + 1)
-    GL.Safe(p.stamp.SetFrameLevel, p.stamp, level + 8)
+    GL.Safe(p.foot.SetFrameLevel, p.foot, above)
+    GL.Safe(p.stamp.SetFrameLevel, p.stamp, above + 1)
     p.hit:ClearAllPoints()
     p.hit:SetAllPoints()
     GL.Safe(p.hit.SetFrameLevel, p.hit, level + 15)
@@ -3803,7 +3850,8 @@ local function figureTexts(p, enemy)
     local killed = enemy.members > 1 and L("membres tués") or L("membre tué")
     if p.kind ~= "hero" then return { enemy.members, victims or killed, victims and R.VictimNames(enemy, 1) } end
     return { enemy.members, killed },
-        victims and { "", victims } or { enemy.deaths, enemy.deaths > 1 and L("morts infligées") or L("mort infligée") }
+        victims and { "", victims, R.VictimNames(enemy, 2) }
+            or { enemy.deaths, enemy.deaths > 1 and L("morts infligées") or L("mort infligée") }
 end
 -- force: the scale and the portrait's side the small posters share (paintEnemies), so the four
 -- look alike. Returns the scale and the side used.
@@ -3857,7 +3905,10 @@ local function paintPoster(page, p, enemy, rank, spot, open, gold, force)
     local info = mapInfo(enemy.mapID)
     p.where = info and type(info.name) == "string" and UI.plain(info.name) or nil
     -- Where the guild last met them, and when (owner, 27/11: where to hunt them).
-    local third = { "", p.where and p.where .. " · " .. elapsed(enemy.last) or elapsed(enemy.last) }
+    -- Without "il y a" where the whole does not keep to its line (design critique on the owner's
+    -- capture, 28/11: "Vallée de Strangleronce · il y a 1 j" ran over three lines).
+    local third = { "", p.where and p.where .. " · " .. elapsed(enemy.last) or elapsed(enemy.last),
+        p.where and p.where .. " · " .. brief(enemy.last) or nil }
     p.kills = enemy.kills > 0 and L("vaincu %d fois par la guilde"):format(enemy.kills) or nil
     p.deaths = enemy.deaths .. " " .. (enemy.deaths > 1 and L("morts infligées") or L("mort infligée"))
     local stamped = enemy.avenged or GL.Now() - enemy.last > COLD_AFTER
@@ -3886,6 +3937,12 @@ local function paintPoster(page, p, enemy, rank, spot, open, gold, force)
         local prizeW = p.band and p.ribbon:GetWidth() * 0.68 or p.ribbon:GetWidth() - (coin and 40 or 26)
         p.prize:SetWidth(prizeW)
         fit(p.prize, prize, prizeW, base.label + 2, 7, true, not p.band and 0.6)
+        -- In the ribbon's middle whatever the words' own height: a field as tall as the ribbon, its
+        -- words on one line at its middle (design critique, 28/11: a notice's words sat on the
+        -- ribbon's upper edge).
+        GL.Safe(p.prize.SetWordWrap, p.prize, false)
+        GL.Safe(p.prize.SetJustifyV, p.prize, "MIDDLE")
+        p.prize:SetHeight(p.ribbon:GetHeight())
         floor = floor + p.ribbon:GetHeight() + 3
         if gold > 0 and not p.band then p.seal:Show() else p.seal:Hide() end
     else

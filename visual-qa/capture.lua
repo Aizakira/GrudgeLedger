@@ -730,10 +730,13 @@ function QA.capture(name)
             local at = GL.Now()
             GL.GuildMap.Members = function()
                 return {
-                    { id = "Player-1-QA000000", name = "Testeur Exemple", version = "0.62.1", current = true, online = true, at = at, shares = true, mark = "a1", you = true },
-                    { id = "Player-1-QA000001", name = "Célestine Longuebrise", version = "0.62.1", current = true, online = true, at = at, shares = true, mark = "b2" },
+                    { id = "Player-1-QA000000", name = "Testeur Exemple", version = "0.62.1", current = true, online = true, at = at, shares = true, mark = "a1", you = true,
+                        fights = 6, posted = 1 },
+                    { id = "Player-1-QA000001", name = "Célestine Longuebrise", version = "0.62.1", current = true, online = true, at = at, shares = true, mark = "b2",
+                        fights = 40, more = true, posted = 12 },
                     { id = "Player-1-QA000002", name = "Aubin Clairval", version = "0.62.1", current = true, online = false, at = at - 7200, shares = false, mark = "b2" },
-                    { id = "Player-1-QA000003", name = "Isabeau Clairfeuille", version = "0.58.11", current = false, online = false, at = at - 3 * 86400, shares = true, mark = "c3" },
+                    { id = "Player-1-QA000003", name = "Isabeau Clairfeuille", version = "0.58.11", current = false, online = false, at = at - 3 * 86400, shares = true, mark = "c3",
+                        fights = 1, posted = 0 },
                     { id = "Player-1-QA000004", name = "Gaspard Rougelune", online = false, at = at - 12 * 86400, shares = false },
                 }
             end

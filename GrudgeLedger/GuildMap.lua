@@ -521,13 +521,30 @@ function M.Members()
         if type(entry) ~= "table" then all[id] = { at = at }
         elseif at > (tonumber(entry.at) or 0) then all[id] = { at = at, v = entry.v, mark = entry.mark } end
     end
+    -- What each member shared these seven days (owner, 28/11: a glance at who shares a lot, a plain
+    -- count, never a judgement): the fights kept from them, the bounties and notices they posted.
+    -- Counted on what is already here, nothing is asked of anyone. more: every fight kept from them
+    -- is that recent and PER_MEMBER are kept, so there may have been others.
+    local week = now - 7 * DAY
+    local posted = B and B.Posted and B.Posted(week) or {}
+    local function shared(id)
+        local kept = type(s.places) == "table" and type(s.places[id]) == "table" and s.places[id] or {}
+        local fights = 0
+        for _, text in ipairs(kept) do
+            local at = read(text)
+            if at and at >= week then fights = fights + 1 end
+        end
+        return fights, fights >= PER_MEMBER, posted[id] or 0
+    end
     for id, entry in pairs(all) do
         if type(entry) ~= "table" or now - (tonumber(entry.at) or 0) > MEMBER_DAYS * DAY
             or (B and B.IsMember and B.RosterKnown and B.RosterKnown() and not B.IsMember(id)) then
             known[id] = nil
         elseif id ~= me then
             local version = versions[id] or entry.v
-            list[#list + 1] = { id = id, name = B and B.MemberName and B.MemberName(id) or id, version = version,
+            local fights, more, notices = shared(id)
+            list[#list + 1] = { fights = fights, more = more, posted = notices,
+                id = id, name = B and B.MemberName and B.MemberName(id) or id, version = version,
                 current = version ~= nil and not older(version, GL.version), online = B and B.Online and B.Online(id) or false,
                 at = heard[id] or entry.at, shares = type(s.places) == "table" and s.places[id] ~= nil, mark = players[id] or entry.mark }
         end
@@ -539,6 +556,7 @@ function M.Members()
     end)
     local mine = { id = me, name = B and B.MemberName and B.MemberName(me) or me, version = GL.version, current = true,
         online = true, at = now, shares = on(s, me), mark = playerMark(s), you = true }
+    mine.fights, mine.more, mine.posted = shared(me)
     table.insert(list, 1, mine)
     return list
 end

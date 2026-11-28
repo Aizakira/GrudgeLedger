@@ -112,6 +112,24 @@ for _, m in ipairs(GL.GuildMap.Members()) do if m.id == relayer then listed = m 
 assert(listed and listed.version == "0.58.11" and not listed.current and listed.name == "Relayer-Realm", "the member is listed with an old version")
 assert(GL.Bounties.GuildScope().addonMembers[relayer].v == "0.58.11", "kept in the guild's space")
 assert(GL.GuildMap.Members()[1].you, "you come first")
+-- 28/11: what a member shared these seven days, counted on what is already kept: the fights of the
+-- week (an older one does not count), the bounties and notices posted (an old one does not count).
+local function member(id)
+    for _, m in ipairs(GL.GuildMap.Members()) do if m.id == id then return m end end
+end
+local before = member(relayer)
+s.places = s.places or {}
+s.places[relayer] = { (now - 600) .. ";1;500;500;d;;", (now - 8 * 86400) .. ";1;500;500;k;;" }
+s.events[relayer .. ":777"] = table.concat({ "A", relayer, 777, now - 3600, "Player-1-target01", "0", "Cible" }, ";")
+s.events[relayer .. ":778"] = table.concat({ "A", relayer, 778, now - 9 * 86400, "Player-1-target02", "0", "Cible" }, ";")
+local after = member(relayer)
+assert(after.fights == 1 and not after.more and after.posted == before.posted + 1, after.fights .. " fights, " .. after.posted .. " posted")
+-- Forty fights are kept from a member: when all are of the week, there may have been more.
+local forty = {}
+for i = 1, 40 do forty[i] = (now - i * 60) .. ";1;500;500;d;;" end
+s.places[relayer] = forty
+assert(member(relayer).fights == 40 and member(relayer).more, "forty kept, maybe more")
+s.places[relayer], s.events[relayer .. ":777"], s.events[relayer .. ":778"] = nil, nil, nil
 -- Members heard before 0.62.1 were never written down: they are found in what their addon left,
 -- here the bounty events of the absent member and a card of the connected one (owner report 25/11).
 s.journal = s.journal or { cards = {} }

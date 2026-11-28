@@ -38,6 +38,18 @@ function B.Authors()
     end
     return found
 end
+-- How many bounties and notices each member posted since a date (the members' page, owner 28/11:
+-- a glance at who posts a lot). Read each time, never stored.
+function B.Posted(since)
+    local s=B.GuildScope and B.GuildScope()
+    local found={}
+    for _,raw in pairs(type(s)=="table" and type(s.events)=="table" and s.events or {}) do
+        local e=unpackEvent(raw,true)
+        local posting=e and (e.kind=="O" or e.kind=="A" or e.kind=="N")
+        if posting and e.time>=since then found[e.actor]=(found[e.actor] or 0)+1 end
+    end
+    return found
+end
 -- What one member may keep in your book over the 38 days of the log, and the guild's fight counts.
 local MAX_MEMBER_EVENTS,MAX_SCORE_TARGETS,MAX_SCORE_ACTORS=600,1500,60
 local function guid(s)

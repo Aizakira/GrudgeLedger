@@ -691,10 +691,32 @@ do
     assert(R.VictimNames({ previewVictims = "Aubin, Célestine, Isabeau" }, 2) == "Aubin, Célestine\194\160+1")
     assert(R.VictimNames({ previewVictims = "Aubin, Célestine, Isabeau" }, 1) == "Aubin\194\160+2")
     assert(R.VictimNames({ previewVictims = "Rotkäpp" }, 2) == "Rotkäpp")
+    -- An example with more members killed than names counts the others.
+    assert(R.VictimNames({ previewVictims = "Isabeau", members = 3 }, 2) == "Isabeau\194\160+2")
     gb:Hide()
     assert(R.preview == nil, "closing the book ends the preview")
     R.OpenGuild("enemies")
     assert(enemies.previewNote:GetText() == "" and hero.name:GetText() == "Bad Guy")
+    -- Membres actifs (owner, 28/11): what each member shared these seven days, plain numbers under two
+    -- headings, "40+" where the addon keeps no more, nothing written for a member who shared nothing.
+    local realMembers = GL.GuildMap.Members
+    GL.GuildMap.Members = function()
+        return { { id = "Player-1-0000AAAA", name = "Moi", you = true, current = true, version = "0.62.1", online = true, at = now, fights = 1, posted = 0 },
+            { id = "Player-1-0000BBBB", name = "Bavard", current = true, version = "0.62.1", at = now, fights = 40, more = true, posted = 3 },
+            { id = "Player-1-0000CCCC", name = "Discret", at = now, fights = 0, posted = 1 },
+            { id = "Player-1-0000DDDD", name = "Muet", at = now } }
+    end
+    R.Open("members")
+    local membersPage = gb.host.pages.members
+    assert(membersPage.columnFights:GetText() == "Combats · 7 j" and membersPage.columnPosted:GetText() == "Avis · 7 j")
+    assert(membersPage.rows[1].fights:GetText() == "1" and membersPage.rows[1].posted:GetText() == "")
+    assert(membersPage.rows[2].fights:GetText() == "40+" and membersPage.rows[2].posted:GetText() == "3")
+    assert(membersPage.rows[3].fights:GetText() == "" and membersPage.rows[3].posted:GetText() == "1")
+    assert(membersPage.rows[4].fights:GetText() == "" and membersPage.rows[4].posted:GetText() == "")
+    -- Said on the page: everyone reads the same table.
+    assert(membersPage.lead:GetText():find("Chacun voit ce tableau à l’identique.", 1, true))
+    GL.GuildMap.Members = realMembers
+    R.Open("enemies")
     click(gb.tabs.guildlog)
     GL.OpenPlayerDossier = realDossier
     ticked = false
