@@ -720,19 +720,25 @@ end
 local function kindOf(o)
     return total(o)>0 and "gold" or "free"
 end
--- The bounties to hunt as contracts (owner and ChatGPT's kit, 28/11): two a page, larger (owner,
--- 28/11 evening: three were cramped), sorted by the gold to win, each pinned by a nail and turned a
--- hair, like papers on a board. No button on the paper: under the
--- mouse it lights, a click opens the contract (its actions are there), a click on the portrait
--- opens the player's sheet. Each contract says what makes it easy or hard: the victories asked,
--- alone or in a group and how the gold is shared, the deadline, and the souvenir asked (optional,
--- sent outside the game between friends).
-local CARDS, CARD_W, GAP = 2, 248, 34
--- The paper's frame is MARGIN larger than the card on every side: the texture keeps a clear margin
--- (16 x 24 of 512 x 1024) for the paper to turn in.
-local MARGIN, TILTS = 8, { -1.4, 1.1 }
-local PAPER = 0.746 -- the contract's width for 1 height
-local PLAQUE = 2.633
+-- The bounties to hunt as a board of posters (owner and ChatGPT's kit "tableau de bois", 28/11
+-- evening): dark wood framed with iron, the richest bounty of the page tall on the left, two wide
+-- ones on the right, every paper pinned and turned a little, free to overlap a neighbour as long
+-- as everything stays readable. The papers are those of the guild's enemies, by the same rule: an
+-- Alliance guild posts on its peoples' papers, a Horde guild on the Horde's; gold for a bounty,
+-- plain for a notice without gold. A click on a paper opens the contract, "Fiche" the player's sheet.
+local CARDS = 3
+local BOARD = "Interface\\AddOns\\GrudgeLedger\\Media\\Primes\\"
+local RATIO = { PapierOrcGrand = 0.647, PapierHumainLarge = 1.734, PapierTaurenLarge = 1.741, Ornements = 61.333, CartoucheOr = 5.319,
+    CartoucheRouge = 5.294, MarqueRecherche = 5.642, ClouSimpleFace = 0.854, ClouSimpleGauche = 0.801, ClouSimpleDroite = 0.849 }
+-- Where the writing goes on the board's own papers: the share of the drawing left, above, right,
+-- below the printed frame and its corners.
+local ZONE = { PapierOrcGrand = { 0.10, 0.08, 0.10, 0.08 }, PapierHumainLarge = { 0.07, 0.12, 0.07, 0.11 },
+    PapierTaurenLarge = { 0.07, 0.12, 0.07, 0.11 } }
+-- The tall papers by faction: the enemies' families (gold "Prime", plain "Affiche"), and the board's.
+local TALL = { Alliance = { "Humain", "ElfeNuit", "ElfeSang", "Aerien", "Roublard", "Demoniste" },
+    Horde = { "+PapierOrcGrand", "Tauren", "MortVivant" } }
+local WIDE = { Alliance = "PapierHumainLarge", Horde = "PapierTaurenLarge" }
+local NAILS = { "ClouSimpleFace", "ClouSimpleGauche", "ClouSimpleDroite", "*ClouFace", "*ClouGauche", "*ClouDroite" }
 local splitShort = { winner = L("Groupe · au vainqueur"), equal = L("Groupe · parts égales") }
 local souvenirLines = { none = L("Sans souvenir demandé"), screenshot = L("Souvenir : capture d’écran"), video = L("Souvenir : vidéo") }
 local function cardLines(o)
@@ -743,44 +749,57 @@ local function cardLines(o)
         souvenirLines[o.souvenir] or souvenirLines.none,
     }
 end
--- The pictures of the four lines, read when the page is built (Art.lua is loaded after this file
--- in no game, but the tests may load the page alone).
-local ICON_RATIO = { 1, 1.685, 0.945, 1.241 }
+local ICON_RATIO = { 1, 1.685, 0.945, 1.312 }
 local function icons()
     local A = GL.Art or {}
     return { A.Swords, A.Wanted and A.Wanted .. "IconeMembres", A.BountyDeadline, A.BountySouvenir }
 end
+local function hash(text)
+    local h = 5381
+    for i = 1, #text do h = (h * 33 + text:byte(i)) % 2147483647 end
+    return h
+end
+local function wanted() return GL.Art and GL.Art.Wanted or "" end
+-- The paper's texture and its writing zone.
+local function paperOf(o, tall, faction, gold)
+    if not tall then return BOARD .. WIDE[faction], ZONE[WIDE[faction]], RATIO[WIDE[faction]] end
+    local pool = TALL[faction] or TALL.Alliance
+    local style = pool[hash(tostring(o.target)) % #pool + 1]
+    if style:sub(1, 1) == "+" then
+        local name = style:sub(2)
+        return BOARD .. name, ZONE[name], RATIO[name]
+    end
+    local name = (gold and "Prime" or "Affiche") .. style .. "Grande"
+    local zone = GL.Art and GL.Art.WantedText and GL.Art.WantedText[name] or { 0.12, 0.1, 0.12, 0.09 }
+    local ratio = GL.Art and GL.Art.WantedRatio and GL.Art.WantedRatio[name] or 0.66
+    return wanted() .. name, zone, ratio
+end
 local function makeCard(parent)
     local c = CreateFrame("Button", nil, parent)
-    local A, pictures = GL.Art or {}, icons()
-    c.paper = c:CreateTexture(nil, "BACKGROUND")
-    c.paper:SetPoint("TOPLEFT", -MARGIN, MARGIN)
-    c.paper:SetPoint("BOTTOMRIGHT", MARGIN, -MARGIN)
-    c.paper:SetTexture(A.BountyContract)
-    -- Under the mouse the paper lights a little (owner, 28/11), nothing else moves.
+    local pictures = icons()
+    c.paper = c:CreateTexture(nil, "BACKGROUND", nil, 1)
     c.light = c:CreateTexture(nil, "HIGHLIGHT")
-    c.light:SetAllPoints(c.paper)
-    c.light:SetTexture(A.BountyContract)
     GL.Safe(c.light.SetBlendMode, c.light, "ADD")
-    c.light:SetAlpha(0.30)
-    c.kicker = text(c, 0, 0, 100, 14, 11, t.inkMuted)
+    c.light:SetAlpha(0.2)
+    c.pins = {}
+    for i = 1, 2 do c.pins[i] = c:CreateTexture(nil, "OVERLAY", nil, 4) end
+    c.ribbon = c:CreateTexture(nil, "OVERLAY", nil, 2)
+    c.ribbon:SetTexture(BOARD .. "CartoucheRouge")
+    c.ribbonWord = text(c, 0, 0, 100, 18, 13, { 1, 0.94, 0.82 })
+    c.ribbonWord:SetJustifyH("CENTER")
+    GL.Safe(c.ribbonWord.SetDrawLayer, c.ribbonWord, "OVERLAY", 7)
+    UI.oneLine(c.ribbonWord)
+    c.mark = c:CreateTexture(nil, "ARTWORK", nil, 1)
+    c.mark:SetTexture(BOARD .. "MarqueRecherche")
+    c.kicker = text(c, 0, 0, 100, 16, 13, { 1, 0.94, 0.82 })
+    UI.journalFont(c.kicker, "GameFontNormalLarge", 13)
     c.kicker:SetJustifyH("CENTER")
+    GL.Safe(c.kicker.SetJustifyV, c.kicker, "MIDDLE")
     UI.oneLine(c.kicker)
-    c.rules = {}
-    for i = 1, 2 do
-        c.rules[i] = c:CreateTexture(nil, "ARTWORK")
-        c.rules[i]:SetColorTexture(0.40, 0.26, 0.12, 0.55)
-    end
-    -- The one who posted it, apart from the conditions, under a short rule.
-    c.ownerRule = c:CreateTexture(nil, "ARTWORK")
-    c.ownerRule:SetColorTexture(0.62, 0.45, 0.20, 0.5)
-    c.title = text(c, 0, 0, 100, 34, 17, t.ink)
-    UI.journalFont(c.title, "GameFontNormalLarge", 17)
+    c.title = text(c, 0, 0, 100, 34, 20, t.ink)
     c.title:SetJustifyH("CENTER")
     GL.Safe(c.title.SetJustifyV, c.title, "MIDDLE")
-    GL.Safe(c.title.SetWordWrap, c.title, true)
     GL.Safe(c.title.SetMaxLines, c.title, 2)
-    -- The portrait opens the player's sheet; the book draws its frame and its backdrop.
     c.face = CreateFrame("Button", nil, c)
     c.face.raceIcon = c.face:CreateTexture(nil, "ARTWORK")
     c.face.raceIcon:SetAllPoints()
@@ -788,50 +807,43 @@ local function makeCard(parent)
     c.face.classIcon:SetSize(15, 15)
     c.face.classIcon:SetPoint("BOTTOMRIGHT", 2, -2)
     c.face:SetScript("OnClick", function() if c.entry then showDossier(c.entry.target, c.entry.name) end end)
-    c.face:SetScript("OnEnter", function(self)
-        if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") GameTooltip:SetText(L("Fiche du joueur")) GameTooltip:Show() end
-    end)
-    c.face:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    c.plaque = c:CreateTexture(nil, "ARTWORK")
-    c.plaque:SetTexture(A.BountyPlaque)
-    c.plaque:SetTexCoord(2 / 512, 510 / 512, 2 / 256, 254 / 256)
-    -- The nail that pins the paper, the wanted posters' own.
-    c.nail = c:CreateTexture(nil, "OVERLAY", nil, 3)
-    c.nail:SetTexture(A.Wanted and A.Wanted .. "ClouFace")
-    c.nail:SetSize(17, 23)
-    c.nail:SetPoint("CENTER", c, "TOP", 0, -4)
-    c.reward = text(c, 0, 0, 100, 14, 11, t.inkMuted)
-    c.reward:SetJustifyH("CENTER")
-    UI.oneLine(c.reward)
-    c.amount = text(c, 0, 0, 100, 26, 20, t.ink)
-    UI.journalFont(c.amount, "GameFontNormalLarge", 20)
+    -- "Fiche": the player's sheet, without opening the contract.
+    c.sheet = UI.button(c, L("Fiche"), 0, 0, 64, function() if c.entry then showDossier(c.entry.target, c.entry.name) end end, nil, false)
+    c.sheet:SetHeight(22)
+    c.cartouche = c:CreateTexture(nil, "ARTWORK", nil, 2)
+    c.cartouche:SetTexture(BOARD .. "CartoucheOr")
+    c.amount = text(c, 0, 0, 100, 24, 18, t.ink)
+    UI.journalFont(c.amount, "GameFontNormalLarge", 18)
     c.amount:SetJustifyH("CENTER")
     GL.Safe(c.amount.SetJustifyV, c.amount, "MIDDLE")
     UI.oneLine(c.amount)
     c.icons, c.lines = {}, {}
     for i = 1, 4 do
-        c.icons[i] = c:CreateTexture(nil, "ARTWORK")
+        c.icons[i] = c:CreateTexture(nil, "ARTWORK", nil, 3)
         c.icons[i]:SetTexture(pictures[i])
         c.icons[i]:SetVertexColor(0.42, 0.23, 0.09, 1)
         c.lines[i] = text(c, 0, 0, 100, 18, 13, t.ink)
         GL.Safe(c.lines[i].SetJustifyV, c.lines[i], "MIDDLE")
         UI.oneLine(c.lines[i])
     end
-    c.owner = text(c, 0, 0, 100, 14, 12, t.ink)
-    c.owner:SetAlpha(0.8)
+    c.ownerRule = c:CreateTexture(nil, "ARTWORK", nil, 3)
+    c.ownerRule:SetColorTexture(0.49, 0.32, 0.13, 0.45)
+    c.owner = text(c, 0, 0, 100, 16, 12, t.inkMuted)
+    UI.journalFont(c.owner, "GameFontHighlight", 12, true)
     c.owner:SetJustifyH("CENTER")
     UI.oneLine(c.owner)
+    c.open = UI.button(c, L("Ouvrir le contrat"), 0, 0, 150, function() if c.entry then selectOrder(c.entry.id) end end, true, false)
+    c.open:SetHeight(26)
     c:SetScript("OnClick", function(self) if self.entry then selectOrder(self.entry.id) end end)
     c:SetScript("OnEnter", function(self)
         local o = self.entry
-        if o then
-            self.title:SetTextColor(0.45, 0.10, 0.08)
-            if self.at then
-                self:ClearAllPoints()
-                self:SetPoint("TOPLEFT", f.list, "TOPLEFT", self.at[1], self.at[2] + 3)
-            end
+        if not o then return end
+        self.title:SetTextColor(0.45, 0.10, 0.08)
+        if self.at then
+            self:ClearAllPoints()
+            self:SetPoint("TOPLEFT", f.list, "TOPLEFT", self.at[1], self.at[2] + 3)
         end
-        if not (o and GameTooltip) then return end
+        if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(UI.plain(o.name))
         GameTooltip:AddLine(huntRules(o.group, o.split), 1, 0.82, 0.55, true)
@@ -852,11 +864,10 @@ local function makeCard(parent)
     end)
     return c
 end
--- A name on one line, smaller if need be; past two thirds of its size, on two lines (never cut).
+-- A name on one line, smaller if need be; past 85 % of its size, on two lines (never cut).
 local function fitName(label, name, biggest)
     GL.Safe(label.SetWordWrap, label, false)
     label:SetText(name)
-    -- Never smaller than the conditions under it (design critique, 28/11): two lines rather.
     local size, least = biggest, math.floor(biggest * 0.85)
     UI.journalFont(label, "GameFontNormalLarge", size)
     while size > least and (GL.Safe(label.GetStringWidth, label) or 0) > label:GetWidth() - 2 do
@@ -865,112 +876,200 @@ local function fitName(label, name, biggest)
     end
     GL.Safe(label.SetWordWrap, label, (GL.Safe(label.GetStringWidth, label) or 0) > label:GetWidth() - 2)
 end
--- Lays a contract out at its width: every place is a share of the paper, as on the kit's guide.
-local function layCard(c, w, big)
-    local h = math.floor(w / PAPER + 0.5)
-    c:SetSize(w, h)
-    local function at(region, x, y, rw, rh)
-        region:ClearAllPoints()
-        region:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(x * w + 0.5), -math.floor(y * h + 0.5))
-        region:SetSize(math.floor(rw * w + 0.5), math.floor(rh * h + 0.5))
-    end
-    at(c.kicker, 0.18, 0.095, 0.64, 0.05)
-    UI.journalFont(c.kicker, "GameFontHighlight", 12)
-    for i, x in ipairs({ 0.07, 0.83 }) do
-        c.rules[i]:ClearAllPoints()
-        c.rules[i]:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(x * w + 0.5), -math.floor(0.12 * h + 0.5))
-        c.rules[i]:SetSize(math.floor(0.10 * w + 0.5), 1)
-    end
-    at(c.title, 0.09, 0.145, 0.82, 0.135)
-    c.titleSize = 20
-    local side = math.floor(0.27 * w + 0.5)
-    c.face:ClearAllPoints()
-    c.face:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(0.11 * w + 0.5), -math.floor(0.305 * h + 0.5))
-    c.face:SetSize(side, side)
-    -- The kit's guide (28/11): at this size "Récompense" goes above the plaque, the amount alone in it.
-    local pw = math.floor(0.52 * w + 0.5)
-    local ph = math.floor(pw / PLAQUE + 0.5)
-    c.plaque:ClearAllPoints()
-    c.plaque:SetPoint("LEFT", c.face, "RIGHT", math.floor(0.02 * w + 0.5), -7)
-    c.plaque:SetSize(pw, ph)
-    c.reward:ClearAllPoints()
-    c.reward:SetPoint("BOTTOM", c.plaque, "TOP", 0, 1)
-    c.reward:SetSize(pw, 14)
-    UI.journalFont(c.reward, "GameFontHighlight", 12)
-    c.amount:ClearAllPoints()
-    c.amount:SetPoint("CENTER", c.plaque, "CENTER", 0, 0)
-    c.amount:SetSize(math.floor(pw * 0.78 + 0.5), math.floor(ph * 0.62 + 0.5))
-    UI.journalFont(c.amount, "GameFontNormalLarge", 21)
-    local icon = math.floor(0.07 * w + 0.5)
-    for i = 1, 4 do
-        local y = 0.565 + (i - 1) * 0.073
-        c.icons[i]:ClearAllPoints()
-        c.icons[i]:SetPoint("CENTER", c, "TOPLEFT", math.floor(0.13 * w + 0.5), -math.floor((y + 0.0365) * h + 0.5))
-        c.icons[i]:SetSize(math.floor(icon * math.min(1.2, ICON_RATIO[i]) + 0.5), math.floor(icon * math.min(1.2, ICON_RATIO[i]) / ICON_RATIO[i] + 0.5))
-        at(c.lines[i], 0.21, y, 0.72, 0.073)
-        UI.journalFont(c.lines[i], "GameFontHighlight", 14)
-    end
-    c.ownerRule:ClearAllPoints()
-    c.ownerRule:SetPoint("TOP", c, "TOPLEFT", math.floor(0.5 * w + 0.5), -math.floor(0.868 * h + 0.5))
-    c.ownerRule:SetSize(math.floor(0.4 * w + 0.5), 1)
-    at(c.owner, 0.10, 0.878, 0.80, 0.05)
-    UI.journalFont(c.owner, "GameFontHighlight", 12)
-end
--- A page of contracts: the richest of the page in the middle, the others on each side; a page of
--- two or one keeps its contracts together in the middle of the page.
--- A turn of the paper: the texture's corners, turned by degrees about the frame's middle (the game
--- has no rotation for a texture on this client; 8 coordinates do it, as for the posters).
-local function tilt(texture, w, h, degrees)
+-- A paper turned by degrees in a frame e larger on every side: each corner of the frame shows the
+-- point of the drawing turned back by the angle (the texture's clear edge stretches around it), as
+-- the enemies' posters do.
+local function turn(texture, w, h, e, degrees, mirror)
     local a = math.rad(degrees)
     local c, s = math.cos(a), math.sin(a)
-    local function corner(x, y)
-        return 0.5 + (x * c + y * s) / w, 0.5 + (-x * s + y * c) / h
+    local coords = {}
+    for _, corner in ipairs({ { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }) do
+        local rx, ry = corner[1] * (w / 2 + e), corner[2] * (h / 2 + e)
+        local u = 0.5 + (c * rx + s * ry) / w
+        coords[#coords + 1] = mirror and 1 - u or u
+        coords[#coords + 1] = 0.5 + (-s * rx + c * ry) / h
     end
-    local ulx, uly = corner(-w / 2, -h / 2)
-    local llx, lly = corner(-w / 2, h / 2)
-    local urx, ury = corner(w / 2, -h / 2)
-    local lrx, lry = corner(w / 2, h / 2)
-    texture:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+    texture:SetTexCoord(unpack(coords))
 end
--- A page of contracts: the richest first, the two side by side in the middle of the page.
+local function place(region, c, x, y, w, h)
+    region:ClearAllPoints()
+    region:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(x + 0.5), -math.floor(y + 0.5))
+    if w then region:SetSize(math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))) end
+end
+-- Lays one poster out: tall (the page's richest) or wide; first: the guild's richest of all.
+local function layCard(c, o, spot, faction, first)
+    local gold = total(o) > 0
+    local texture, zone, ratio = paperOf(o, spot.tall, faction, gold)
+    local w = spot.tall and math.floor(spot.h * ratio + 0.5) or spot.w
+    local h = spot.tall and spot.h or math.floor(spot.w / ratio + 0.5)
+    c:SetSize(w, h)
+    local e = math.floor(math.max(w, h) * 0.05 + 0.5)
+    c.paper:SetTexture(texture)
+    c.paper:ClearAllPoints()
+    c.paper:SetPoint("TOPLEFT", -e, e)
+    c.paper:SetPoint("BOTTOMRIGHT", e, -e)
+    turn(c.paper, w, h, e, spot.turn, spot.mirror)
+    -- A notice without gold on a gold-only paper of the board: a paler, plainer paper.
+    local plainBoard = not gold and texture:find("Primes\\Papier", 1, true)
+    c.paper:SetVertexColor(plainBoard and 0.93 or 1, plainBoard and 0.88 or 1, plainBoard and 0.78 or 1, 1)
+    c.light:SetTexture(texture)
+    c.light:SetAllPoints(c.paper)
+    turn(c.light, w, h, e, spot.turn, spot.mirror)
+    local x0, y0 = zone[1] * w, zone[2] * h
+    local iw, ih = w * (1 - zone[1] - zone[3]), h * (1 - zone[2] - zone[4])
+    -- Straight writing on a turned paper keeps off the corners the turn moves.
+    local s = math.abs(math.sin(math.rad(spot.turn)))
+    x0, iw, y0, ih = x0 + ih * s / 4, iw - ih * s / 2, y0 + iw * s / 4, ih - iw * s / 2
+    -- The nails: one or two, of the board's and the posters' own, by the bounty.
+    local seed = hash(tostring(o.id))
+    for i, pin in ipairs(c.pins) do
+        local name = NAILS[(seed + i * 3) % #NAILS + 1]
+        local file = name:sub(1, 1) == "*" and wanted() .. name:sub(2) or BOARD .. name
+        local ratioPin = RATIO[name] or GL.Art and GL.Art.WantedRatio and GL.Art.WantedRatio[name:sub(2)] or 0.8
+        local size = math.floor(math.max(17, w * 0.075) + 0.5)
+        pin:SetTexture(file)
+        pin:SetSize(math.floor(size * ratioPin + 0.5), size)
+        pin:ClearAllPoints()
+        local two = spot.tall or seed % 3 ~= 0
+        if two then
+            pin:SetPoint("CENTER", c, "TOPLEFT", (i == 1 and 0.12 or 0.88) * w, -math.max(6, h * 0.035))
+        else
+            pin:SetPoint("CENTER", c, "TOP", (seed % 7 - 3) * 2, -math.max(6, h * 0.035))
+        end
+        if two or i == 1 then pin:Show() else pin:Hide() end
+    end
+    -- The guild's richest bounty wears its red cartouche above the paper.
+    local rib = first and gold
+    if rib then
+        local rw = math.floor(w * 0.74 + 0.5)
+        c.ribbon:ClearAllPoints()
+        c.ribbon:SetPoint("BOTTOM", c, "TOP", 0, -math.floor(h * 0.05))
+        c.ribbon:SetSize(rw, math.floor(rw / RATIO.CartoucheRouge + 0.5))
+        c.ribbonWord:ClearAllPoints()
+        c.ribbonWord:SetPoint("CENTER", c.ribbon, "CENTER", 0, 0)
+        c.ribbonWord:SetSize(rw - 30, 18)
+        UI.journalFont(c.ribbonWord, "GameFontNormalLarge", 14)
+        c.ribbonWord:SetText(L("Plus forte prime"))
+        c.ribbon:Show()
+        c.ribbonWord:Show()
+    else
+        c.ribbon:Hide()
+        c.ribbonWord:Hide()
+    end
+    local big = spot.tall
+    c.kicker:SetText(L("RECHERCHÉ"))
+    UI.journalFont(c.kicker, "GameFontNormalLarge", big and 14 or 12)
+    local kw = math.floor(math.min(iw * (big and 0.62 or 0.42), (GL.Safe(c.kicker.GetStringWidth, c.kicker) or 60) + 34) + 0.5)
+    local kh = math.floor(kw / RATIO.MarqueRecherche * 1.25 + 0.5)
+    local ky = y0 + (big and ih * 0.02 or 0)
+    place(c.mark, c, x0 + (iw - kw) / 2, ky, kw, kh)
+    place(c.kicker, c, x0 + (iw - kw) / 2 + 6, ky, kw - 12, kh)
+    local tY = ky + kh + 2
+    local tH = big and ih * 0.13 or ih * 0.17
+    place(c.title, c, x0, tY, iw, tH)
+    c.titleSize = big and 23 or 18
+    local side, sheetY
+    if big then
+        side = math.floor(iw * 0.38 + 0.5)
+        local fy = tY + tH + ih * 0.015
+        place(c.face, c, x0 + iw * 0.31, fy, side, side)
+        c.sheet:ClearAllPoints()
+        c.sheet:SetPoint("BOTTOMLEFT", c.face, "BOTTOMRIGHT", 10, 4)
+        local cy = fy + side + ih * 0.035
+        local cw = iw * 1.02
+        local ch = cw / RATIO.CartoucheOr
+        place(c.cartouche, c, x0 - iw * 0.01, cy, cw, ch)
+        place(c.amount, c, x0 + cw * 0.14, cy, cw * 0.72, ch)
+        UI.journalFont(c.amount, "GameFontNormalLarge", 20)
+        local ly, step = cy + ch + ih * 0.025, ih * 0.066
+        for i = 1, 4 do
+            local y = ly + (i - 1) * step
+            c.icons[i]:ClearAllPoints()
+            c.icons[i]:SetPoint("CENTER", c, "TOPLEFT", x0 + iw * 0.07, -(y + step / 2))
+            local isz = math.floor(step * 0.7 + 0.5)
+            c.icons[i]:SetSize(math.floor(isz * math.min(1.3, ICON_RATIO[i]) + 0.5), math.floor(isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i] + 0.5))
+            place(c.lines[i], c, x0 + iw * 0.16, y, iw * 0.84, step)
+            UI.journalFont(c.lines[i], "GameFontHighlight", 14)
+        end
+        sheetY = ly + 4 * step + ih * 0.01
+        place(c.ownerRule, c, x0 + iw * 0.1, sheetY, iw * 0.8, 1)
+        place(c.owner, c, x0, sheetY + 2, iw, 16)
+        UI.journalFont(c.owner, "GameFontHighlight", 12, true)
+        c.open:ClearAllPoints()
+        c.open:SetPoint("CENTER", c, "BOTTOM", 0, math.floor(h * 0.045))
+        c.open:SetWidth(math.floor(w * 0.66 + 0.5))
+        -- The book's red button, as on the kit's mockup.
+        UI.selectButton(c.open, true)
+        c.open:Show()
+    else
+        side = math.floor(ih * 0.44 + 0.5)
+        local fy = tY + tH + ih * 0.03
+        place(c.face, c, x0 + iw * 0.03, fy, side, side)
+        c.sheet:ClearAllPoints()
+        c.sheet:SetPoint("TOP", c.face, "BOTTOM", 0, -4)
+        local rx = x0 + iw * 0.03 + side + iw * 0.05
+        local rw = x0 + iw - rx
+        local ch = math.min(ih * 0.2, rw / RATIO.CartoucheOr)
+        local cw = ch * RATIO.CartoucheOr
+        place(c.cartouche, c, rx + (rw - cw) / 2, fy - ih * 0.02, cw, ch)
+        place(c.amount, c, rx + (rw - cw) / 2 + cw * 0.14, fy - ih * 0.02, cw * 0.72, ch)
+        UI.journalFont(c.amount, "GameFontNormalLarge", 16)
+        local ly, step = fy - ih * 0.02 + ch + ih * 0.012, ih * 0.094
+        for i = 1, 4 do
+            local y = ly + (i - 1) * step
+            c.icons[i]:ClearAllPoints()
+            c.icons[i]:SetPoint("CENTER", c, "TOPLEFT", rx + 8, -(y + step / 2))
+            local isz = math.floor(step * 0.72 + 0.5)
+            c.icons[i]:SetSize(math.floor(isz * math.min(1.3, ICON_RATIO[i]) + 0.5), math.floor(isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i] + 0.5))
+            place(c.lines[i], c, rx + 20, y, rw - 20, step)
+            UI.journalFont(c.lines[i], "GameFontHighlight", 12)
+        end
+        sheetY = ly + 4 * step + ih * 0.005
+        place(c.ownerRule, c, rx + rw * 0.1, sheetY, rw * 0.8, 1)
+        place(c.owner, c, rx, sheetY + 1, rw, 15)
+        UI.journalFont(c.owner, "GameFontHighlight", 11, true)
+        c.open:Hide()
+    end
+    local pot = total(o)
+    c.amount:SetText(gold and L("Prime · %s"):format(money(pot)) or L("Avis sans or"))
+    GL.Safe(c.cartouche.SetDesaturated, c.cartouche, not gold)
+    fitName(c.title, UI.plain(o.name), c.titleSize)
+    GL.PaintBookPortrait(c.face, contact(o.target) or { guid = o.target, fullName = o.name })
+    for i, line in ipairs(cardLines(o)) do c.lines[i]:SetText(line) end
+    local none = not o.souvenir or o.souvenir == "none"
+    c.lines[4]:SetTextColor(unpack(none and t.inkMuted or t.ink))
+    c.owner:SetText(L("par %s"):format(UI.plain(who(o.owner))))
+end
+-- The board of a page: the richest tall on the left, the two others wide on the right, the second
+-- over the third's top and the first's edge. Turns and nudges come from the bounties, so a page
+-- looks the same every time it opens.
+local SPOTS = {
+    { tall = true, x = 44, y = 112, h = 360, turn = -1.8 },
+    { x = 282, y = 90, w = 330, turn = 1.4 },
+    { x = 268, y = 270, w = 338, turn = -1.1, mirror = true },
+}
 local function paintCards(list)
-    local page = {}
-    for i = 1, CARDS do page[i] = list[f.offset + i] end
-    local span = #page * CARD_W + GAP * math.max(0, #page - 1)
-    local x = 26 + math.floor((612 - span) / 2)
-    local top, bottom = 104, 456
-    for rank = 1, CARDS do
-        local c, o = f.cards[rank], page[rank]
+    local faction = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string") == "Horde" and "Horde" or "Alliance"
+    for i = 1, CARDS do
+        local c, o = f.cards[i], list[f.offset + i]
+        c.entry = o
         if o then
-            layCard(c, CARD_W, true)
-            local w, h = c:GetWidth() + 2 * MARGIN, c:GetHeight() + 2 * MARGIN
-            for _, art in ipairs({ c.paper, c.light }) do tilt(art, w, h, TILTS[rank]) end
-            c.at = { x, -(top + 6 + math.floor((bottom - top - 6 - c:GetHeight()) / 2)) }
+            local spot = SPOTS[i]
+            local seed = hash(tostring(o.id))
+            local nudge = { tall = spot.tall, h = spot.h, w = spot.w, mirror = spot.mirror,
+                turn = spot.turn + (seed % 5 - 2) * 0.25 }
+            layCard(c, o, nudge, faction, f.offset == 0 and i == 1)
+            c.at = { spot.x + (seed % 7 - 3), -(spot.y + (seed % 5 - 2)) }
             c:ClearAllPoints()
             c:SetPoint("TOPLEFT", f.list, "TOPLEFT", c.at[1], c.at[2])
-            x = x + CARD_W + GAP
-            c.entry = o
-            local pot = total(o)
-            c.kicker:SetText(pot > 0 and L("CONTRAT DE CHASSE") or L("AVIS DE RECHERCHE"))
-            fitName(c.title, UI.plain(o.name), c.titleSize)
-            GL.PaintBookPortrait(c.face, contact(o.target) or { guid = o.target, fullName = o.name })
-            c.reward:SetText(pot > 0 and L("Récompense") or L("Sans or"))
-            c.amount:SetText(pot > 0 and money(pot) or L("Avis"))
-            for i, line in ipairs(cardLines(o)) do c.lines[i]:SetText(line) end
-            local none = not o.souvenir or o.souvenir == "none"
-            c.lines[4]:SetTextColor(unpack(none and t.inkMuted or t.ink))
-            c.owner:SetText(L("par %s"):format(UI.plain(who(o.owner))))
+            -- The first paper of the page lies over the others, the second over the third.
+            GL.Safe(c.SetFrameLevel, c, (GL.Safe(f.list.GetFrameLevel, f.list) or 1) + 2 + (CARDS - i) * 6)
             c:Show()
-        end
-    end
-    for i = 1, CARDS do
-        if not page[i] then
-            f.cards[i].entry = nil
-            f.cards[i]:Hide()
+        else
+            c:Hide()
         end
     end
 end
-
 refresh=function()
     if not f or not f:IsShown() then return end
     UI.paintStains(f,(f.creating and "create" or f.tab or "")..":"..tostring(f.selected or ""))
@@ -1021,6 +1120,56 @@ refresh=function()
     f.order=not creating and selected or nil
     local cards=not creating and f.tab=="active"
     local per=cards and CARDS or pageSize
+    local onBoard=cards and not choosing
+    visible(f.board,onBoard)
+    visible(f.iron,onBoard)
+    for _,o in ipairs(f.ornaments) do visible(o,onBoard) end
+    visible(f.lead,not onBoard)
+    f.heading:ClearAllPoints()
+    f.search:ClearAllPoints()
+    f.viewCycle:ClearAllPoints()
+    f.openFilters:ClearAllPoints()
+    f.prev:ClearAllPoints()
+    f.next:ClearAllPoints()
+    f.page:ClearAllPoints()
+    if onBoard then
+        f.heading:SetPoint("TOP",f.list,"TOP",0,-12)
+        f.heading:SetWidth(380)
+        f.heading:SetJustifyH("CENTER")
+        f.heading:SetTextColor(.98,.88,.62)
+        UI.journalFont(f.heading,"GameFontNormalLarge",23)
+        local half=math.floor(math.min(380,(GL.Safe(f.heading.GetStringWidth,f.heading) or 220))/2+0.5)
+        f.ornaments[1]:ClearAllPoints()
+        f.ornaments[1]:SetPoint("RIGHT",f.list,"TOP",-half-12,-27)
+        f.ornaments[2]:ClearAllPoints()
+        f.ornaments[2]:SetPoint("LEFT",f.list,"TOP",half+12,-27)
+        f.search:SetPoint("TOPLEFT",58,-46)
+        f.search:SetWidth(250)
+        f.viewCycle:SetPoint("TOPLEFT",318,-46)
+        f.viewCycle:SetWidth(150)
+        f.openFilters:SetPoint("TOPLEFT",478,-46)
+        f.openFilters:SetWidth(132)
+        f.prev:SetPoint("TOPLEFT",230,-474)
+        f.next:SetPoint("TOPLEFT",402,-474)
+        f.page:SetPoint("TOPLEFT",262,-480)
+        f.page:SetTextColor(.95,.86,.66)
+    else
+        f.heading:SetPoint("TOPLEFT",26,-18)
+        f.heading:SetWidth(600)
+        f.heading:SetJustifyH("LEFT")
+        f.heading:SetTextColor(unpack(t.ink))
+        UI.journalFont(f.heading,"GameFontNormalLarge",21)
+        f.search:SetPoint("TOPLEFT",26,-72)
+        f.search:SetWidth(236)
+        f.viewCycle:SetPoint("TOPLEFT",266,-72)
+        f.viewCycle:SetWidth(200)
+        f.openFilters:SetPoint("TOPLEFT",470,-72)
+        f.openFilters:SetWidth(168)
+        f.prev:SetPoint("TOPLEFT",214,-464)
+        f.next:SetPoint("TOPLEFT",402,-464)
+        f.page:SetPoint("TOPLEFT",262,-470)
+        f.page:SetTextColor(unpack(t.inkMuted))
+    end
     -- The contracts turn by whole pages; the lines by the list's own steps.
     f.offset=cards and math.max(0,math.min(f.offset,math.floor(math.max(0,#list-1)/CARDS)*CARDS))
         or math.max(0,math.min(f.offset,#list-pageSize))
@@ -1249,8 +1398,27 @@ local function build()
         f.rows[i]=row
     end
     f.empty=text(list,26,124,612,60,14,t.inkMuted)
+    -- The board (owner's kit, 28/11): dark wood over the whole page, the iron posts on it, the
+    -- title between its two gold strokes. Shown with the bounties to hunt only.
+    f.board=list:CreateTexture(nil,"BACKGROUND",nil,-2)
+    f.board:SetTexture(BOARD.."Bois")
+    f.board:SetPoint("TOPLEFT",-20,7)
+    f.board:SetPoint("BOTTOMRIGHT",35,-12)
+    f.iron=list:CreateTexture(nil,"BORDER",nil,1)
+    f.iron:SetTexture(BOARD.."CadreFer")
+    f.iron:SetAllPoints(f.board)
+    f.ornaments={}
+    for i=1,2 do
+        local o=list:CreateTexture(nil,"ARTWORK")
+        o:SetTexture(BOARD.."Ornements")
+        -- Each half of the drawing on its side of the title, whatever the title's length.
+        o:SetTexCoord(i==1 and 2/1024 or 0.58,i==1 and 0.42 or 1022/1024,2/32,30/32)
+        o:SetSize(150,6)
+        f.ornaments[i]=o
+    end
     f.cards={}
-    for i=1,CARDS do f.cards[i]=makeCard(list) end
+    -- Each paper on a board of its own: they may overlap (owner, 28/11), each stays one target.
+    for i=1,CARDS do f.cards[i]=makeCard(CreateFrame("Frame",nil,list)) end
     local function shift(n)
         f.offset=math.max(0,f.offset+n)
         refresh()

@@ -30,8 +30,10 @@ local f=GL.OpenBounties()
 -- The narrow book (0.56.0): the lists and the key figures on the left, the list on the page, the
 -- Journal's three controls above it. A click on a line opens the contract.
 -- The bounties to hunt are contracts (owner's kit, 28/11): three a page, the richest in the middle.
-assert(f.list:IsShown() and not f.detail:IsShown() and f.count==1 and f.cards[1]:IsShown() and f.cards[1].amount:GetText()=="1 PO")
-assert(not f.rows[1]:IsShown() and not f.cards[2]:IsShown() and f.cards[1].kicker:GetText()=="CONTRAT DE CHASSE")
+-- The board (owner’s kit, 28/11 evening): the richest tall on the left, two wide on the right.
+assert(f.list:IsShown() and not f.detail:IsShown() and f.count==1 and f.cards[1]:IsShown() and f.cards[1].amount:GetText()=="Prime · 1 PO")
+assert(not f.rows[1]:IsShown() and not f.cards[2]:IsShown() and f.cards[1].kicker:GetText()=="RECHERCHÉ" and f.board:IsShown())
+assert(f.cards[1].ribbon:IsShown() and f.cards[1].open:IsShown() and f.cards[1].pins[1]:IsShown())
 assert(f.tally[1].label:GetText()=="Primes ouvertes" and f.tally[1].value:GetText()=="1" and f.tally[2].value:GetText()=="1 PO")
 assert(f.viewCycle:GetText()=="En cours · 1" and f.openFilters:GetText()=="Filtres" and f.heading:GetText()=="Primes de la guilde")
 assert(f.cards[1].lines[1]:GetText()=="0/1 victoires" and f.cards[1].lines[2]:GetText()=="Groupe · parts égales", f.cards[1].lines[2]:GetText())
@@ -104,8 +106,9 @@ click(f.tools.pin)
 f.search:SetText("")
 view("pinned")
 assert(f.count==1 and f.order.target==b.guid and f.viewCycle:GetText()=="Épinglées · 1")
--- The contract's portrait opens the sheet without opening the contract.
+-- "Fiche" and the portrait open the sheet without opening the contract.
 click(f.cards[1].face); assert(dossier:IsShown() and dossier.guid==b.guid); dossier.onReturn()
+click(f.cards[1].sheet); assert(dossier:IsShown() and dossier.guid==b.guid); dossier.onReturn()
 assert(not f.detail:IsShown())
 click(f.new)
 f.search:SetText("Alpha")
@@ -189,13 +192,13 @@ for i=1,8 do
 end
 GL.OpenBounties()
 -- A wanted notice reads "Avis" where a bounty shows its gold.
-assert(f.count==8 and f.cards[1].amount:GetText()=="Avis" and f.cards[1].kicker:GetText()=="AVIS DE RECHERCHE")
-assert(f.cards[2]:IsShown() and f.page:GetText()=="1–2 sur 8" and f.next:IsEnabled() and not f.prev:IsEnabled())
--- Two a page, the same size, turned a hair each way and pinned (owner, 28/11 evening).
-assert(f.cards[1]:GetWidth()==f.cards[2]:GetWidth() and f.cards[1].nail and #f.cards[1].paper.texCoord==8)
-click(f.next); assert(f.offset==2 and f.next:IsEnabled())
-click(f.next); click(f.next); assert(f.offset==6 and not f.next:IsEnabled() and f.page:GetText()=="7–8 sur 8")
-for _=1,3 do click(f.prev) end; assert(f.offset==0)
+assert(f.count==8 and f.cards[1].amount:GetText()=="Avis sans or" and not f.cards[1].ribbon:IsShown())
+assert(f.cards[3]:IsShown() and f.page:GetText()=="1–3 sur 8" and f.next:IsEnabled() and not f.prev:IsEnabled())
+-- Every paper turned a little, the second and third wide, the first tall.
+assert(#f.cards[1].paper.texCoord==8 and f.cards[2]:GetWidth()>f.cards[2]:GetHeight() and f.cards[1]:GetHeight()>f.cards[1]:GetWidth())
+click(f.next); assert(f.offset==3 and f.next:IsEnabled())
+click(f.next); assert(f.offset==6 and not f.next:IsEnabled() and f.page:GetText()=="7–8 sur 8" and not f.cards[3]:IsShown())
+for _=1,2 do click(f.prev) end; assert(f.offset==0)
 filter(1,2); assert(f.count==0, "the type filter keeps bounties in gold")
 filter(1,3); assert(f.count==8)
 click(f.filters.clear); click(f.filters.close)

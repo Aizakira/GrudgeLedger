@@ -448,7 +448,10 @@ function QA.capture(name)
             end
             return GL.OpenBounties(target.guid,"view")
         end
-        if name=="bounty-list" or name=="bounty-form" or name=="bounty-filters" then
+        -- The board's papers follow the faction (owner, 28/11): the Horde's view, then the Alliance back.
+        GL.qaFaction = GL.qaFaction or UnitFactionGroup
+        UnitFactionGroup = name:find("%-horde") and function() return "Horde", "Horde" end or GL.qaFaction
+        if name=="bounty-list" or name=="bounty-list-horde" or name=="bounty-form" or name=="bounty-filters" then
             -- The list of the guild's bounties, and the creation of a bounty in gold on a known target.
             for _,i in ipairs({5,6,8}) do
                 local opponent=records[i]
@@ -459,7 +462,7 @@ function QA.capture(name)
                 end
             end
             -- Four more, of every kind, for the contracts' page (example names): the richest goes to the middle.
-            if (name=="bounty-list" or name=="bounty-filters") and not QA.contracts then
+            if (name=="bounty-list" or name=="bounty-list-horde" or name=="bounty-filters") and not QA.contracts then
                 QA.contracts=true
                 for i,v in ipairs({{"Gorvak","Ombreroc",1200000,"party","equal","video",2},{"Thessa","Brisefer",300000,"solo","winner","none",1},
                     {"Ulric","Crocsombre",0,"solo","winner","screenshot",1},{"Maëlle","Longuevigne-des-Hauts",650000,"party","winner","none",3}}) do

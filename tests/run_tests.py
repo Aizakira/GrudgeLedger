@@ -84,6 +84,12 @@ for name, expected_width, expected_height, transparent in (
     # The bounties as contracts (owner's kit, 28/11; tools/import_bounty_contract_kit.py).
     ("Primes/Contrat.tga", 512, 1024, True), ("Primes/Plaque.tga", 512, 256, True), ("Primes/Echeance.tga", 64, 64, True),
     ("Primes/Souvenir.tga", 64, 64, True),
+    # The bounties' board (owner's kit, 28/11; tools/import_bounty_board_kit.py).
+    ("Primes/Bois.tga", 1024, 512, False), ("Primes/CadreFer.tga", 1024, 1024, True), ("Primes/Ornements.tga", 1024, 32, True),
+    *((f"Primes/{name}.tga", 512, 128, True) for name in ("CartoucheOr", "CartoucheRouge", "MarqueRecherche")),
+    *((f"Primes/ClouSimple{side}.tga", 64, 64, True) for side in ("Face", "Gauche", "Droite")),
+    ("Primes/PapierOrcGrand.tga", 512, 1024, True), ("Primes/PapierHumainLarge.tga", 1024, 512, True),
+    ("Primes/PapierTaurenLarge.tga", 1024, 512, True),
     *((f"Letters{name}.tga", 512, 256, True) for name in ("Hurlevent", "Chanteguerre", "Kaldorei", "Gnomeregan", "Karazhan", "Amani")),
     # The guild's enemies as wanted posters (owner's kit, 27/11; tools/import_wanted_kit.py).
     ("AvisRecherche/ToileAlliance.tga", 1024, 512, False), ("AvisRecherche/ToileHorde.tga", 1024, 512, False),
