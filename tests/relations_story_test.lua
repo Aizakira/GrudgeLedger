@@ -687,6 +687,10 @@ do
     assert(enemies.corners.BD.texture:find("CoinAllianceBD"))
     assert(enemies.periodButton.field:IsShown() and enemies.periodButton.bare and not enemies.rule:IsShown())
     assert(hero.medal.texture:find("RangAlliance") and hero.rankHash:GetText() == "" and hero.rank:GetText() == "1")
+    -- An example's victims are cut like real ones: as many names as asked, the others counted.
+    assert(R.VictimNames({ previewVictims = "Aubin, Célestine, Isabeau" }, 2) == "Aubin, Célestine\194\160+1")
+    assert(R.VictimNames({ previewVictims = "Aubin, Célestine, Isabeau" }, 1) == "Aubin\194\160+2")
+    assert(R.VictimNames({ previewVictims = "Rotkäpp" }, 2) == "Rotkäpp")
     gb:Hide()
     assert(R.preview == nil, "closing the book ends the preview")
     R.OpenGuild("enemies")

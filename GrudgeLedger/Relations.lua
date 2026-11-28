@@ -3023,7 +3023,14 @@ end
 -- The members an enemy killed, the latest first, by name: "Vous" for you, the guild's roster's
 -- name else, without the realm; those the roster cannot name are counted after (+2).
 function R.VictimNames(enemy, most)
-    if enemy.previewVictims then return enemy.previewVictims end
+    if enemy.previewVictims then
+        -- An example's names, cut like real ones.
+        local names = {}
+        for name in enemy.previewVictims:gmatch("[^,]+") do names[#names + 1] = name:match("^%s*(.-)%s*$") end
+        local text = table.concat(names, ", ", 1, math.min(most, #names))
+        if #names > most then text = text .. "\194\160" .. L("+%d"):format(#names - most) end
+        return text
+    end
     local order = {}
     for member, times in pairs(enemy.victims or {}) do
         local latest = 0
@@ -3194,6 +3201,17 @@ local function placeFigures(p, x, y, width)
     local numberX = x + iconW + 5
     local wordsX = numberX + math.ceil(numberW) + (numberW > 0 and 4 or 0)
     local function startOf(figure) return (figure.number:GetText() or "") ~= "" and wordsX or numberX end
+    -- A line with a shorter wording (the victims with one name less, owner 28/11: two names wrapped
+    -- on the narrow tribal papers) takes it where the longer would not keep to its line even in
+    -- the smallest letters.
+    for _, figure in ipairs(p.rows) do
+        if figure.short then
+            GL.Safe(figure.words.SetWordWrap, figure.words, false)
+            UI.journalFont(figure.words, "GameFontHighlight", figure.size.least, figure.italic)
+            local room = math.max(20, x + width - startOf(figure))
+            if (GL.Safe(figure.words.GetStringWidth, figure.words) or 0) > room then figure.words:SetText(figure.short) end
+        end
+    end
     -- One size for the words of every figure: the largest at which each keeps to its line.
     local labelSize = p.rows[1].size.label
     for _, figure in ipairs(p.rows) do
@@ -3544,7 +3562,9 @@ local function placePoster(page, p, spot)
     p.stamp:SetSize(stampW, math.floor(stampW / RATIO.Tampon + 0.5))
     p.stamp.words:SetWidth(stampW - 14)
     -- Narrower on the tall poster: at full width its ribbon would outweigh the writing.
-    local ribbonW = math.floor(p.kind == "hero" and math.min(w * 0.64, p.inner) or math.min(w * 0.72, p.inner + 10))
+    -- On a small poster, four fifths of the paper whatever its plain zone: a tribal paper's is
+    -- narrow, and its ribbon's words shrank past reading (owner, 28/11).
+    local ribbonW = math.floor(p.kind == "hero" and math.min(w * 0.64, p.inner) or w * 0.8)
     -- A kit's band is lower for its length and writes between its two folded ends: wider, so the
     -- bounty reads as large as on the red ribbon.
     if p.band then ribbonW = math.floor(p.kind == "hero" and math.min(w * 0.78, p.inner + 12) or math.min(w * 0.92, p.inner + 30)) end
@@ -3781,7 +3801,7 @@ end
 local function figureTexts(p, enemy)
     local victims = R.VictimNames(enemy, p.kind == "hero" and 3 or 2)
     local killed = enemy.members > 1 and L("membres tués") or L("membre tué")
-    if p.kind ~= "hero" then return { enemy.members, victims or killed } end
+    if p.kind ~= "hero" then return { enemy.members, victims or killed, victims and R.VictimNames(enemy, 1) } end
     return { enemy.members, killed },
         victims and { "", victims } or { enemy.deaths, enemy.deaths > 1 and L("morts infligées") or L("mort infligée") }
 end
@@ -3858,7 +3878,14 @@ local function paintPoster(page, p, enemy, rank, spot, open, gold, force)
             or capitals(L("Avis de recherche"))
         -- Dark ink on the gold band, between its two folded ends; ivory on the red ribbon.
         p.prize:SetTextColor(unpack(p.band and POSTER_INK or MEDAL_IVORY))
-        fit(p.prize, prize, p.band and p.ribbon:GetWidth() * 0.68 or p.ribbon:GetWidth() - 40, base.label + 2, 7, true, not p.band and 0.6)
+        -- Without the coin (a notice without gold, or a kit's band), the words take the ribbon's middle
+        -- and the room the coin leaves.
+        local coin = gold > 0 and not p.band
+        p.prize:ClearAllPoints()
+        p.prize:SetPoint("CENTER", p.ribbon, "CENTER", coin and -6 or 0, 1)
+        local prizeW = p.band and p.ribbon:GetWidth() * 0.68 or p.ribbon:GetWidth() - (coin and 40 or 26)
+        p.prize:SetWidth(prizeW)
+        fit(p.prize, prize, prizeW, base.label + 2, 7, true, not p.band and 0.6)
         floor = floor + p.ribbon:GetHeight() + 3
         if gold > 0 and not p.band then p.seal:Show() else p.seal:Hide() end
     else
@@ -3915,6 +3942,7 @@ local function paintPoster(page, p, enemy, rank, spot, open, gold, force)
             figure.number:SetText(tostring(text[1]))
             UI.journalFont(figure.number, "GameFontNormalLarge", s(base.number, 9), faces.number)
             figure.words:SetText(text[2])
+            figure.short = text[3]
         end
         local figuresEnd, usedW = placeFigures(p, p.mx, 0, p.inner)
         local gap = hero and 10 or 4
