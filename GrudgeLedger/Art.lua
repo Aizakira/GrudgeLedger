@@ -72,7 +72,9 @@ GL.Art.WantedRatio = {
 GL.Art.WantedRule = {
     BordAllianceHaut = 0.443, BordHordeHaut = 0.5902,
     CoinAllianceHG = { 0.1507, 0.1574 }, CoinAllianceHD = { 0.8484, 0.1575 }, CoinAllianceBG = { 0.1507, 0.8368 },
+    CoinAllianceBD = { 0.8484, 0.8372 },
     CoinHordeHG = { 0.209, 0.2079 }, CoinHordeHD = { 0.792, 0.2079 }, CoinHordeBG = { 0.2091, 0.7856 },
+    CoinHordeBD = { 0.7918, 0.7858 },
 }
 -- The forged nails (v6) are drawn in perspective: where the point enters the paper, in fractions of
 -- the drawing from its top left. A banner may give its arms' place (left, top, right, bottom): the

@@ -3163,11 +3163,12 @@ local function fit(label, text, width, biggest, smallest, bold, shadow, face)
     if shadow then shadowed(label, shadow) end
 end
 -- The posters' display fonts by the faction that posts them (owner, 28/11; SIL OFL, Media\Fonts):
--- the Horde tribal, Skranji Bold's hewn letters for its titles, names and figures; the Alliance
--- noble, Cinzel Decorative for its titles, its names and figures in the book's bold serif (Cinzel's
--- 1 reads as an I). The page's own title takes its faction's title face.
-R.Faces = { Horde = { title = "Skranji-Bold", name = "Skranji-Bold", number = "Skranji-Bold" },
-    Alliance = { title = "CinzelDecorative-Bold" } }
+-- the Horde tribal, Skranji Bold's hewn letters for its titles, names and figures; the Alliance in
+-- the book's own bold serif, headings, names and figures (owner, 28/11, on four trials: Cinzel
+-- Decorative's ornate capitals did not read well on a poster). page is the page's own title: the
+-- Alliance's stays in Cinzel Decorative.
+R.Faces = { Horde = { page = "Skranji-Bold", title = "Skranji-Bold", name = "Skranji-Bold", number = "Skranji-Bold" },
+    Alliance = { page = "CinzelDecorative-Bold" } }
 -- A figure of the poster: its pictogram, the number in bold, the words after it. Its sizes are
 -- set when the poster is painted (figure.size).
 local function posterFigure(p, icon)
@@ -3623,8 +3624,9 @@ end
 -- three other sides, so the four are alike), from corner to corner of a rectangle GAP inside the
 -- book's own rules; the cloth shows between the two. The flourishes have no rule of their own any
 -- more (the import cuts their stubs): each lies over the rule's corner, by the place its stubs had
--- (GL.Art.WantedRule). At the bottom right the two rules end under the book's ornament, which holds
--- that corner alone. BOOK_RULE: how far outside the cloth the book's rule is (measured on the
+-- (GL.Art.WantedRule). At the bottom right the rules and the fourth flourish pass under the book's
+-- own ornament, the flourish showing behind it (owner, 28/11: it was better there than taken away).
+-- BOOK_RULE: how far outside the cloth the book's rule is (measured on the
 -- render). The Horde's iron corners are drawn smaller, as on the owner's mockup.
 do
 local GAP = 11
@@ -3660,7 +3662,8 @@ function R.LayEnemyBorder(page, faction)
         piece:ClearAllPoints()
         if name == "HG" then piece:SetPoint("TOPLEFT", cloth, "TOPLEFT", l - x, y - t)
         elseif name == "HD" then piece:SetPoint("TOPLEFT", cloth, "TOPRIGHT", -r - x, y - t)
-        else piece:SetPoint("TOPLEFT", cloth, "BOTTOMLEFT", l - x, b + y) end
+        elseif name == "BG" then piece:SetPoint("TOPLEFT", cloth, "BOTTOMLEFT", l - x, b + y)
+        else piece:SetPoint("TOPLEFT", cloth, "BOTTOMRIGHT", -r - x, b + y) end
     end
 end
 end
@@ -3674,7 +3677,7 @@ local function buildEnemies(host)
     page.cloth:SetPoint("TOPLEFT", -20, 7)
     page.cloth:SetPoint("BOTTOMRIGHT", 35, -12)
     -- The border (owner, 27/11: part of the design): the kit's gold rule along the four sides and a
-    -- flourish over three of its corners; R.LayEnemyBorder places them for the faction. The top
+    -- flourish over each of its corners; R.LayEnemyBorder places them for the faction. The top
     -- edge's piece draws every side: as it is, upside down, or turned a quarter (its outer side
     -- outwards), without the clear pixels at its two ends (4 of 64).
     page.sides, page.corners = {}, {}
@@ -3683,7 +3686,7 @@ local function buildEnemies(host)
         page.sides[side] = page:CreateTexture(nil, "BACKGROUND", nil, 0)
         page.sides[side]:SetTexCoord(unpack(coords))
     end
-    for _, name in ipairs({ "HG", "HD", "BG" }) do page.corners[name] = page:CreateTexture(nil, "BACKGROUND", nil, 1) end
+    for _, name in ipairs({ "HG", "HD", "BG", "BD" }) do page.corners[name] = page:CreateTexture(nil, "BACKGROUND", nil, 1) end
     -- The book's frame reaches over the page at the bottom right: its ornament drawn again over the
     -- tapestry, cut from the book's painting (tools/import_wanted_kit.py), at its place in the book.
     page.frameCorner = wantedTexture(page, "BACKGROUND", 2, "CadreCoinBD")
@@ -4105,7 +4108,7 @@ local function paintEnemies(page)
     page.title:ClearAllPoints()
     page.title:SetPoint("TOPLEFT", page, "TOPLEFT", page.titleX, -10)
     page.title:SetWidth(titleW)
-    fit(page.title, L("Ennemis de la guilde"), titleW, 30, 18, true, 0.85, (R.Faces[faction] or R.Faces.Alliance).title)
+    fit(page.title, L("Ennemis de la guilde"), titleW, 30, 18, true, 0.85, (R.Faces[faction] or R.Faces.Alliance).page)
     -- A display font is read from its file when a text first takes it, and a text set before that
     -- can stay empty (owner's capture, 28/11: no title on the page, none on the tall poster, just
     -- after the game started): the page is painted once more, a moment after a faction's first.

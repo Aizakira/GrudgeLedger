@@ -682,8 +682,9 @@ do
     -- the head, the ranks' plaque with the number alone, the bounty's gold band without the coin.
     assert(enemies.divider[1]:IsShown() and enemies.divider[3]:IsShown() and enemies.banner.texture:find("EcussonAlliance"))
     assert(hero.ribbon:IsShown() and hero.ribbon.texture:find("BandeauAlliance") and not hero.seal:IsShown())
-    -- The border: one rule a side, a flourish on three corners, none over the book's own ornament.
-    assert(enemies.sides.left.texture:find("BordAllianceHaut") and enemies.corners.BG.texture:find("CoinAllianceBG") and not enemies.corners.BD)
+    -- The border: one rule a side, a flourish on each corner, the fourth behind the book's ornament.
+    assert(enemies.sides.left.texture:find("BordAllianceHaut") and enemies.corners.BG.texture:find("CoinAllianceBG"))
+    assert(enemies.corners.BD.texture:find("CoinAllianceBD"))
     assert(enemies.periodButton.field:IsShown() and enemies.periodButton.bare and not enemies.rule:IsShown())
     assert(hero.medal.texture:find("RangAlliance") and hero.rankHash:GetText() == "" and hero.rank:GetText() == "1")
     gb:Hide()
