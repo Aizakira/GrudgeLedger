@@ -19,6 +19,43 @@ local journalFonts = {}
 local fontDir = media .. "Fonts\\PTSerif-"
 local locale = GetLocale and GetLocale()
 local nativeScript = locale == "koKR" or locale == "zhCN" or locale == "zhTW"
+-- A one-line text that never shows a cut word (owner, 28/11: "Compag…", then eighteen more found by
+-- the render's check): its letters get smaller until it fits its width, down to two thirds of its
+-- size and never under 8. Applied again when the text, the font or the reading size changes.
+local function fitOneLine(region)
+    -- A button's word is measured on the button's own width, less its margins (fitInset): the width of
+    -- a text held by two anchors is only known once the game has laid the frame out.
+    local owner, base = region.fitOwner, region.fitBase
+    local width = owner and (GL.Safe(owner.GetWidth, owner) or 0) - (region.fitInset or 14) or GL.Safe(region.GetWidth, region)
+    if not region.oneLine or not base or not width or width <= 1 then return end
+    local path, _, flags = region:GetFont()
+    if not path then return end
+    local size, least = base, math.max(8, math.floor(base * 0.67))
+    region:SetFont(path, size, flags)
+    -- Two units of margin: the game rounds the letters’ size, and a word at the very edge is cut.
+    while size > least and (GL.Safe(region.GetStringWidth, region) or 0) > width - 2 do
+        size = size - 1
+        region:SetFont(path, size, flags)
+    end
+end
+local function oneLine(region, owner)
+    if region.oneLine then return region end
+    region.oneLine = true
+    -- A button writes through its own SetText, a font string through its own; a new width fits again.
+    local target = owner or region
+    region.fitOwner = owner
+    for _, method in ipairs({ "SetText", "SetWidth", "SetSize" }) do
+        local native = target[method]
+        if native then
+            target[method] = function(self, ...)
+                native(self, ...)
+                fitOneLine(region)
+            end
+        end
+    end
+    fitOneLine(region)
+    return region
+end
 local function journalFont(region, decorative, size, italic)
     journalFonts[region] = { decorative, size, italic }
     local r, g, b, a = GL.Safe(region.GetTextColor, region)
@@ -52,6 +89,8 @@ local function journalFont(region, decorative, size, italic)
     if spacing then region:SetSpacing(spacing) end
     if horizontal then region:SetJustifyH(horizontal) end
     if vertical then region:SetJustifyV(vertical) end
+    region.fitBase = pixels
+    fitOneLine(region)
 end
 local function label(parent, text, size, x, y, width)
     local f = parent:CreateFontString(nil, "OVERLAY", size == "large" and "GameFontNormalLarge" or "GameFontHighlight")
@@ -215,6 +254,8 @@ local function button(parent, text, x, y, width, callback, selectable, paper)
     GL.Safe(caption.SetJustifyV, caption, "MIDDLE")
     GL.Safe(caption.SetWordWrap, caption, false)
     GL.Safe(caption.SetMaxLines, caption, 1)
+    -- Every button's word fits it, in large print and in German alike.
+    oneLine(caption, b)
     b:SetScript("OnEnable", updateButtonState)
     b:SetScript("OnDisable", updateButtonState)
     updateButtonState(b)
@@ -603,5 +644,5 @@ GL.UITheme = {
     surface = surface, plain = plain, label = label, button = button,
     selectButton = selectButton,
     styleInput = styleInput, window = window, bookWindow = bookWindow, iconButton = iconButton,
-    journalFont = journalFont,
+    journalFont = journalFont, oneLine = oneLine, fitOneLine = fitOneLine,
 }

@@ -99,16 +99,9 @@ def textheight(text, width, size, spacing=0, face=None):
     return count * (size + 2) + max(0, count - 1) * spacing
 
 
-# The words already cut when the text_cut check came (28/11/2026), by view, compared without their
-# accents and marks: they are listed, to be fixed, and do not fail the check. Any other cut fails.
+# Words known to be cut, by view, compared without their accents and marks: listed, they do not fail
+# the check. Empty since 28/11/2026, when the eighteen found by the check were fixed: keep it so.
 KNOWN_CUTS = {
-    "journal-filters": {"Comportement toxique", "Toutes les tiquettes"},
-    "journal-history-largeprint-small": {"Bastian Griseforge", "Voir le combat"},
-    "journal-largeprint": {"Ajouter une note", "Bastian Griseforge", "Crer une prime"},
-    "journal-tags-all-compact-largeprint-small": {"Ajouter une note", "Autres actions", "Bastien Griseforge", "Crer une prime",
-                                                  "Hlne Brisedargent", "Mlisande Bruneterre"},
-    "relations-guildlog-filters": {"Krogan Sombrel  2", "Un membre de l  1", "Un membre de l  2", "Un membre de l  3"},
-    "settings-readable-alerts-largeprint-small": {"Donnes et diagnostic"},
 }
 
 

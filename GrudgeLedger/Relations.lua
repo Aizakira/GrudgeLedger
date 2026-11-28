@@ -2433,16 +2433,6 @@ local function brief(at)
     if delta < 86400 then return L("%d h"):format(math.floor(delta / 3600)) end
     return L("%d j"):format(math.floor(delta / 86400))
 end
--- Shortens a name on a character boundary, for the buttons of the panel.
-local function short(text, most)
-    local out, count = {}, 0
-    for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        count = count + 1
-        if count > most then return table.concat(out) .. "…" end
-        out[count] = char
-    end
-    return text
-end
 local function foeKey(point)
     return point.target or (point.name and "name:" .. point.name) or nil
 end
@@ -2582,7 +2572,8 @@ local function fillNames(choices, everyone, entries, chosen)
             button:Show()
         elseif entry then
             keys[i] = entry.key
-            button:SetText(short(entry.label, 14) .. " · " .. entry.count)
+            -- The whole name, in smaller letters when long (UI.oneLine): never cut (owner, 28/11).
+            button:SetText(entry.label .. " · " .. entry.count)
             UI.selectButton(button, chosen == entry.key)
             button:Show()
         else

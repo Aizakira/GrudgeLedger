@@ -555,7 +555,7 @@ do
     click(log.openFilters)
     local panel = log.filterPanel
     assert(panel:IsShown() and panel.periodCaption:GetText() == "Période : Toujours" and panel.whoCaption:GetText() == "Membre : Tous les membres")
-    assert(panel.who[1]:GetText() == "Tous les membres" and panel.who[2]:GetText() == "Vous · 1" and panel.who[3]:GetText() == "Un membre de l… · 8")
+    assert(panel.who[1]:GetText() == "Tous les membres" and panel.who[2]:GetText() == "Vous · 1" and panel.who[3]:GetText() == "Un membre de la guilde · 8", "the whole name, never cut")
     assert(panel.foe[2]:GetText() == "Bad Guy · 8" and not panel.foe[3]:IsShown(), "an unnamed opponent is not offered")
     click(panel.who[3])
     assert(panel:IsShown() and log.count:GetText() == "1–6 sur 8 combats" and log.openFilters:GetText() == "Filtres · 1")

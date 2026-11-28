@@ -3125,6 +3125,8 @@ local function buildLedger()
         row.name:SetHeight(23)
         GL.Safe(row.name.SetWordWrap, row.name, false)
         GL.Safe(row.name.SetMaxLines, row.name, 1)
+        -- A long name in smaller letters rather than cut (large print, compact list).
+        GL.UITheme.oneLine(row.name)
         row.raceIcon = row:CreateTexture(nil, "ARTWORK")
         row.raceIcon:SetPoint("TOPLEFT", 6, -4)
         row.raceIcon:SetSize(42, 42)
@@ -3247,6 +3249,7 @@ local function buildLedger()
             control.caption:ClearAllPoints()
             control.caption:SetPoint("LEFT", inset, 0)
             control.caption:SetPoint("RIGHT", -6, 0)
+            control.caption.fitInset = inset + 6
         end
         f.actions[#f.actions + 1], f.reactions[value] = control, control
     end
@@ -3328,6 +3331,7 @@ local function buildLedger()
         control.caption:ClearAllPoints()
         control.caption:SetPoint("LEFT", 21, 0)
         control.caption:SetPoint("RIGHT", -4, 0)
+        control.caption.fitInset = 25
         journalFont(control.caption, "GameFontHighlightSmall", 13)  -- as the opinions row, room for the icon
     end
     f.detailTabs = {}
