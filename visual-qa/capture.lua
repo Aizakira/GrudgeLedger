@@ -448,7 +448,7 @@ function QA.capture(name)
             end
             return GL.OpenBounties(target.guid,"view")
         end
-        if name=="bounty-list" or name=="bounty-form" then
+        if name=="bounty-list" or name=="bounty-form" or name=="bounty-filters" then
             -- The list of the guild's bounties, and the creation of a bounty in gold on a known target.
             for _,i in ipairs({5,6,8}) do
                 local opponent=records[i]
@@ -459,7 +459,7 @@ function QA.capture(name)
                 end
             end
             -- Four more, of every kind, for the contracts' page (example names): the richest goes to the middle.
-            if name=="bounty-list" and not QA.contracts then
+            if (name=="bounty-list" or name=="bounty-filters") and not QA.contracts then
                 QA.contracts=true
                 for i,v in ipairs({{"Gorvak","Ombreroc",1200000,"party","equal","video",2},{"Thessa","Brisefer",300000,"solo","winner","none",1},
                     {"Ulric","Crocsombre",0,"solo","winner","screenshot",1},{"Maëlle","Longuevigne-des-Hauts",650000,"party","winner","none",3}}) do
@@ -474,7 +474,10 @@ function QA.capture(name)
                 f.form.gift.scripts.OnClick(f.form.gift,"LeftButton")
                 return f
             end
-            return GL.OpenBounties()
+            local f=GL.OpenBounties()
+            -- The panel of filters, open over the contracts.
+            if name=="bounty-filters" then f.openFilters.scripts.OnClick(f.openFilters,"LeftButton") end
+            return f
         end
         if name=="bounty-contract" then
             local opponent=records[7]

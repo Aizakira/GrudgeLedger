@@ -3,8 +3,10 @@
 Usage: python tools/import_bounty_contract_kit.py PATH_TO/kit-primes-contrats-v1
 
 Writes GrudgeLedger/Media/Primes:
-  Contrat.tga    the contract's paper (drawn at 0.746 width for 1 height)
-  Plaque.tga     the reward's gold plaque (2.63 to 1)
+  Contrat.tga    the contract's paper, 512 x 1024 so that its orange rims survive the game's scaling
+                 (owner, 28/11: they were lost at 256), with a clear margin of 16 x 24 pixels around
+                 the paper: the game turns the paper a little inside a frame that much larger
+  Plaque.tga     the reward's gold plaque (2.63 to 1), 512 x 256
   Echeance.tga   the deadline's calendar, in the kit's brown ink
   Souvenir.tga   a camera for the souvenir asked, drawn here in the same ink: the kit has none
                  (to be replaced by the owner's artist's own)
@@ -50,6 +52,14 @@ def fitted(image, width, height):
     return bled(clean(out))
 
 
+def margined(image, width, height, mx, my):
+    """The drawing in the middle of a clear frame mx, my pixels wide."""
+    inner = image.convert("RGBa").resize((width - 2 * mx, height - 2 * my), Image.LANCZOS).convert("RGBA")
+    out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    out.paste(inner, (mx, my))
+    return bled(clean(out))
+
+
 def piece(path):
     image = clean(Image.open(path).convert("RGBA"))
     return image.crop(image.getchannel("A").getbbox())
@@ -71,8 +81,10 @@ def main(folder):
     folder = Path(folder)
     OUT.mkdir(parents=True, exist_ok=True)
     print("-- The bounty contracts' kit: width to height of each drawing")
-    for media, source, width, height in (("Contrat", "papier-contrat.png", 256, 512), ("Plaque", "plaque-recompense.png", 256, 128),
-                                         ("Echeance", "icone-echeance.png", 64, 64)):
+    paper = piece(folder / "papier-contrat.png")
+    print(f"    Contrat = {round(paper.width / paper.height, 3)},")
+    write_tga(OUT / "Contrat.tga", margined(paper, 512, 1024, 16, 24))
+    for media, source, width, height in (("Plaque", "plaque-recompense.png", 512, 256), ("Echeance", "icone-echeance.png", 64, 64)):
         image = piece(folder / source)
         print(f"    {media} = {round(image.width / image.height, 3)},")
         write_tga(OUT / (media + ".tga"), fitted(image, width, height))

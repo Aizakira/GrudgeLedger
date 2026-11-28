@@ -82,7 +82,7 @@ for name, expected_width, expected_height, transparent in (
     ("Guildes/Fiche.tga", 512, 256, True), ("Guildes/FicheSelection.tga", 512, 256, True), ("Guildes/Pointe.tga", 32, 64, True),
     ("Guildes/Champ.tga", 256, 32, True), ("Guildes/Etiquette.tga", 128, 32, True),
     # The bounties as contracts (owner's kit, 28/11; tools/import_bounty_contract_kit.py).
-    ("Primes/Contrat.tga", 256, 512, True), ("Primes/Plaque.tga", 256, 128, True), ("Primes/Echeance.tga", 64, 64, True),
+    ("Primes/Contrat.tga", 512, 1024, True), ("Primes/Plaque.tga", 512, 256, True), ("Primes/Echeance.tga", 64, 64, True),
     ("Primes/Souvenir.tga", 64, 64, True),
     *((f"Letters{name}.tga", 512, 256, True) for name in ("Hurlevent", "Chanteguerre", "Kaldorei", "Gnomeregan", "Karazhan", "Amani")),
     # The guild's enemies as wanted posters (owner's kit, 27/11; tools/import_wanted_kit.py).

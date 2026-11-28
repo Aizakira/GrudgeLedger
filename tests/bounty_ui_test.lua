@@ -190,12 +190,12 @@ end
 GL.OpenBounties()
 -- A wanted notice reads "Avis" where a bounty shows its gold.
 assert(f.count==8 and f.cards[1].amount:GetText()=="Avis" and f.cards[1].kicker:GetText()=="AVIS DE RECHERCHE")
-assert(f.cards[3]:IsShown() and f.page:GetText()=="1–3 sur 8" and f.next:IsEnabled() and not f.prev:IsEnabled())
--- The middle one is the first and the largest; the pages turn three at a time.
-assert(f.cards[1]:GetWidth()>f.cards[2]:GetWidth() and f.cards[2]:GetWidth()==f.cards[3]:GetWidth())
-click(f.next); assert(f.offset==3 and f.next:IsEnabled())
-click(f.next); assert(f.offset==6 and not f.next:IsEnabled() and f.page:GetText()=="7–8 sur 8" and not f.cards[3]:IsShown())
-click(f.prev); click(f.prev); assert(f.offset==0)
+assert(f.cards[2]:IsShown() and f.page:GetText()=="1–2 sur 8" and f.next:IsEnabled() and not f.prev:IsEnabled())
+-- Two a page, the same size, turned a hair each way and pinned (owner, 28/11 evening).
+assert(f.cards[1]:GetWidth()==f.cards[2]:GetWidth() and f.cards[1].nail and #f.cards[1].paper.texCoord==8)
+click(f.next); assert(f.offset==2 and f.next:IsEnabled())
+click(f.next); click(f.next); assert(f.offset==6 and not f.next:IsEnabled() and f.page:GetText()=="7–8 sur 8")
+for _=1,3 do click(f.prev) end; assert(f.offset==0)
 filter(1,2); assert(f.count==0, "the type filter keeps bounties in gold")
 filter(1,3); assert(f.count==8)
 click(f.filters.clear); click(f.filters.close)

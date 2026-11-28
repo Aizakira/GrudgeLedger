@@ -720,13 +720,17 @@ end
 local function kindOf(o)
     return total(o)>0 and "gold" or "free"
 end
--- The bounties to hunt as contracts (owner and ChatGPT's kit, 28/11): three a page, the richest in
--- the middle and a little larger, sorted by the gold to win. No button on the paper: under the
+-- The bounties to hunt as contracts (owner and ChatGPT's kit, 28/11): two a page, larger (owner,
+-- 28/11 evening: three were cramped), sorted by the gold to win, each pinned by a nail and turned a
+-- hair, like papers on a board. No button on the paper: under the
 -- mouse it lights, a click opens the contract (its actions are there), a click on the portrait
 -- opens the player's sheet. Each contract says what makes it easy or hard: the victories asked,
 -- alone or in a group and how the gold is shared, the deadline, and the souvenir asked (optional,
 -- sent outside the game between friends).
-local CARDS, BIG, SMALL, GAP = 3, 222, 183, 12
+local CARDS, CARD_W, GAP = 2, 248, 34
+-- The paper's frame is MARGIN larger than the card on every side: the texture keeps a clear margin
+-- (16 x 24 of 512 x 1024) for the paper to turn in.
+local MARGIN, TILTS = 8, { -1.4, 1.1 }
 local PAPER = 0.746 -- the contract's width for 1 height
 local PLAQUE = 2.633
 local splitShort = { winner = L("Groupe · au vainqueur"), equal = L("Groupe · parts égales") }
@@ -750,14 +754,13 @@ local function makeCard(parent)
     local c = CreateFrame("Button", nil, parent)
     local A, pictures = GL.Art or {}, icons()
     c.paper = c:CreateTexture(nil, "BACKGROUND")
-    c.paper:SetAllPoints()
+    c.paper:SetPoint("TOPLEFT", -MARGIN, MARGIN)
+    c.paper:SetPoint("BOTTOMRIGHT", MARGIN, -MARGIN)
     c.paper:SetTexture(A.BountyContract)
-    c.paper:SetTexCoord(2 / 256, 254 / 256, 2 / 512, 510 / 512)
     -- Under the mouse the paper lights a little (owner, 28/11), nothing else moves.
     c.light = c:CreateTexture(nil, "HIGHLIGHT")
-    c.light:SetAllPoints()
+    c.light:SetAllPoints(c.paper)
     c.light:SetTexture(A.BountyContract)
-    c.light:SetTexCoord(2 / 256, 254 / 256, 2 / 512, 510 / 512)
     GL.Safe(c.light.SetBlendMode, c.light, "ADD")
     c.light:SetAlpha(0.30)
     c.kicker = text(c, 0, 0, 100, 14, 11, t.inkMuted)
@@ -791,7 +794,12 @@ local function makeCard(parent)
     c.face:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     c.plaque = c:CreateTexture(nil, "ARTWORK")
     c.plaque:SetTexture(A.BountyPlaque)
-    c.plaque:SetTexCoord(2 / 256, 254 / 256, 2 / 128, 126 / 128)
+    c.plaque:SetTexCoord(2 / 512, 510 / 512, 2 / 256, 254 / 256)
+    -- The nail that pins the paper, the wanted posters' own.
+    c.nail = c:CreateTexture(nil, "OVERLAY", nil, 3)
+    c.nail:SetTexture(A.Wanted and A.Wanted .. "ClouFace")
+    c.nail:SetSize(17, 23)
+    c.nail:SetPoint("CENTER", c, "TOP", 0, -4)
     c.reward = text(c, 0, 0, 100, 14, 11, t.inkMuted)
     c.reward:SetJustifyH("CENTER")
     UI.oneLine(c.reward)
@@ -816,7 +824,13 @@ local function makeCard(parent)
     c:SetScript("OnClick", function(self) if self.entry then selectOrder(self.entry.id) end end)
     c:SetScript("OnEnter", function(self)
         local o = self.entry
-        if o then self.title:SetTextColor(0.45, 0.10, 0.08) end
+        if o then
+            self.title:SetTextColor(0.45, 0.10, 0.08)
+            if self.at then
+                self:ClearAllPoints()
+                self:SetPoint("TOPLEFT", f.list, "TOPLEFT", self.at[1], self.at[2] + 3)
+            end
+        end
         if not (o and GameTooltip) then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(UI.plain(o.name))
@@ -830,6 +844,10 @@ local function makeCard(parent)
     end)
     c:SetScript("OnLeave", function(self)
         self.title:SetTextColor(unpack(t.ink))
+        if self.at then
+            self:ClearAllPoints()
+            self:SetPoint("TOPLEFT", f.list, "TOPLEFT", self.at[1], self.at[2])
+        end
         if GameTooltip then GameTooltip:Hide() end
     end)
     return c
@@ -857,14 +875,14 @@ local function layCard(c, w, big)
         region:SetSize(math.floor(rw * w + 0.5), math.floor(rh * h + 0.5))
     end
     at(c.kicker, 0.18, 0.095, 0.64, 0.05)
-    UI.journalFont(c.kicker, "GameFontHighlight", big and 12 or 11)
+    UI.journalFont(c.kicker, "GameFontHighlight", 12)
     for i, x in ipairs({ 0.07, 0.83 }) do
         c.rules[i]:ClearAllPoints()
         c.rules[i]:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(x * w + 0.5), -math.floor(0.12 * h + 0.5))
         c.rules[i]:SetSize(math.floor(0.10 * w + 0.5), 1)
     end
     at(c.title, 0.09, 0.145, 0.82, 0.135)
-    c.titleSize = big and 19 or 16
+    c.titleSize = 20
     local side = math.floor(0.27 * w + 0.5)
     c.face:ClearAllPoints()
     c.face:SetPoint("TOPLEFT", c, "TOPLEFT", math.floor(0.11 * w + 0.5), -math.floor(0.305 * h + 0.5))
@@ -878,50 +896,59 @@ local function layCard(c, w, big)
     c.reward:ClearAllPoints()
     c.reward:SetPoint("BOTTOM", c.plaque, "TOP", 0, 1)
     c.reward:SetSize(pw, 14)
-    UI.journalFont(c.reward, "GameFontHighlight", big and 12 or 11)
+    UI.journalFont(c.reward, "GameFontHighlight", 12)
     c.amount:ClearAllPoints()
     c.amount:SetPoint("CENTER", c.plaque, "CENTER", 0, 0)
     c.amount:SetSize(math.floor(pw * 0.78 + 0.5), math.floor(ph * 0.62 + 0.5))
-    UI.journalFont(c.amount, "GameFontNormalLarge", big and 20 or 17)
-    local icon = math.floor((big and 0.075 or 0.08) * w + 0.5)
+    UI.journalFont(c.amount, "GameFontNormalLarge", 21)
+    local icon = math.floor(0.07 * w + 0.5)
     for i = 1, 4 do
         local y = 0.565 + (i - 1) * 0.073
         c.icons[i]:ClearAllPoints()
         c.icons[i]:SetPoint("CENTER", c, "TOPLEFT", math.floor(0.13 * w + 0.5), -math.floor((y + 0.0365) * h + 0.5))
         c.icons[i]:SetSize(math.floor(icon * math.min(1.2, ICON_RATIO[i]) + 0.5), math.floor(icon * math.min(1.2, ICON_RATIO[i]) / ICON_RATIO[i] + 0.5))
         at(c.lines[i], 0.21, y, 0.72, 0.073)
-        UI.journalFont(c.lines[i], "GameFontHighlight", big and 13 or 12)
+        UI.journalFont(c.lines[i], "GameFontHighlight", 14)
     end
     c.ownerRule:ClearAllPoints()
     c.ownerRule:SetPoint("TOP", c, "TOPLEFT", math.floor(0.5 * w + 0.5), -math.floor(0.868 * h + 0.5))
     c.ownerRule:SetSize(math.floor(0.4 * w + 0.5), 1)
     at(c.owner, 0.10, 0.878, 0.80, 0.05)
-    UI.journalFont(c.owner, "GameFontHighlight", big and 12 or 11)
+    UI.journalFont(c.owner, "GameFontHighlight", 12)
 end
 -- A page of contracts: the richest of the page in the middle, the others on each side; a page of
 -- two or one keeps its contracts together in the middle of the page.
+-- A turn of the paper: the texture's corners, turned by degrees about the frame's middle (the game
+-- has no rotation for a texture on this client; 8 coordinates do it, as for the posters).
+local function tilt(texture, w, h, degrees)
+    local a = math.rad(degrees)
+    local c, s = math.cos(a), math.sin(a)
+    local function corner(x, y)
+        return 0.5 + (x * c + y * s) / w, 0.5 + (-x * s + y * c) / h
+    end
+    local ulx, uly = corner(-w / 2, -h / 2)
+    local llx, lly = corner(-w / 2, h / 2)
+    local urx, ury = corner(w / 2, -h / 2)
+    local lrx, lry = corner(w / 2, h / 2)
+    texture:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
+end
+-- A page of contracts: the richest first, the two side by side in the middle of the page.
 local function paintCards(list)
     local page = {}
     for i = 1, CARDS do page[i] = list[f.offset + i] end
-    local order = #page == 3 and { 2, 1, 3 } or #page == 2 and { 1, 2 } or { 1 }
-    local widths, span = {}, 0
-    for _, rank in ipairs(order) do
-        if page[rank] then
-            widths[rank] = rank == 1 and #page > 1 and BIG or #page == 1 and BIG or SMALL
-            span = span + widths[rank]
-        end
-    end
-    span = span + GAP * math.max(0, #page - 1)
+    local span = #page * CARD_W + GAP * math.max(0, #page - 1)
     local x = 26 + math.floor((612 - span) / 2)
-    local top, bottom = 104, 452
-    for _, rank in ipairs(order) do
+    local top, bottom = 104, 456
+    for rank = 1, CARDS do
         local c, o = f.cards[rank], page[rank]
         if o then
-            local w = widths[rank]
-            layCard(c, w, w == BIG)
+            layCard(c, CARD_W, true)
+            local w, h = c:GetWidth() + 2 * MARGIN, c:GetHeight() + 2 * MARGIN
+            for _, art in ipairs({ c.paper, c.light }) do tilt(art, w, h, TILTS[rank]) end
+            c.at = { x, -(top + 6 + math.floor((bottom - top - 6 - c:GetHeight()) / 2)) }
             c:ClearAllPoints()
-            c:SetPoint("TOPLEFT", f.list, "TOPLEFT", x, -(top + math.floor((bottom - top - c:GetHeight()) / 2)))
-            x = x + w + GAP
+            c:SetPoint("TOPLEFT", f.list, "TOPLEFT", c.at[1], c.at[2])
+            x = x + CARD_W + GAP
             c.entry = o
             local pot = total(o)
             c.kicker:SetText(pot > 0 and L("CONTRAT DE CHASSE") or L("AVIS DE RECHERCHE"))
@@ -1073,7 +1100,15 @@ refresh=function()
             end
             for _,choice in ipairs(group.choices) do visible(choice,not group.history or f.tab=="history") end
             visible(group.caption,not group.history or f.tab=="history")
+            visible(group.rule,not group.history or f.tab=="history")
         end
+        -- No empty band where the history's own group is hidden: the panel ends under its last group.
+        local tall=f.tab=="history" and 280 or 198
+        f.filters:SetHeight(tall)
+        f.filters.clear:ClearAllPoints()
+        f.filters.clear:SetPoint("TOPLEFT",143,-(tall-32))
+        f.filters.close:ClearAllPoints()
+        f.filters.close:SetPoint("TOPLEFT",211,-(tall-32))
     end
     paintTally()
     if not creating then renderDetail(selected) else f.detail:Hide() end
@@ -1233,20 +1268,34 @@ local function build()
     f.filters:EnableMouse(true)
     f.filters:SetFrameStrata("FULLSCREEN_DIALOG")
     GL.Safe(f.filters.SetFrameLevel,f.filters,(GL.Safe(list.GetFrameLevel,list) or 1)+20)
-    UI.surface(f.filters,t.gold)
-    UI.surface(f.filters,t.panel,1)
+    local shade=f.filters:CreateTexture(nil,"BACKGROUND",nil,-8)
+    shade:SetTexture(media.."JournalButtonShadow")
+    shade:SetPoint("TOPLEFT",-6,4)
+    shade:SetPoint("BOTTOMRIGHT",8,-10)
+    shade:SetAlpha(.6)
+    UI.surface(f.filters,{.49,.32,.13,1})
+    local sheet=f.filters:CreateTexture(nil,"BACKGROUND",nil,1)
+    sheet:SetPoint("TOPLEFT",1,-1)
+    sheet:SetPoint("BOTTOMRIGHT",-1,1)
+    sheet:SetTexture(media.."JournalPaper")
+    sheet:SetVertexColor(1,.95,.86,1)
     f.filterGroups={}
     local function group(field,title,entries,y,history)
         local g={field=field,title=title,entries=entries,history=history,choices={}}
-        g.caption=UI.label(f.filters,"",nil,8,-y,267)
-        g.caption:SetTextColor(unpack(t.brass))
+        g.caption=UI.label(f.filters,"",nil,10,-y,263)
+        UI.journalFont(g.caption,"GameFontNormalLarge",12)
+        g.caption:SetTextColor(unpack(t.ink))
+        g.rule=f.filters:CreateTexture(nil,"ARTWORK")
+        g.rule:SetPoint("TOPLEFT",10,-y-16)
+        g.rule:SetSize(263,1)
+        g.rule:SetColorTexture(.49,.32,.13,.35)
         for i,entry in ipairs(entries) do
             local value=entry[1]
-            local c=UI.button(f.filters,entry[2],8+((i-1)%2)*135,-(y+18)-math.floor((i-1)/2)*28,133,function()
+            local c=UI.button(f.filters,entry[2],8+((i-1)%2)*135,-(y+20)-math.floor((i-1)/2)*28,133,function()
                 f[field]=value
                 f.offset,f.selected,f.editing=0,nil,nil
                 refresh()
-            end,true)
+            end,true,true)
             c.value=value
             g.choices[i]=c
         end
@@ -1258,12 +1307,12 @@ local function build()
     f.roles={}
     local roles=group("role",L("Mon rôle"),{{"all",L("Tous les rôles")},{"hunted",L("Chasseur")},{"issued",L("Commanditaire")}},172,true)
     f.roles.all,f.roles.hunted,f.roles.issued=roles.choices[1],roles.choices[2],roles.choices[3]
-    f.filters.clear=UI.button(f.filters,L("Effacer"),143,-246,65,function()
+    f.filters.clear=UI.button(f.filters,L("Effacer"),143,-248,65,function()
         f.role,f.kind,f.group,f.filterKey,f.offset,f.selected=  "all","all","all","all",0,nil
         f.search:SetText("")
         refresh()
-    end)
-    f.filters.close=UI.button(f.filters,L("Fermer"),211,-246,65,function() f.filters:Hide() end)
+    end,nil,true)
+    f.filters.close=UI.button(f.filters,L("Fermer"),211,-248,65,function() f.filters:Hide() end,nil,true)
     f.filters:Hide()
     makeForm(host)
     makeDetail(host)
