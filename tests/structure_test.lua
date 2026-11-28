@@ -188,6 +188,14 @@ for _, name in ipairs(files) do
     end
 end
 
+-- Rule 4b: no stray control character in a source (28/11, twice: a patch tool turned the escape of
+-- a no-break space, backslash 194 backslash 160, into the byte 1 followed by "94p", shown in game
+-- before a victims' count). Tabs and line ends alone are allowed.
+for _, name in ipairs(files) do
+    local at = source[name]:find("[%z\1-\8\11\12\14-\31]")
+    assert(not at, name .. ": a control character at byte " .. tostring(at) .. ". A damaged escape sequence?")
+end
+
 -- Rule 5: saved data and guild messages stay documented in one place.
 local document = read(TEST_WORK .. "/docs/protocole-et-sauvegarde.fr.md")
 local function documented(word, what)
