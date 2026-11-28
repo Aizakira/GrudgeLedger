@@ -202,6 +202,9 @@ GL.GuildStandings.preview, GL.GuildStandings.previewed = nil, nil
 R.OpenGuildSheet("Ok Bodycount")
 assert(sheet.badge.word:GetText() == "Sans histoire" and sheet.reason:GetText():find("Aucun membre", 1, true))
 assert(sheet.stances[3].active and not sheet.stances[1].active, "your rule (enemy) is the lit one")
+-- Your own book with them, beside the heading, never under the buttons on the paper's edge (owner, 28/11).
+assert(sheet.ownLead:GetText():find("Votre carnet, depuis toujours", 1, true) and not sheet.own, sheet.ownLead:GetText())
+assert(sheet.note:GetWidth() <= 228, "the note's field stops before the folded corner")
 click(sheet.stances[2])
 assert(GL.GetGuildRule("Ok Bodycount").reaction == "warning" and sheet.stances[2].active)
 GL.SetGuildReaction("Ok Bodycount", "enemy")

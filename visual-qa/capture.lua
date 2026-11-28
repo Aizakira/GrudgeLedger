@@ -647,6 +647,18 @@ function QA.capture(name)
         GrudgeLedgerWindow.filters.friend.scripts.OnClick()
         GrudgeLedgerWindow.factions.Horde.scripts.OnClick()
         return GrudgeLedgerWindow
+    elseif name == "journal-companion" then
+        -- Your companion (owner report, 28/11: "Compag…"): a friend grouped with three times this week
+        -- wears the title in the list and on its sheet, whole, in every language.
+        local friend
+        for _, r in ipairs(records) do
+            if not friend and GL.Relation(r) == "friend" then friend = r end
+        end
+        for i = 1, 3 do GL.RecordGroup(friend, "qa-companion-" .. i, "Les Steppes ardentes") end
+        local _, companion = GL.Titles()
+        assert(companion == friend.key, "the example friend is your companion")
+        GL.ShowLedger(friend.key)
+        return GrudgeLedgerWindow
     elseif name == "journal-empty" then
         GL.ShowLedger()
         local f = GrudgeLedgerWindow

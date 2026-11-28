@@ -2421,8 +2421,15 @@ local function renderDetail()
         moveTo(ledger.detailIcon, 760, relation == "warning" and 171 or 164)
         local source = GL.RelationSource(record)
         local nemesisKey, companionKey = GL.Titles()
-        ledger.detailStatus:SetText(record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
-            or relationNames[relation])
+        -- The title in smaller letters rather than cut, in every language (owner, 28/11: "Compag…").
+        local status, size = record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
+            or relationNames[relation], 18
+        ledger.detailStatus:SetText(status)
+        journalFont(ledger.detailStatus, "GameFontNormalLarge", size)
+        while size > 12 and (GL.Safe(ledger.detailStatus.GetStringWidth, ledger.detailStatus) or 0) > ledger.detailStatus:GetWidth() do
+            size = size - 1
+            journalFont(ledger.detailStatus, "GameFontNormalLarge", size)
+        end
         ledger.detailSource:SetText(({ manual = L("Avis personnel"), emote = L("Avis issu de vos gestes"), pvp = L("Avis issu du PvP"), guild = L("Avis hérité de la guilde"), automatic = L("Avis automatique"), neutral = L("Aucun avis") })[source] or L("Avis automatique"))
         ledger.detailStatus:SetTextColor(unpack(inkColors[relation]))
         local faction, race, class = identityLabels(record)
@@ -3638,7 +3645,14 @@ refresh = function(focusSelected)
             row.name:SetTextColor(color[1] + (1 - color[1]) * lift, color[2] + (1 - color[2]) * lift, color[3] + (1 - color[3]) * lift)
             -- Your nemesis and your best companion wear their title instead of the plain relation.
             local title = record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
+            -- Smaller letters rather than a cut word (owner, 28/11: "Compag…" in the list).
+            local size = 12
             row.relation:SetText(title or "")
+            journalFont(row.relation, "GameFontHighlightSmall", size)
+            while size > 8 and (GL.Safe(row.relation.GetStringWidth, row.relation) or 0) > row.relation:GetWidth() do
+                size = size - 1
+                journalFont(row.relation, "GameFontHighlightSmall", size)
+            end
             row.relation:SetTextColor(color[1], color[2], color[3])
             if relationIcons[relation] then
                 row.relationIcon:SetTexture(media .. (referenceRelationIcons[relation] or relationIcons[relation]))

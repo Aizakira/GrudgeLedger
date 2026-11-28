@@ -461,7 +461,9 @@ function R.BuildGuildSheet(host)
     page.hurt:SetHeight(18)
     GL.Safe(page.hurt.SetWordWrap, page.hurt, false)
     page.ownHeading = heading(0, -432, W)
-    page.ownLead = Panels.Text(page, 70, -433, W - 70, 11, false, SOFT)
+    -- On the heading's line, at its right: your own book with this guild (owner, 28/11: under the
+    -- buttons it lay on the paper's torn edge).
+    page.ownLead = Panels.Text(page, 70, -434, W - 70, 12, false, SOFT)
     page.ownLead:SetJustifyH("RIGHT")
     GL.Safe(page.ownLead.SetWordWrap, page.ownLead, false)
     page.stances = {}
@@ -470,17 +472,24 @@ function R.BuildGuildSheet(host)
             local guild = R.sheetGuild
             if guild and not V.preview then GL.SetGuildReaction(guild.name, stance[1], nil, guild.realm) end
         end, true, true)
+        page.stances[i]:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L("Votre avis compte pour une voix dans celui de la guilde."), 1, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        page.stances[i]:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
     page.note = CreateFrame("EditBox", nil, page)
     page.note:SetPoint("TOPLEFT", 398, -455)
-    page.note:SetSize(266, 24)
+    page.note:SetSize(228, 24)
     page.note:SetAutoFocus(false)
     -- As long as the book allows a guild's note (2 000 bytes): an older, longer note is never cut here.
     page.note:SetMaxLetters(2000)
     GL.Safe(page.note.SetMaxBytes, page.note, 2000)
     UI.styleInput(page.note, false, true)
     page.note:SetTextInsets(8, 6, 3, 3)
-    page.noteHint = UI.label(page.note, L("Votre note sur cette guilde…"), nil, 8, -5, 240)
+    page.noteHint = UI.label(page.note, L("Votre note sur cette guilde…"), nil, 8, -5, 212)
     page.noteHint:SetTextColor(SOFT[1], SOFT[2], SOFT[3], 0.7)
     local function keepNote()
         local guild = R.sheetGuild
@@ -499,8 +508,6 @@ function R.BuildGuildSheet(host)
     page.note:SetScript("OnTextChanged", function(self)
         if self:GetText() ~= "" then page.noteHint:Hide() else page.noteHint:Show() end
     end)
-    page.own = Panels.Text(page, 0, -488, W, 11, false, SOFT)
-    GL.Safe(page.own.SetWordWrap, page.own, false)
     return page
 end
 function R.PaintGuildSheet(page)
@@ -564,7 +571,6 @@ function R.PaintGuildSheet(page)
     local hurt = victims(g)
     Panels.Fit(page.hurt, hurt ~= "" and hurt or L("Personne."), W, 12, 10, false)
     page.ownHeading:SetText(L("À vous"))
-    page.ownLead:SetText(V.preview and L("Exemple : rien n’est enregistré.") or L("Votre avis compte pour une voix dans celui de la guilde."))
     local rule = not V.preview and GL.GetGuildRule(guild.name, guild.realm) or nil
     for i, stance in ipairs(STANCES) do
         UI.selectButton(page.stances[i], (rule and rule.reaction or "neutral") == stance[1])
@@ -574,8 +580,10 @@ function R.PaintGuildSheet(page)
     for _, row in ipairs(not V.preview and GL.GuildStatistics() or {}) do
         if row.key == guild.key then own = row end
     end
-    page.own:SetText(own and (L("Votre carnet, depuis toujours :") .. " " .. L("%d morts · %d agressions"):format(own.deaths or 0,
-        own.aggressions or 0) .. " · " .. L("Vaincue %d fois"):format(own.kills or 0)) or "")
+    local mine = own and (L("Votre carnet, depuis toujours :") .. " " .. L("%d morts · %d agressions"):format(own.deaths or 0,
+        own.aggressions or 0) .. " · " .. L("Vaincue %d fois"):format(own.kills or 0))
+    -- Smaller rather than cut, beside the heading (the German line is the longest).
+    Panels.Fit(page.ownLead, V.preview and L("Exemple : rien n’est enregistré.") or mine or "", W - 70, 12, 9, false)
 end
 -- "/gl apercu guildes": the pages with invented guilds, until the book is closed.
 function R.PreviewGuilds(on)
