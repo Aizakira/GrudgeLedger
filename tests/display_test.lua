@@ -180,21 +180,18 @@ assert(marker.anchor[2] == font and marker.ignoreParentAlpha and marker.ignorePa
 local toast = assert(GrudgeLedgerNearbyAlert)
 assert(toast.shown and toast.name.text == "Alex One" and toast.note.text == "Super donjon ensemble")
 assert(toast.icon.texture:find("RelationFriend") and toast.icon.vertex[1] == 1 and toast.icon.vertex[2] == 1 and toast.icon.vertex[3] == 1)
--- A player whose faction is known wears its frame (ChatGPT's kit v1, 29/11): 416 x 104, the guild and
--- the summary on lines of their own, the note and the clicks in the tooltip; otherwise the plain one.
-local dressed = toast.dressed ~= nil
-assert(toast.width == 416 and toast.height == (dressed and 104 or 112) and toast.clipsChildren)
-assert(not dressed or (toast.art.shown and toast.art.texture:find("Alerte", 1, true) and toast.summary.shown and not toast.note.shown))
-for _, text in ipairs(dressed and { toast.title, toast.name, toast.guild, toast.summary } or { toast.title, toast.name, toast.note, toast.hint }) do
-    assert(text.anchor[2] + text.width <= toast.width - 12)
-    assert(-text.anchor[3] + text.height <= toast.height - 3)
-    assert(text.justifyV == "TOP" and text.nonSpaceWrap and text.maxLines <= 2)
+-- ChatGPT's kit v4 (29/11): every alert in its 560 x 120 banner, the frame of the player's relation,
+-- the note on its own line under the name (never replaced by the figures), the clicks in the tooltip.
+assert(toast.width == 560 and toast.height == 120 and toast.clipsChildren)
+assert(toast.art.shown and toast.art.texture:find("Alerte\\CadreAmi", 1, true) and not toast.note.shown and toast.look == "Ami")
+assert(toast.guild.shown and toast.guild.text == "Super donjon ensemble", tostring(toast.guild.text))
+for _, text in ipairs({ toast.title, toast.name, toast.guild, toast.context, toast.summary }) do
+    assert(text.anchor[2] + text.width <= 447, "the words stop before the buttons")
+    assert(-text.anchor[3] + text.height <= toast.height - 18)
+    assert(text.justifyV == "TOP" and text.nonSpaceWrap and text.maxLines <= 3)
 end
-assert(not toast.title.wordWrap and not toast.name.wordWrap and toast.note.wordWrap and toast.note.maxLines == 2)
-toast.scripts.OnEnter(toast)
-assert(toast.border.textureColor[1] == 0.68)
-toast.scripts.OnLeave(toast)
-assert(toast.border.textureColor[1] == 0.48)
+assert(not toast.title.wordWrap and not toast.name.wordWrap)
+assert(toast.sheet.shown and toast.close.shown and not toast.action.shown, "the sheet and the cross, no errand for a friend")
 assert(#sounds == 1 and sounds[1][1] == SOUNDKIT.IG_QUEST_LOG_OPEN)
 units.nameplate5 = { name = "Second", surname = "Friend", guid = "Player-1-55" }
 makePlate("nameplate5")
@@ -634,7 +631,8 @@ GL.RecordPvP(debt, "kill", "confirmed", "Observed", "debt-k2")
 local debtMarker = markerFor(debtPlate)
 assert(GL.Get(debt).reputation == -4 and debtMarker.shown and debtMarker.children[1].texture:find("RelationWarning"))
 -- 0.31.0: a victory over a player who owed you is a revenge moment; the danger marker stays.
-assert(toast.shown and toast.banner and toast.title.text == "Revanche", "a victory over a debtor is a revenge moment")
+-- Kit v4: the type line names the relation the revenge leaves (the debtor is still suspicious).
+assert(toast.shown and toast.banner and toast.title.text == "Revanche · Méfiance", "a victory over a debtor is a revenge moment: " .. tostring(toast.title.text))
 for i=3,11 do GL.RecordPvP(debt, "kill", "confirmed", "Observed", "debt-k" .. i) end
 local repaidSounds = #sounds
 assert(GL.Get(debt).reputation == 0 and debtMarker.shown and debtMarker.children[1].texture:find("RelationNeutral"))

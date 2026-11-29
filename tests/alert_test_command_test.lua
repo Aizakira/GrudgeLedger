@@ -2,6 +2,10 @@
 -- (no player in the journal, no bounty, no guild message).
 local mock, _, sounds = assert(loadfile(TEST_WORK .. "/tests/addon_mock.lua"))()
 local GL = GrudgeLedger
+-- Where each piece is laid, to check that none leaves the frame.
+local methods = getmetatable(UIParent).__index
+local nativePoint = methods.SetPoint
+function methods:SetPoint(...) nativePoint(self, ...) self.anchor = { ... } end
 SOUNDKIT.LOOT_WINDOW_COIN_SOUND, SOUNDKIT.MAP_PING = 3, 4
 SOUNDKIT.PVP_THROUGH_QUEUE, SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 = 5, 6
 local printed = {}
@@ -15,10 +19,10 @@ local function orders() local n = 0 for _ in pairs(GL.Bounties.List()) do n = n 
 local bounties = orders()
 local expected = {
     { "ennemi", false, "Ennemi à proximité", 1 }, { "mefiance", false, "Méfiance à proximité", 1 },
-    { "ami", false, "Ami à proximité", 2 }, { "prime", false, "Cible de prime à proximité", 3 },
+    { "ami", false, "Ami à proximité", 2 }, { "prime", false, "Cible de prime à proximité · Ami", 3 },
     { "tueur", true, "Tueur de guilde", 5 }, { "reperage", false, "Repéré par la guilde · Ennemi", 1 },
     { "aide", false, "Appel à l’aide de Thalya", 1 }, { "signal", false, "Signal indirect · Ennemi", 4 },
-    { "revanche", true, "Revanche", 6 }, { "compte", true, "Compte réglé", 6 }, { "groupe", true, "Bon groupe", nil },
+    { "revanche", true, "Revanche · Ennemi", 6 }, { "compte", true, "Compte réglé · Ennemi", 6 }, { "groupe", true, "Bon groupe", nil },
     { "gagnee", true, "Prime remportée", 3 }, { "paiement", true, "Paiement envoyé", 3 }, { "regler", true, "Prime à régler", 3 },
 }
 assert(#expected == #GL.Display.TestKinds, "one test per alert")
@@ -34,40 +38,71 @@ for i, case in ipairs(expected) do
     else assert(#sounds == heard, case[1] .. ": no sound, as in play") end
     assert(printed[#printed]:find(case[1], 1, true), case[1] .. ": told in the chat")
 end
--- The frame of the player's faction (ChatGPT's kit v1, 29/11): the enemy's the other side's, the
--- friend's yours; your deaths and the bounty on the line under the guild.
+-- ChatGPT's kit v4 (29/11): one 560 x 120 banner; the frame by the player's relation (or the
+-- guild's missive, or the plain one for gold), the relation's badge, the faction's shield, the
+-- event's seal, the bounty's or the message's ornament, the amount on its strip, two buttons.
 local mine = UnitFactionGroup("player") == "Horde" and "Horde" or "Alliance"
 local other = mine == "Horde" and "Alliance" or "Horde"
+local ART = "Interface\\AddOns\\GrudgeLedger\\Media\\Alerte\\"
+local function showing() return GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert or GrudgeLedgerAlertPreview end
+local function on(region, file) return region:IsShown() and region.texture == ART .. file end
+local looks = {
+    -- kind = { frame, badge, faction, seal, ornament, strip, errand }
+    ennemi = { "Ennemi", "BadgeEnnemi", other }, mefiance = { "Mefiance", "BadgeMefiance", other },
+    ami = { "Ami", "SceauBonGroupe", mine },
+    prime = { "Ami", "SceauBonGroupe", mine, "SceauPrime", "OrnementPrime", "Prime active : 50 po", "Contrat" },
+    tueur = { "Neutre", "BadgeNeutre", other, "SceauTueur", nil, nil, "Rechercher" },
+    reperage = { "Missive", "BadgeEnnemi", other, nil, "OrnementMissive" },
+    aide = { "Missive", "BadgeEnnemi", other, "BadgeEnnemi", "OrnementMissive" },
+    signal = { "Missive", "BadgeEnnemi", other, nil, "OrnementMissive" },
+    revanche = { "Ennemi", "BadgeEnnemi", other, "SceauRevanche" },
+    compte = { "Ennemi", "BadgeEnnemi", other, "SceauCompteRegle" },
+    groupe = { "Neutre", "BadgeNeutre", mine, "SceauBonGroupe", nil, nil, "Ajouter en ami" },
+    gagnee = { "Neutre", nil, nil, nil, "OrnementPrime", "50 po", "Contrat" },
+    paiement = { "Neutre", nil, nil, nil, "OrnementPrime", "75 po", "À recevoir" },
+    regler = { "Neutre", nil, nil, nil, "OrnementPrime", "50 po", "À régler" },
+}
+for kind, look in pairs(looks) do
+    SlashCmdList.GRUDGELEDGER("test " .. kind)
+    local f = showing()
+    local why = kind .. ": " .. tostring(f.art.texture) .. " " .. tostring(f.badge.texture) .. " " .. tostring(f.seal.texture)
+    assert(f:GetWidth() == 560 and f:GetHeight() == 120 and on(f.art, "Cadre" .. look[1]), why)
+    assert(f.portraitMask == nil or f.portraitMask.texture == ART .. "Masque" .. look[1], why)
+    assert(look[2] and on(f.badge, look[2]) or not look[2] and not f.badge:IsShown(), why)
+    assert(look[3] and on(f.insignia, "Insigne" .. look[3]) or not look[3] and not f.insignia:IsShown(), why)
+    assert(look[4] and on(f.seal, look[4]) or not look[4] and not f.seal:IsShown(), why)
+    assert(look[5] and on(f.ornament, look[5]) or not look[5] and not f.ornament:IsShown(), why)
+    assert(look[6] and f.strip:IsShown() and f.summary:GetText() == look[6] or not look[6] and not f.strip:IsShown(),
+        why .. " " .. tostring(f.summary:GetText()))
+    assert(look[7] and f.action:IsShown() and f.action:GetText() == look[7] or not look[7] and not f.action:IsShown(), why)
+    -- The sheet for a player, never for gold; the cross on every alert.
+    assert(f.sheet:IsShown() == (look[2] ~= nil) and f.close:IsShown(), why)
+    -- No alert spills out of the frame.
+    for _, region in ipairs({ f.badge, f.insignia, f.seal, f.ornament, f.portrait, f.title, f.name, f.guild, f.context, f.summary }) do
+        local x, y = region.anchor[2], -region.anchor[3]
+        assert(x >= 0 and y >= 0 and x + region.width <= 560 and y + region.height <= 120, why)
+    end
+end
+-- The note stays (it is no longer hidden by the figures): the guild, the note, then your deaths.
 SlashCmdList.GRUDGELEDGER("test ennemi")
 local alertFrame = GrudgeLedgerAlertPreview
-assert(alertFrame.dressed == other and alertFrame.art:IsShown() and alertFrame.summary:GetText():find("Vos morts : 3", 1, true))
-assert(alertFrame.guild:IsShown() and alertFrame.guild:GetText() == "<Les Crocs du Couchant>" and alertFrame.name:GetText() == "Bastian Griseforge")
-SlashCmdList.GRUDGELEDGER("test ami")
-assert(GrudgeLedgerAlertPreview.dressed == mine)
+assert(alertFrame.guild:GetText() == "<Les Crocs du Couchant>" and alertFrame.name:GetText() == "Bastian Griseforge")
+assert(alertFrame.context:IsShown() and alertFrame.context:GetText():find("pêchais", 1, true), alertFrame.context:GetText())
+assert(alertFrame.summary:GetText() == "Vos morts : 3")
+-- A friend with a bounty: the bounty's note and the amount on the strip; still a friend.
 SlashCmdList.GRUDGELEDGER("test prime")
-assert(GrudgeLedgerAlertPreview.summary:GetText():find("Prime active : 50 po", 1, true), GrudgeLedgerAlertPreview.summary:GetText())
-SlashCmdList.GRUDGELEDGER("test gagnee")
-assert(GrudgeLedgerNearbyAlert.dressed == other and GrudgeLedgerNearbyAlert:GetHeight() == 104)
--- At a glance (owner, 29/11): each kind its sign on the medallion and its colour.
-local signs = { ennemi = "RelationEnemy", ami = "RelationFriend", mefiance = "RelationWarning", tueur = "ennemis-guilde",
-    prime = "a-chasser", reperage = "guildes", aide = "guildes", revanche = "rivalites", compte = "bilan", groupe = "membres-actifs",
-    gagnee = "dettes", paiement = "dettes", regler = "dettes" }
-for kind, sign in pairs(signs) do
-    SlashCmdList.GRUDGELEDGER("test " .. kind)
-    local shownFrame = GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert or GrudgeLedgerAlertPreview
-    -- Whole paths: a lost backslash leaves the game without the file (29/11).
-    assert(shownFrame.badge.texture:find("Interface\\AddOns\\GrudgeLedger\\Media\\", 1, true)
-        and shownFrame.aura.texture:find("Media\\BalanceGlow", 1, true), kind .. ": " .. tostring(shownFrame.badge.texture))
-    assert(shownFrame.badge:IsShown() and shownFrame.badge.texture:find(sign, 1, true) and shownFrame.aura:IsShown(),
-        kind .. ": " .. tostring(shownFrame.badge.texture))
-end
--- A banner about gold with no player, and the settings' preview: the plain frame.
+assert(GrudgeLedgerAlertPreview.context:GetText():find("cimetière", 1, true) and GrudgeLedgerAlertPreview.personRelation == "friend")
+-- Gold: its emblem in the medallion, no portrait to target.
+SlashCmdList.GRUDGELEDGER("test regler")
+assert(GrudgeLedgerNearbyAlert.portrait.texture == ART .. "EmblemeARegler" and not GrudgeLedgerAlertTarget)
+-- A banner about gold from the bounties, and the settings' preview: the plain frame, dressed.
 GrudgeLedgerNearbyAlert:Hide()
-GL.ShowStoryBanner("bounty:received", "friend", "Paiement envoyé", "Primes", "Une note.")
-assert(GrudgeLedgerNearbyAlert:IsShown() and not GrudgeLedgerNearbyAlert.dressed and GrudgeLedgerNearbyAlert:GetHeight() == 112)
+GL.ShowStoryBanner("bounty:received", "friend", "Paiement envoyé", "Primes", "Une note.", nil, nil, "wanted", nil, nil, { amount = 20000 })
+assert(GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert.look == "Neutre" and GrudgeLedgerNearbyAlert.summary:GetText() == "2 po")
 GrudgeLedgerNearbyAlert:Hide()
 GrudgeLedgerAlertPreview:Hide()
-assert(GL.Display.PreviewAlert("enemy") and not GrudgeLedgerAlertPreview.dressed and not GrudgeLedgerAlertPreview.art:IsShown())
+assert(GL.Display.PreviewAlert("enemy") and GrudgeLedgerAlertPreview.look == "Ennemi" and GrudgeLedgerAlertPreview.art:IsShown())
+assert(GrudgeLedgerAlertPreview.fullNote:find("Exemple", 1, true))
 -- The bounty's alert says what the guild offers; the killer's "Rechercher" posts nothing.
 SlashCmdList.GRUDGELEDGER("test prime")
 assert(GrudgeLedgerAlertPreview.note:GetText():find("50 po", 1, true), GrudgeLedgerAlertPreview.note:GetText())

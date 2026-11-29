@@ -160,7 +160,9 @@ assert(wanted and a.GL.BountyTotal(wanted) == 0, "a wanted notice without gold")
 -- The player is still there: the alert turns at once into the wanted one, gold, with the sound of
 -- coins and what the guild offers.
 assert(toast:IsShown() and toast.bounty and toast.title:GetText() == "Cible de prime à proximité", toast.title:GetText())
-assert(toast.note:GetText():find("Avis de recherche, sans or", 1, true) and toast.accent[2] > 0.6 and not toast.action:IsShown(), toast.note:GetText())
+-- Kit v4: its errand is now the contract, and the notice without gold shows its parchment.
+assert(toast.note:GetText():find("Avis de recherche, sans or", 1, true) and toast.accent[2] > 0.6 and toast.action:GetText() == "Contrat"
+    and toast.ornament.texture:find("OrnementRecherche", 1, true), toast.note:GetText())
 assert(a.sounds[#a.sounds] == 88, tostring(a.sounds[#a.sounds]))
 toast:Hide()
 -- The victim has their own journal and their own alert: no guild banner for them.

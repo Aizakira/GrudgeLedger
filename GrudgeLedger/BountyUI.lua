@@ -2340,7 +2340,7 @@ function GL.BountyPaymentsCheck(first)
                 GL.Print(note)
                 if loud and GL.ShowStoryBanner then
                     GL.ShowStoryBanner("bounty:received","friend",L("Paiement envoyé"),L("Primes"),note,
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(nil,"incoming") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(nil,"incoming") end,"wanted",nil,nil,{amount=received})
                 end
                 if loud then coins() end
             end
@@ -2352,7 +2352,7 @@ function GL.BountyPaymentsCheck(first)
                 local function show()
                     if not GL.ShowStoryBanner then return end
                     GL.ShowStoryBanner("bounty:due","warning",L("Prime à régler"),L("Primes"),note,
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(nil,"due") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(nil,"due") end,"wanted",nil,nil,{amount=owe})
                 end
                 -- One banner at a time: the gold sent to you first, what you owe a few seconds later.
                 if loud and received>0 and C_Timer and C_Timer.After then C_Timer.After(8,show) elseif loud then show() end
@@ -2370,7 +2370,8 @@ function GL.BountyPaymentsCheck(first)
                     :format(#entry.hunters,money(entry.amount)) end
                 if GL.ShowStoryBanner then
                     GL.ShowStoryBanner(entry.o.target and ("guid:"..entry.o.target) or id,"warning",L("Prime à régler"),UI.plain(entry.o.name),note,
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted",
+                        nil,nil,{amount=entry.amount})
                 end
                 coins()
             end
@@ -2380,7 +2381,8 @@ function GL.BountyPaymentsCheck(first)
                 if GL.ShowStoryBanner then
                     GL.ShowStoryBanner(entry.o.target and ("guid:"..entry.o.target) or id,"friend",L("Prime remportée"),UI.plain(entry.o.name),
                         L("La guilde vous doit %s. Le courrier arrivera dans votre boîte aux lettres."):format(money(entry.amount)),
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted",
+                        nil,nil,{amount=entry.amount})
                 end
                 coins()
             end
@@ -2399,7 +2401,8 @@ function GL.BountyPaymentsCheck(first)
                 GL.Print(note)
                 if GL.ShowStoryBanner then
                     GL.ShowStoryBanner(entry.o.target and ("guid:"..entry.o.target) or id,"friend",L("Paiement envoyé"),UI.plain(entry.o.name),note,
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted",
+                        nil,nil,{amount=(entry.unsent or 0)-now.unsent})
                 end
                 coins()
             end
