@@ -181,6 +181,34 @@ local ART = "Interface\\AddOns\\GrudgeLedger\\Media\\Alerte\\"
 local FRAMES = { Alliance = "CadreAlliance", Horde = "CadreHorde" }
 local MASKS = { Alliance = "MasqueAlliance", Horde = "MasqueHorde" }
 local function shown(region, on) if region then if on then region:Show() else region:Hide() end end end
+-- Each kind of alert, its sign and its colour: the relation's own signs (those over the name plates),
+-- the addon's gold icons for the others.
+local SIGNS = "Interface\\AddOns\\GrudgeLedger\\Media\\RelationsCarte\\"
+local KINDS = {
+    friend = { "Interface\\AddOns\\GrudgeLedger\\Media\\RelationFriend", { 0.25, 1, 0.45 } },
+    warning = { "Interface\\AddOns\\GrudgeLedger\\Media\\RelationWarning", { 1, 0.6, 0.1 } },
+    enemy = { "Interface\\AddOns\\GrudgeLedger\\Media\\RelationEnemy", { 1, 0.22, 0.18 } },
+    bounty = { SIGNS .. "a-chasser", { 1, 0.75, 0.2 } },
+    killer = { SIGNS .. "ennemis-guilde", { 0.95, 0.12, 0.06 } },
+    sighting = { SIGNS .. "guildes", { 0.45, 0.62, 1 } },
+    help = { SIGNS .. "guildes", { 1, 0.2, 0.15 } },
+    revenge = { SIGNS .. "rivalites", { 1, 0.45, 0.15 } },
+    settled = { SIGNS .. "bilan", { 0.35, 0.9, 0.45 } },
+    group = { SIGNS .. "membres-actifs", { 0.35, 0.9, 0.45 } },
+    gain = { SIGNS .. "dettes", { 1, 0.78, 0.25 } },
+    due = { SIGNS .. "dettes", { 1, 0.3, 0.2 } },
+}
+local bannerKinds
+local function kindOf(frame)
+    if frame.banner then
+        bannerKinds = bannerKinds or { [L("Revanche")] = "revenge", [L("Compte réglé")] = "settled", [L("Bon groupe")] = "group",
+            [L("Tueur de guilde")] = "killer", [L("Prime remportée")] = "gain", [L("Paiement envoyé")] = "gain", [L("Prime à régler")] = "due" }
+        return bannerKinds[frame.banner.title] or frame.relation
+    end
+    if frame.sighting then return frame.sighting.help and "help" or "sighting" end
+    if frame.bounty then return "bounty" end
+    return frame.relation
+end
 local function flat(text) return (((type(text) == "string" and text or ""):gsub("\n", " · "))) end
 -- The medallion's face: the game's own portrait when the player is in sight (already round), the
 -- one kept in your book, or the addon's; a square one stays inside the ring where there is no mask.
@@ -233,6 +261,9 @@ local function dress(frame, record)
         frame.hint, frame.note }) do shown(piece, plain) end
     shown(frame.art, not plain)
     shown(frame.portrait, not plain)
+    shown(frame.aura, not plain)
+    shown(frame.wash, not plain)
+    shown(frame.badge, not plain)
     shown(frame.summary, not plain)
     frame:SetHeight(plain and 112 or 104)
     frame.title:ClearAllPoints()
@@ -253,6 +284,14 @@ local function dress(frame, record)
         return
     end
     frame.art:SetTexture(ART .. FRAMES[faction])
+    local kind = KINDS[kindOf(frame)] or KINDS.enemy
+    frame.kind = kindOf(frame)
+    frame.badge:SetTexture(kind[1])
+    frame.aura:SetVertexColor(kind[2][1], kind[2][2], kind[2][3])
+    frame.aura:SetAlpha(0.85)
+    frame.wash:SetVertexColor(kind[2][1], kind[2][2], kind[2][3])
+    frame.wash:SetAlpha(0.2)
+    frame.title:SetTextColor(kind[2][1], kind[2][2], kind[2][3])
     frame.name:SetTextColor(0.953, 0.875, 0.698)
     if frame.banner then frame.name:SetText(frame.banner.name or "")
     elseif record and (record.fullName or record.name) then frame.name:SetText(record.fullName or record.name) end
@@ -551,6 +590,24 @@ local function makeToast(preview)
             frame.portraitMask = mask
         end
     end
+    -- What the alert is about, at a glance (owner, 29/11): a light of its colour around the medallion
+    -- and behind the words, and its sign on the medallion.
+    frame.aura = frame:CreateTexture(nil, "BORDER", nil, 1)
+    frame.aura:SetTexture("Interface\\AddOns\\GrudgeLedger\\Media\\BalanceGlow")
+    GL.Safe(frame.aura.SetBlendMode, frame.aura, "ADD")
+    frame.aura:SetPoint("CENTER", frame, "TOPLEFT", 70, -46)
+    frame.aura:SetSize(140, 92)
+    frame.aura:Hide()
+    frame.wash = frame:CreateTexture(nil, "ARTWORK", nil, 2)
+    frame.wash:SetTexture("Interface\\AddOns\\GrudgeLedger\\Media\\BalanceGlow")
+    GL.Safe(frame.wash.SetBlendMode, frame.wash, "ADD")
+    frame.wash:SetPoint("TOPLEFT", 96, -14)
+    frame.wash:SetSize(300, 72)
+    frame.wash:Hide()
+    frame.badge = frame:CreateTexture(nil, "OVERLAY", nil, 3)
+    frame.badge:SetPoint("CENTER", frame, "TOPLEFT", 101, -19)
+    frame.badge:SetSize(30, 30)
+    frame.badge:Hide()
     frame.art = frame:CreateTexture(nil, "ARTWORK", nil, 1)
     frame.art:SetPoint("TOPLEFT", 0, 0)
     frame.art:SetSize(416, 104)
@@ -1064,7 +1121,7 @@ local function nearby(relation, extra)
         frame.stripe:SetColorTexture(0.74, 0.57, 0.32, 1)
         frame.title:SetTextColor(0.94, 0.80, 0.57)
     end
-    refreshToastText(frame, frame.sighting and not frame.sighting.help and example(relation) or not frame.sighting and example(relation) or nil)
+    refreshToastText(frame, example(relation))
     frame:Show()
     return frame
 end

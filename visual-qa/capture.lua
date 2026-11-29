@@ -955,14 +955,13 @@ function QA.capture(name)
         mock.units.target = { name = "Alexandrine", surname = "de-la-Vallée-des-Brumes-Éternelles", guid = "Player-1-qa-long", guild = guild }
         GL.Display.OnEvent(nil, "PLAYER_TARGET_CHANGED")
         return GrudgeLedgerNearbyAlert
-    elseif name == "alert-frame-enemy" or name == "alert-frame-friend" then
-        -- The frames by faction (ChatGPT's kit v1, 29/11), through /gl test: the enemy's the other
-        -- side's, the friend's yours.
-        SlashCmdList.GRUDGELEDGER(name == "alert-frame-enemy" and "test prime" or "test ami")
-        return GrudgeLedgerAlertPreview
-    elseif name == "alert-frame-killer" then
-        SlashCmdList.GRUDGELEDGER("test tueur")
-        return GrudgeLedgerNearbyAlert
+    elseif name:match("^alert%-test%-") then
+        -- Every alert through /gl test, in the frame of its player's faction, its sign and its colour
+        -- (ChatGPT's kit v1 and the signs, 29/11).
+        if GrudgeLedgerNearbyAlert then GrudgeLedgerNearbyAlert:Hide() end
+        if GrudgeLedgerAlertPreview then GrudgeLedgerAlertPreview:Hide() end
+        SlashCmdList.GRUDGELEDGER("test " .. name:match("^alert%-test%-(.+)$"))
+        return GrudgeLedgerNearbyAlert and GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert or GrudgeLedgerAlertPreview
     end
 end
 function QA.snapshot(root)

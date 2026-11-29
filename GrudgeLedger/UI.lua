@@ -2922,7 +2922,7 @@ function GL.ShowGuide()
         settingText(f, L("2. Donnez votre avis"), 282, 326, 600, 20)
         bookIcon(f, 284, 364, 44, media .. "GestureKiss")
         settingText(f, L("Bisou  +1"), 340, 377, 200, 17)
-        bookIcon(f, 562, 364, 44, "Interface\Icons\Spell_Nature_CorrosiveBreath")
+        bookIcon(f, 562, 364, 44, "Interface\\Icons\\Spell_Nature_CorrosiveBreath")
         settingText(f, L("Crachat  −1"), 618, 377, 230, 17)
         settingText(f, L("Le clic droit sur le portrait permet aussi de choisir un statut."), 282, 424, 600, 14)
         -- The first thing a new player must know: the book fills itself in PvP, nothing to set up.

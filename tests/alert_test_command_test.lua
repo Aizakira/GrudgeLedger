@@ -48,6 +48,19 @@ SlashCmdList.GRUDGELEDGER("test prime")
 assert(GrudgeLedgerAlertPreview.summary:GetText():find("Prime active : 50 po", 1, true), GrudgeLedgerAlertPreview.summary:GetText())
 SlashCmdList.GRUDGELEDGER("test gagnee")
 assert(GrudgeLedgerNearbyAlert.dressed == other and GrudgeLedgerNearbyAlert:GetHeight() == 104)
+-- At a glance (owner, 29/11): each kind its sign on the medallion and its colour.
+local signs = { ennemi = "RelationEnemy", ami = "RelationFriend", mefiance = "RelationWarning", tueur = "ennemis-guilde",
+    prime = "a-chasser", reperage = "guildes", aide = "guildes", revanche = "rivalites", compte = "bilan", groupe = "membres-actifs",
+    gagnee = "dettes", paiement = "dettes", regler = "dettes" }
+for kind, sign in pairs(signs) do
+    SlashCmdList.GRUDGELEDGER("test " .. kind)
+    local shownFrame = GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert or GrudgeLedgerAlertPreview
+    -- Whole paths: a lost backslash leaves the game without the file (29/11).
+    assert(shownFrame.badge.texture:find("Interface\\AddOns\\GrudgeLedger\\Media\\", 1, true)
+        and shownFrame.aura.texture:find("Media\\BalanceGlow", 1, true), kind .. ": " .. tostring(shownFrame.badge.texture))
+    assert(shownFrame.badge:IsShown() and shownFrame.badge.texture:find(sign, 1, true) and shownFrame.aura:IsShown(),
+        kind .. ": " .. tostring(shownFrame.badge.texture))
+end
 -- A banner about gold with no player, and the settings' preview: the plain frame.
 GrudgeLedgerNearbyAlert:Hide()
 GL.ShowStoryBanner("bounty:received", "friend", "Paiement envoyé", "Primes", "Une note.")
