@@ -832,8 +832,8 @@ local function makeToast(preview)
     return frame
 end
 
--- The secure targeting button: invisible, laid over the alert's portrait. It targets by exact name;
--- a known enemy then gets our reticle.
+-- The secure targeting button: invisible, laid over the alert's portrait and words (its hover shows
+-- the kit's brackets on the portrait). It targets by exact name; a known enemy then gets our reticle.
 local targeter
 local CLICK_HINT = L("Clic : cibler  •  Maj-clic : fiche  •  clic droit : fermer")
 -- The prey (owner, 24/11): a reticle of ours over the hunted player's name, seen by you alone, never
@@ -914,9 +914,10 @@ local function armTarget(frame)
     if not b then return end
     b.over = frame
     b:ClearAllPoints()
-    -- Over the portrait only (kit v4): the words, the buttons and the cross keep their own clicks.
-    b:SetPoint("TOPLEFT", frame, "TOPLEFT", 21, -18)
-    b:SetSize(84, 84)
+    -- Over the portrait and the words (owner, 29/11: a click on the banner selects the player in the
+    -- world); the column of buttons and the cross, right of the rule, keep their own clicks.
+    b:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    b:SetSize(446, H)
     b:SetAttribute("macrotext1", "/targetexact " .. name)
     frame.plainHint = frame.hint:GetText()
     frame.hint:SetText(CLICK_HINT)
@@ -1339,10 +1340,11 @@ local tests = {
     ennemi = function() nearby("enemy") return "enemy" end,
     mefiance = function() nearby("warning") return "warning" end,
     ami = function() nearby("friend") return "friend" end,
-    -- A bounty on a friend (kit v4): the alert of a bounty, the frame and badge of a friend.
+    -- The usual bounty (owner, 29/11): an enemy of the other side. A bounty never targets your own
+    -- faction; a friend of the other side with a bounty would keep the friend's frame, but is rare.
     prime = function()
         local me = GL.Clean(GL.Safe(UnitGUID, "player"), "string") or "test"
-        nearby("enemy", { bounty = { owner = me, pot = { [me] = 500000 }, note = L("Exemple : il campe le cimetière.") } }, "friend")
+        nearby("enemy", { bounty = { owner = me, pot = { [me] = 500000 }, note = L("Exemple : il campe le cimetière.") } })
         return "bounty"
     end,
     reperage = function() nearby("enemy", { sighting = sight(), sameZone = true, expires = GL.Now() + 8 }) return "enemy" end,

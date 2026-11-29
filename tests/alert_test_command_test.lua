@@ -19,7 +19,7 @@ local function orders() local n = 0 for _ in pairs(GL.Bounties.List()) do n = n 
 local bounties = orders()
 local expected = {
     { "ennemi", false, "Ennemi à proximité", 1 }, { "mefiance", false, "Méfiance à proximité", 1 },
-    { "ami", false, "Ami à proximité", 2 }, { "prime", false, "Cible de prime à proximité · Ami", 3 },
+    { "ami", false, "Ami à proximité", 2 }, { "prime", false, "Cible de prime à proximité · Ennemi", 3 },
     { "tueur", true, "Tueur de guilde", 5 }, { "reperage", false, "Repéré par la guilde · Ennemi", 1 },
     { "aide", false, "Appel à l’aide de Thalya", 1 }, { "signal", false, "Signal indirect · Ennemi", 4 },
     { "revanche", true, "Revanche · Ennemi", 6 }, { "compte", true, "Compte réglé · Ennemi", 6 }, { "groupe", true, "Bon groupe", nil },
@@ -52,7 +52,7 @@ local looks = {
     -- frame even unknown to you.
     ennemi = { "Ennemi", "RelationEnemy", other }, mefiance = { "Mefiance", "RelationWarning", other },
     ami = { "Ami", "RelationFriend", mine },
-    prime = { "Ami", "RelationFriend", mine, "SceauPrime", "OrnementPrime", "Prime active : 50 po", "Contrat" },
+    prime = { "Ennemi", "RelationEnemy", other, "SceauPrime", "OrnementPrime", "Prime active : 50 po   Vos morts : 3", "Contrat" },
     tueur = { "Ennemi", "RelationNeutral", other, "SceauTueur", nil, nil, "Rechercher" },
     reperage = { "Missive", "RelationEnemy", other, nil, "OrnementMissive" },
     aide = { "Missive", "RelationEnemy", other, "BadgeEnnemi", "OrnementMissive" },
@@ -92,9 +92,9 @@ local alertFrame = GrudgeLedgerAlertPreview
 assert(alertFrame.guild:GetText() == "<Les Crocs du Couchant>" and alertFrame.name:GetText() == "Bastian Griseforge")
 assert(alertFrame.context:IsShown() and alertFrame.context:GetText():find("pêchais", 1, true), alertFrame.context:GetText())
 assert(alertFrame.summary:GetText() == "Vos morts : 3")
--- A friend with a bounty: the bounty's note and the amount on the strip; still a friend.
+-- A bounty (always on the other side): the bounty's note, the amount and your deaths on the strip.
 SlashCmdList.GRUDGELEDGER("test prime")
-assert(GrudgeLedgerAlertPreview.context:GetText():find("cimetière", 1, true) and GrudgeLedgerAlertPreview.personRelation == "friend")
+assert(GrudgeLedgerAlertPreview.context:GetText():find("cimetière", 1, true) and GrudgeLedgerAlertPreview.personRelation == "enemy")
 -- Gold: its emblem in the medallion, no portrait to target.
 SlashCmdList.GRUDGELEDGER("test regler")
 assert(GrudgeLedgerNearbyAlert.portrait.texture == ART .. "EmblemeARegler" and not GrudgeLedgerAlertTarget)
