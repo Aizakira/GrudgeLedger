@@ -71,6 +71,9 @@ for name, expected_width, expected_height, transparent in (
     ("RelationsCarte/tableaux-detailles.tga", 64, 64, True), ("RelationsCarte/dettes.tga", 64, 64, True),
     ("RelationsCarte/rivalites.tga", 64, 64, True), ("RelationsCarte/carte.tga", 64, 64, True),
     ("RelationsCarte/classements.tga", 64, 64, True),
+    # Guilde and Primes share the Relations sidebar's 64px transparent gold icons.
+    *((f"RelationsCarte/{name}.tga", 64, 64, True) for name in (
+        "journal-guilde", "ennemis-guilde", "guildes", "membres-actifs", "a-chasser", "historique", "nouvelle-prime")),
     # The guilds' armorial (owner's kit, 26/11): fifteen crests, their motifs, six alphabets.
     *((f"Crest{i}.tga", 128, 128, True) for i in range(1, 16)),
     ("GuildCrestFields.tga", 512, 1024, True),
@@ -78,6 +81,36 @@ for name, expected_width, expected_height, transparent in (
     ("JournalGuilde/EnteteGravee.tga", 1024, 128, True), ("JournalGuilde/FleuronGauche.tga", 256, 32, True),
     ("JournalGuilde/FleuronDroit.tga", 256, 32, True), ("JournalGuilde/Fanion.tga", 32, 64, True),
     ("JournalGuilde/Victoire.tga", 64, 64, True), ("JournalGuilde/Mort.tga", 64, 64, True),
+    # The Guildes page (owner's kit, 28/11; tools/import_guild_register_kit.py).
+    ("Guildes/Fiche.tga", 512, 256, True), ("Guildes/FicheSelection.tga", 512, 256, True), ("Guildes/Pointe.tga", 32, 64, True),
+    ("Guildes/Champ.tga", 256, 32, True), ("Guildes/Etiquette.tga", 128, 32, True),
+    # The bounties as contracts (owner's kit, 28/11; tools/import_bounty_contract_kit.py).
+    ("Primes/Contrat.tga", 512, 1024, True), ("Primes/Plaque.tga", 512, 256, True), ("Primes/Echeance.tga", 64, 64, True),
+    ("Primes/Souvenir.tga", 64, 64, True),
+    # The bounties' board (owner's kit, 28/11; tools/import_bounty_board_kit.py).
+    ("Primes/Bois.tga", 1024, 512, False), ("Primes/CadreFer.tga", 1024, 1024, True), ("Primes/Ornements.tga", 1024, 32, True),
+    *((f"Primes/{name}.tga", 512, 128, True) for name in ("CartoucheOr", "CartoucheRouge", "MarqueRecherche")),
+    *((f"Primes/ClouSimple{side}.tga", 64, 64, True) for side in ("Face", "Gauche", "Droite")),
+    ("Primes/PapierOrcGrand.tga", 512, 1024, True), ("Primes/PapierHumainLarge.tga", 1024, 512, True),
+    ("Primes/PapierTaurenLarge.tga", 1024, 512, True),
+    # The bounty history's paper strips, ink stamps and currency pieces (owner's kit, 29/11).
+    *((f"PrimesHistorique/Papier{i}.tga", 1024, 128, True) for i in (1, 2)),
+    ("PrimesHistorique/TamponCadre.tga", 256, 64, True),
+    *((f"PrimesHistorique/{name}.tga", 64, 64, True) for name in (
+        "Coche", "Sablier", "Croix", "PieceOr", "PieceArgent", "PieceCuivre",
+        "CocheClaire", "SablierClaire", "CroixClaire")),
+    # The proximity alert's frames by faction (ChatGPT's kit v1, 29/11; tools/import_alert_kit.py).
+    ("Alerte/CadreAlliance.tga", 1024, 256, True), ("Alerte/CadreHorde.tga", 1024, 256, True),
+    ("Alerte/MasqueAlliance.tga", 256, 256, True), ("Alerte/MasqueHorde.tga", 256, 256, True),
+    # The archives on one sheet (ChatGPT's kit v2, 29/11; tools/import_bounty_history_kit_v2.py).
+    *((f"PrimesHistorique/{name}.tga", w, h, True) for name, w, h in (
+        ("OngletRepos", 512, 64), ("OngletChoisi", 512, 64), ("OngletSouligne", 256, 16), ("ChampRecherche", 1024, 64),
+        ("Loupe", 64, 64), ("Entonnoir", 64, 64), ("TriangleBas", 32, 32), ("FleuronTitreGauche", 512, 64),
+        ("FleuronTitreDroit", 512, 64), ("FleuronPageGauche", 256, 32), ("FleuronPageDroit", 256, 32),
+        ("BandeEntetes", 1024, 64), ("FiletLigne", 1024, 16), ("LigneChoisie", 1024, 128), ("ChevronLigne", 32, 64),
+        ("TamponPlein", 256, 64), ("TamponFond", 256, 64), ("MarqueCoche", 64, 64), ("MarqueSablier", 64, 64),
+        ("MarqueCroix", 64, 64), ("SeparateurArchives", 256, 16), ("ArchiveContrats", 64, 64), ("ArchiveTerminees", 64, 64),
+        ("ArchiveExpirees", 64, 64), ("ArchiveAnnulees", 64, 64))),
     *((f"Letters{name}.tga", 512, 256, True) for name in ("Hurlevent", "Chanteguerre", "Kaldorei", "Gnomeregan", "Karazhan", "Amani")),
     # The guild's enemies as wanted posters (owner's kit, 27/11; tools/import_wanted_kit.py).
     ("AvisRecherche/ToileAlliance.tga", 1024, 512, False), ("AvisRecherche/ToileHorde.tga", 1024, 512, False),

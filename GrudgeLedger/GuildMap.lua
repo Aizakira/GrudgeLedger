@@ -303,6 +303,9 @@ function M.Fight(kind, target, name)
     GL.Transport.Send(s, message(me, text))
     return true
 end
+-- A death whose killing blow is unknown (Tracker.lua): the guild's journal only, under the attacker
+-- who hurt you most (owner, 29/11).
+GL.On("GUILD_DEATH", function(target, name) M.Fight("d", target, name) end)
 -- A guild message about fights. The sender is a member of the roster, checked by the caller.
 -- A fight heard from its own author is trusted as theirs. A fight passed on by another member
 -- ("relay") is guild testimony, like every relay: it fills the map of a member who was away, and
@@ -404,6 +407,17 @@ function M.Player(sender, value)
         players[sender] = value
         rememberMember(sender, nil, value)
     end
+end
+-- The mark of the player behind a member, for the guild standings (one voice a player): yours, and
+-- the one a member announced, this session or before.
+function M.OwnMark()
+    local s = scope()
+    return type(s) == "table" and playerMark(s) or nil
+end
+function M.MarkOf(id)
+    local s = scope()
+    local known = type(s) == "table" and type(s.addonMembers) == "table" and s.addonMembers[id]
+    return players[id] or (type(known) == "table" and known.mark) or nil
 end
 -- How many players, and how many characters, were heard with the addon this session, you included.
 -- A member on a version without the mark counts as one player.

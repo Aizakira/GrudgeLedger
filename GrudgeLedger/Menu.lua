@@ -97,7 +97,14 @@ local function onMenu(_, root, data)
             local reaction = choice[2]
             root:CreateButton(L(choice[1]), function() GL.SetGuildReaction(captured, reaction) end)
         end
-        root:CreateButton(L("Guilde : gérer / ajouter une note"), function() GL.ShowGuilds(captured) end)
+        root:CreateButton(L("Guilde : gérer / ajouter une note"), function()
+            -- The guild's sheet (0.63.0): what the guild thinks of it, and your own opinion at its foot.
+            if GL.RelationsPages and GL.RelationsPages.OpenGuildSheet and captured and captured.guild then
+                GL.RelationsPages.OpenGuildSheet(captured.guild, captured.realm, captured.faction)
+            else
+                GL.ShowGuilds(captured)
+            end
+        end)
     end
 end
 

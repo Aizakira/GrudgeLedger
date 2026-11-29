@@ -2421,8 +2421,15 @@ local function renderDetail()
         moveTo(ledger.detailIcon, 760, relation == "warning" and 171 or 164)
         local source = GL.RelationSource(record)
         local nemesisKey, companionKey = GL.Titles()
-        ledger.detailStatus:SetText(record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
-            or relationNames[relation])
+        -- The title in smaller letters rather than cut, in every language (owner, 28/11: "Compag…").
+        local status, size = record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
+            or relationNames[relation], 18
+        ledger.detailStatus:SetText(status)
+        journalFont(ledger.detailStatus, "GameFontNormalLarge", size)
+        while size > 12 and (GL.Safe(ledger.detailStatus.GetStringWidth, ledger.detailStatus) or 0) > ledger.detailStatus:GetWidth() do
+            size = size - 1
+            journalFont(ledger.detailStatus, "GameFontNormalLarge", size)
+        end
         ledger.detailSource:SetText(({ manual = L("Avis personnel"), emote = L("Avis issu de vos gestes"), pvp = L("Avis issu du PvP"), guild = L("Avis hérité de la guilde"), automatic = L("Avis automatique"), neutral = L("Aucun avis") })[source] or L("Avis automatique"))
         ledger.detailStatus:SetTextColor(unpack(inkColors[relation]))
         local faction, race, class = identityLabels(record)
@@ -2915,7 +2922,7 @@ function GL.ShowGuide()
         settingText(f, L("2. Donnez votre avis"), 282, 326, 600, 20)
         bookIcon(f, 284, 364, 44, media .. "GestureKiss")
         settingText(f, L("Bisou  +1"), 340, 377, 200, 17)
-        bookIcon(f, 562, 364, 44, "Interface\Icons\Spell_Nature_CorrosiveBreath")
+        bookIcon(f, 562, 364, 44, "Interface\\Icons\\Spell_Nature_CorrosiveBreath")
         settingText(f, L("Crachat  −1"), 618, 377, 230, 17)
         settingText(f, L("Le clic droit sur le portrait permet aussi de choisir un statut."), 282, 424, 600, 14)
         -- The first thing a new player must know: the book fills itself in PvP, nothing to set up.
@@ -3118,6 +3125,8 @@ local function buildLedger()
         row.name:SetHeight(23)
         GL.Safe(row.name.SetWordWrap, row.name, false)
         GL.Safe(row.name.SetMaxLines, row.name, 1)
+        -- A long name in smaller letters rather than cut (large print, compact list).
+        GL.UITheme.oneLine(row.name)
         row.raceIcon = row:CreateTexture(nil, "ARTWORK")
         row.raceIcon:SetPoint("TOPLEFT", 6, -4)
         row.raceIcon:SetSize(42, 42)
@@ -3240,6 +3249,7 @@ local function buildLedger()
             control.caption:ClearAllPoints()
             control.caption:SetPoint("LEFT", inset, 0)
             control.caption:SetPoint("RIGHT", -6, 0)
+            control.caption.fitInset = inset + 6
         end
         f.actions[#f.actions + 1], f.reactions[value] = control, control
     end
@@ -3321,6 +3331,7 @@ local function buildLedger()
         control.caption:ClearAllPoints()
         control.caption:SetPoint("LEFT", 21, 0)
         control.caption:SetPoint("RIGHT", -4, 0)
+        control.caption.fitInset = 25
         journalFont(control.caption, "GameFontHighlightSmall", 13)  -- as the opinions row, room for the icon
     end
     f.detailTabs = {}
@@ -3638,7 +3649,14 @@ refresh = function(focusSelected)
             row.name:SetTextColor(color[1] + (1 - color[1]) * lift, color[2] + (1 - color[2]) * lift, color[3] + (1 - color[3]) * lift)
             -- Your nemesis and your best companion wear their title instead of the plain relation.
             local title = record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
+            -- Smaller letters rather than a cut word (owner, 28/11: "Compag…" in the list).
+            local size = 12
             row.relation:SetText(title or "")
+            journalFont(row.relation, "GameFontHighlightSmall", size)
+            while size > 8 and (GL.Safe(row.relation.GetStringWidth, row.relation) or 0) > row.relation:GetWidth() do
+                size = size - 1
+                journalFont(row.relation, "GameFontHighlightSmall", size)
+            end
             row.relation:SetTextColor(color[1], color[2], color[3])
             if relationIcons[relation] then
                 row.relationIcon:SetTexture(media .. (referenceRelationIcons[relation] or relationIcons[relation]))
@@ -4106,6 +4124,12 @@ local commandAliases = {
     automatique = "neutre", automatic = "neutre", automatico = "neutre", ["automático"] = "neutre",
 }
 local reactionCommands = { ami = "friend", ennemi = "enemy", mefiance = "warning", neutre = "neutral" }
+-- The alerts' tests by other names: English, and the French with its accents.
+local testAliases = { enemy = "ennemi", warning = "mefiance", watch = "mefiance", ["méfiance"] = "mefiance", friend = "ami",
+    bounty = "prime", wanted = "prime", killer = "tueur", sighting = "reperage", ["repérage"] = "reperage", help = "aide",
+    revenge = "revanche", group = "groupe", won = "gagnee", ["gagnée"] = "gagnee", due = "regler", ["régler"] = "regler",
+    settled = "compte", paid = "paiement", payment = "paiement",
+    all = "tout" }
 SLASH_GRUDGELEDGER1 = "/gl"
 SLASH_GRUDGELEDGER2 = "/grudges"
 SlashCmdList.GRUDGELEDGER = function(message)
@@ -4126,12 +4150,42 @@ SlashCmdList.GRUDGELEDGER = function(message)
     elseif command == "chronique" then GL.ShowJournal("history")
     elseif command == "primes" or command == "bounties" then GL.OpenBounties()
     elseif command == "guildes" then GL.ShowStatistics("guilds")
+    elseif command == "avis" then
+        -- What the guild's members shared about the other guilds, in the chat (0.63.0, to measure).
+        if GL.GuildStandings then GL.GuildStandings.Report() end
     elseif command == "guide" then GL.ShowGuide()
     elseif command == "apercu" or command == "aperçu" or command == "preview" then
         -- The guild's enemies seen from a faction, with invented enemies (owner, 27/11).
         local side = (reason or ""):gsub("[A-Z]", string.lower)
+        -- The Guildes page with invented guilds (0.63.0): every state, before the guild has shared.
+        if side == "guildes" or side == "guilds" or side == "gilden" or side == "hermandades" or side == "guildas" then
+            if GL.RelationsPages and GL.RelationsPages.PreviewGuilds then GL.RelationsPages.PreviewGuilds(true) end
+            return
+        end
         if GL.RelationsPages and GL.RelationsPages.PreviewEnemies then
             GL.RelationsPages.PreviewEnemies(side == "alliance" and "alliance" or "horde")
+        end
+    elseif command == "test" then
+        -- Every alert as in play, with its sound, for tests (owner, 29/11); nothing is recorded.
+        local kinds = GL.Display and GL.Display.TestKinds or {}
+        local kind = (reason or ""):gsub("[A-Z]", string.lower)
+        kind = testAliases[kind] or kind
+        local function run(name)
+            if GL.IsPvPInstance() then GL.Print(L("En champ de bataille ou en arène, les alertes ne s’affichent pas.")) return end
+            GL.Display.TestAlert(name)
+            GL.Print(L("Alerte de test : %s. Rien n’est enregistré."):format(name))
+        end
+        if kind == "tout" then
+            GL.Print(L("Toutes les alertes, une toutes les 9 s."))
+            for i, name in ipairs(kinds) do
+                if i == 1 or not (C_Timer and C_Timer.After) then run(name)
+                else C_Timer.After((i - 1) * 9, function() run(name) end) end
+            end
+        elseif GL.Display and GL.Display.TestAlert and GL.Display.TestAlert(kind ~= "" and kind or "?") then
+            if not GL.Settings().sounds then GL.Print(L("Les sons sont coupés dans les réglages : l’alerte s’affiche sans son.")) end
+            GL.Print(L("Alerte de test : %s. Rien n’est enregistré."):format(kind))
+        else
+            GL.Print(L("Alertes de test : /gl test %s|tout"):format(table.concat(kinds, "|")))
         end
     elseif command == "settings" or command == "options" then showSettings()
     elseif command == "reperage" or command == "repérage" then enableRecognition()
@@ -4159,7 +4213,9 @@ SlashCmdList.GRUDGELEDGER = function(message)
         end
     elseif command == "" then
         if ledger and ledger:IsShown() then ledger:Hide() else GL.ShowLedger() end
-    else GL.Print(L("Commandes : /gl, /gl bilan, /gl chronique, /gl stats, /gl guildes, /gl traces, /gl + [raison], /gl - [raison], /gl ami|ennemi|auto|mefiance, /gl note [texte], /gl guilde [ami|ennemi|mefiance|neutre], /gl reperage, /gl apercu horde|alliance, /gl settings, /gl debug")) end
+    else GL.Print(L("Commandes : /gl, /gl bilan, /gl chronique, /gl stats, /gl guildes, /gl traces, /gl + [raison], /gl - [raison], /gl ami|ennemi|auto|mefiance, /gl note [texte], /gl guilde [ami|ennemi|mefiance|neutre], /gl reperage, /gl apercu horde|alliance, /gl settings, /gl debug"))
+        GL.Print(L("Tester les alertes et leur son : /gl test"))
+    end
 end
 -- Opens the settings, on one of their pages when asked ("relations": sharing with the guild).
 function GL.ShowSettings(category)

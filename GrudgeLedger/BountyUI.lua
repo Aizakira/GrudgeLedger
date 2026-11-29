@@ -3,10 +3,13 @@
 -- the list, a bounty or the creation on the right.
 local GL = GrudgeLedger
 local UI, B = GL.UITheme, GL.Bounties
-local f, refresh, startForm, selectOrder
+local f, refresh, startForm, selectOrder, paintPreview
 local t = UI.theme
 local media="Interface\\AddOns\\GrudgeLedger\\Media\\"
 local pageSize = 6
+-- ponytail: four archives a page leave room for the role, the date and the payment's own line.
+local historySize = 4
+local HISTORY = GL.Art and GL.Art.BountyHistory or media.."PrimesHistorique\\"
 local L = GL.L
 local function mine() return GL.Safe(UnitGUID, "player") end
 local function contact(id) return id and GL.Get("guid:" .. id) end
@@ -33,9 +36,12 @@ local function total(o)
     return n
 end
 local function money(n)
-    if n % 10000 == 0 then return math.floor(n / 10000) .. L(" PO") end
-    return ("%d %s %d %s %d %s"):format(math.floor(n / 10000), L("po"), math.floor(n / 100) % 100,
-        L("pa"), n % 100, L("pc"))
+    if n % 10000 == 0 then return math.floor(n / 10000) .. " " .. L("po") end
+    local parts={}
+    for _,unit in ipairs({{math.floor(n/10000),L("po")},{math.floor(n/100)%100,L("pa")},{n%100,L("pc")}}) do
+        if unit[1]>0 then parts[#parts+1]=unit[1].." "..unit[2] end
+    end
+    return table.concat(parts," ")
 end
 GL.BountyMoney, GL.BountyTotal = money, total
 local function copper(value)
@@ -90,7 +96,7 @@ local function account(o,me)
             end
         end
     end
-    a.role=o.owner==me and (a.hunted and L("Chasse et contrat") or L("Commanditaire"))
+    a.role=o.owner==me and (a.hunted and L("Chasseur et commanditaire") or L("Commanditaire"))
         or a.hunted and L("Chasseur") or (o.pot[me] and L("Contributeur") or L("Participant"))
     a.status=states[o.state]
     if o.winner and not o.supersededBy then
@@ -119,6 +125,30 @@ local function passFilter(o, filter, me, pinned, a)
     return true
 end
 local function visible(region, yes) if yes then region:Show() else region:Hide() end end
+-- A texture of the archives' kit (v2) in three slices across its owner: each end keeps its bevel
+-- (edge pixels of 64 high, scaled to the owner's height), the middle stretches to the word.
+local function slices(owner,file,size,height,sub)
+    local s,edge={},48
+    for i=1,3 do
+        s[i]=owner:CreateTexture(nil,"BACKGROUND",nil,sub or 0)
+        s[i]:SetTexture(HISTORY..file)
+        s[i]:Hide()
+    end
+    local cut,cap=edge/size,height*edge/64
+    s[1]:SetTexCoord(0,cut,0,1)
+    s[2]:SetTexCoord(cut,1-cut,0,1)
+    s[3]:SetTexCoord(1-cut,1,0,1)
+    s[1]:SetPoint("TOPLEFT",0,0)
+    s[1]:SetSize(cap,height)
+    s[3]:SetPoint("TOPRIGHT",0,0)
+    s[3]:SetSize(cap,height)
+    s[2]:SetPoint("TOPLEFT",s[1],"TOPRIGHT",0,0)
+    s[2]:SetPoint("BOTTOMRIGHT",s[3],"BOTTOMLEFT",0,0)
+    function s.show(on) for i=1,3 do visible(s[i],on) end end
+    function s.alpha(a) for i=1,3 do s[i]:SetAlpha(a) end end
+    function s.tint(...) for i=1,3 do s[i]:SetVertexColor(...) end end
+    return s
+end
 local function goldStars(parent,x,y,size)
     local mark=CreateFrame("Frame",nil,parent)
     mark:SetPoint("TOPLEFT",x,-y); mark:SetSize(size*2,size+3)
@@ -165,6 +195,7 @@ end
 local function chooseTab(tab)
     f.tab, f.filterKey, f.role, f.selected, f.editing, f.origin = tab,"all","all",nil,nil,nil
     f.kind, f.group, f.viewing, f.choosing, f.creating = "all","all",nil,nil,nil
+    f.closure, f.opened = "all", nil
     f.form:Hide()
     f.filters:Hide()
     resetList()
@@ -272,6 +303,14 @@ local function setTarget(record)
 end
 -- The form shows only what the chosen kind needs: no gold for a wanted notice, no split without a
 -- group. The rules sum up in one line.
+-- Whether the amounts typed can be posted: 1 to 1 000 gold for a bounty, 1 to 99 victories.
+local function formReady()
+    local quota=tonumber(f.form.quota:GetText() or "")
+    if not quota or quota<1 or quota>99 or quota~=math.floor(quota) then return false end
+    if f.draft.kind~="gold" then return true end
+    local amount=copper(f.form.gold:GetText() or "")
+    return amount~=nil and amount>0 and amount<=1000*10000
+end
 local function syncOptions()
     local gold=f.draft.kind=="gold"
     if f.draft.group=="solo" or not gold then f.draft.split="winner" end
@@ -281,14 +320,20 @@ local function syncOptions()
     visible(f.form.goldLabel,gold)
     visible(f.form.gold,gold)
     local split=gold and f.draft.group=="party"
-    visible(f.form.splitLabel,split)
+    -- Always there, usable for a group hunt in gold only: no hole in the form (design critique, 29/11).
     for _, pair in ipairs(f.form.options) do
-        if pair.key=="split" then visible(pair.control,split) end
+        if pair.key=="split" then
+            visible(pair.control,true)
+            pair.control:SetEnabled(split)
+        end
     end
-    f.form.equal:SetEnabled(split)
+    f.form.rewardStep:SetText(gold and L("Récompense et victoires") or L("Victoires"))
     f.form.rules:SetText(huntRules(f.draft.group,f.draft.split).." "..L("Souvenir facultatif."))
     f.form.publish:SetText(gold and L("Publier la prime") or L("Publier l’avis"))
-    f.form.publish:SetEnabled(f.target~=nil)
+    f.form.publish:SetEnabled(f.target~=nil and formReady())
+    -- The gold and its unit only for a bounty in gold; the preview follows every choice.
+    visible(f.form.goldLabel,gold)
+    if paintPreview then paintPreview() end
 end
 startForm = function(record, origin)
     f.editing, f.origin, f.tab, f.repostFrom, f.viewing, f.creating = nil, origin, "active", nil, nil, true
@@ -347,6 +392,8 @@ local function publish()
 end
 -- The creation page: first what you publish (a free wanted notice or a bounty in gold), then the
 -- target, then only the choices that kind needs.
+-- A new bounty (owner, 29/11): six numbered steps on the left, and on the right, on a piece of the
+-- board, the poster exactly as the guild will see it, drawn again at every change.
 local function makeForm(host)
     local form=CreateFrame("Frame",nil,host)
     f.form=form
@@ -354,27 +401,24 @@ local function makeForm(host)
     form.options={}
     form.heading=text(form,26,18,600,30,21,nil,L("Nouvelle prime"))
     UI.journalFont(form.heading,"GameFontNormalLarge",21)
-    text(form,26,48,600,20,13,t.inkMuted,L("Choisissez ce que vous publiez à la guilde."))
-    form.free=button(form,L("Avis de recherche · gratuit"),26,80,300,function()
-        f.draft.kind="free"
-        syncOptions()
-    end,true)
-    form.gift=button(form,L("Prime en or"),338,80,300,function()
-        f.draft.kind="gold"
-        syncOptions()
-    end,true)
-    text(form,26,132,110,22,14,nil,L("Cible"))
-    form.target=text(form,140,128,360,26,17,t.ink)
-    GL.Safe(form.target.SetWordWrap,form.target,false)
-    form.change=button(form,"",510,126,128,function()
-        f.choosing=true
-        resetList()
-        refresh()
-    end,true)
-    form.goldLabel=text(form,26,174,110,22,14,nil,L("Or (PO)"))
-    form.gold=input(form,140,168,160,12,true)
-    text(form,338,174,130,22,14,nil,L("Victoires"))
-    form.quota=input(form,478,168,160,2,true)
+    text(form,26,48,600,20,13,t.inkMuted,L("Échéance 7 jours · jusqu’à 1 000 PO · une prime par cible."))
+    -- A step's heading: its number in a small red seal, its words in ink.
+    local function step(n,y,words)
+        local seal=form:CreateTexture(nil,"ARTWORK")
+        seal:SetTexture(GL.Art and GL.Art.GuildLabel)
+        seal:SetTexCoord(2/128,126/128,2/32,30/32)
+        seal:SetVertexColor(.55,.07,.06,1)
+        seal:SetPoint("TOPLEFT",26,-y)
+        seal:SetSize(20,17)
+        local number=text(form,26,y,20,17,11,{1,.94,.82},tostring(n))
+        UI.journalFont(number,"GameFontNormalLarge",11)
+        number:SetJustifyH("CENTER")
+        GL.Safe(number.SetJustifyV,number,"MIDDLE")
+        local label=text(form,52,y,294,18,13,t.ink,words)
+        UI.journalFont(label,"GameFontNormalLarge",13)
+        UI.oneLine(label)
+        return label
+    end
     local function choice(key, value, label, x, y, w)
         local c=button(form,label,x,y,w,function()
             f.draft[key]=value
@@ -383,24 +427,56 @@ local function makeForm(host)
         form.options[#form.options+1]={key=key,value=value,control=c}
         return c
     end
-    text(form,26,216,110,22,14,nil,L("Chasse"))
-    choice("group","solo",L("Hors groupe"),140,210,244)
-    choice("group","party",L("Groupe autorisé"),394,210,244)
-    form.splitLabel=text(form,26,256,110,22,14,nil,L("Partage"))
-    choice("split","winner",L("Au vainqueur"),140,250,244)
-    form.equal=choice("split","equal",L("Parts égales"),394,250,244)
+    step(1,80,L("Ce que vous publiez"))
+    form.free=button(form,L("Avis de recherche · gratuit"),26,100,158,function()
+        f.draft.kind="free"
+        syncOptions()
+    end,true)
+    form.gift=button(form,L("Prime en or"),190,100,156,function()
+        f.draft.kind="gold"
+        syncOptions()
+    end,true)
+    step(2,138,L("La cible"))
+    form.target=text(form,26,160,236,24,16,t.ink)
+    UI.journalFont(form.target,"GameFontNormalLarge",16)
+    GL.Safe(form.target.SetWordWrap,form.target,false)
+    UI.oneLine(form.target)
+    form.change=button(form,"",268,158,78,function()
+        f.choosing=true
+        resetList()
+        refresh()
+    end,true)
+    form.rewardStep=step(3,196,L("Récompense et victoires"))
+    form.goldLabel=text(form,124,222,40,20,13,t.inkMuted,L("PO"))
+    form.gold=input(form,26,216,94,12,true)
+    form.quota=input(form,190,216,48,2,true)
+    form.quotaLabel=text(form,244,222,102,20,13,t.inkMuted,L("victoires"))
+    UI.oneLine(form.quotaLabel)
+    step(4,254,L("La chasse"))
+    choice("group","solo",L("Hors groupe"),26,274,158)
+    choice("group","party",L("Groupe autorisé"),190,274,156)
+    form.splitLabel=form:CreateTexture(nil,"ARTWORK")
+    choice("split","winner",L("Au vainqueur"),26,304,158)
+    form.equal=choice("split","equal",L("Parts égales"),190,304,156)
     tip(form.equal,L("Entre le vainqueur et les membres de guilde de son groupe présents à proximité de la dernière victoire."))
-    text(form,26,296,110,22,14,nil,L("Souvenir"))
-    choice("souvenir","none",souvenirs.none,140,290,160)
-    choice("souvenir","screenshot",L("Capture"),310,290,160)
-    choice("souvenir","video",L("Vidéo"),480,290,158)
-    text(form,26,336,300,22,14,nil,L("Consigne · facultative"))
-    form.budget=text(form,410,336,228,22,12,t.inkMuted)
+    step(5,342,L("Souvenir demandé"))
+    choice("souvenir","none",souvenirs.none,26,362,104)
+    choice("souvenir","screenshot",L("Capture"),134,362,104)
+    choice("souvenir","video",L("Vidéo"),242,362,104)
+    step(6,400,L("Consigne · facultative"))
+    form.budget=text(form,196,400,150,18,11,t.inkMuted)
     form.budget:SetJustifyH("RIGHT")
-    form.note=input(form,26,360,612,100,true)
-    form.note:SetScript("OnTextChanged",function(self) showNoteBudget(self,form.budget) end)
-    form.rules=text(form,26,398,612,40,12,t.inkMuted)
-    form.cancel=button(form,L("Annuler"),26,462,160,cancelForm,true)
+    form.note=input(form,26,420,320,100,true)
+    GL.Safe(form.note.SetMaxBytes,form.note,101)
+    form.note:SetScript("OnTextChanged",function(self)
+        showNoteBudget(self,form.budget)
+        if paintPreview then paintPreview() end
+    end)
+    -- The rules in words, under the poster's preview.
+    form.rules=text(form,374,382,252,60,11,{.95,.86,.66})
+    GL.Safe(form.rules.SetWordWrap,form.rules,true)
+    GL.Safe(form.rules.SetJustifyV,form.rules,"TOP")
+    form.cancel=button(form,L("Annuler"),26,462,150,cancelForm,true)
     form.publish=button(form,L("Publier l’avis"),366,462,272,publish,true)
     UI.selectButton(form.publish,true)
     form:Hide()
@@ -656,7 +732,7 @@ local function renderDetail(o)
     visible(f.tools.withdraw,owner)
 end
 selectOrder=function(id)
-    f.selected, f.editing, f.reveal, f.viewing = id,nil,true,true
+    f.selected, f.editing, f.reveal, f.viewing, f.opened = id,nil,true,true,id
     f.filters:Hide()
     message()
     refresh()
@@ -668,9 +744,17 @@ local function filteredContacts(query)
         list[#list+1]=current
         seen[current.guid]=true
     end
+    local found={}
     for _,record in ipairs(GL.SearchPlayers({query=query,sort="name"})) do
-        if GL.BountyTargetEligible(record) and not seen[record.guid] then list[#list+1]=record end
+        if GL.BountyTargetEligible(record) and not seen[record.guid] then found[#found+1]=record end
     end
+    -- Those who killed you most first: the ones a bounty is for (design critique, 29/11).
+    local function deaths(r) return r.pvp and r.pvp.deaths or 0 end
+    table.sort(found,function(x,y)
+        if deaths(x)~=deaths(y) then return deaths(x)>deaths(y) end
+        return (x.fullName or "")<(y.fullName or "")
+    end)
+    for _,record in ipairs(found) do list[#list+1]=record end
     return list
 end
 local function currentOrders()
@@ -689,6 +773,13 @@ local function currentOrders()
     end
     return f.cachedOrders
 end
+-- How an ended contract closed: done (a winner), expired, or cancelled (withdrawn or replaced).
+local function closureOf(o)
+    if o.supersededBy or o.state=="superseded" or o.state=="withdrawn" then return "withdrawn" end
+    if o.state=="expired" then return "expired" end
+    if o.winner or o.priorWinner then return "done" end
+    return "other"
+end
 -- The key figures of the left column, each with the list it opens.
 local function tally()
     local me,openCount,inPlay,incoming,due=mine(),0,0,0,0
@@ -703,22 +794,530 @@ local function tally()
         incoming=incoming+a.incoming
         due=due+a.due
     end
+    local owed={{L("À recevoir"),incoming>0 and money(incoming) or "0","history","incoming"},
+        {L("À envoyer"),due>0 and money(due) or "0","history","due"}}
+    if f.tab=="history" then
+        local count={all=0,done=0,expired=0,withdrawn=0}
+        for _,o in pairs(B.History()) do
+            local k=closureOf(o)
+            count.all=count.all+1
+            count[k]=(count[k] or 0)+1
+        end
+        local function words(n,one,many) return (n==1 and L(one) or L(many)):format(n) end
+        return {{words(count.all,"%d contrat","%d contrats"),"","history","all","all",HISTORY.."ArchiveContrats"},
+            {words(count.done,"%d terminé","%d terminés"),"","history","all","done",HISTORY.."ArchiveTerminees"},
+            {words(count.expired,"%d expiré","%d expirés"),"","history","all","expired",HISTORY.."ArchiveExpirees"},
+            {words(count.withdrawn,"%d annulé","%d annulés"),"","history","all","withdrawn",HISTORY.."ArchiveAnnulees"},
+            owed[1],owed[2]}
+    end
     return {{L("Primes ouvertes"),tostring(openCount),"active","all"},{L("Or en jeu"),inPlay>0 and money(inPlay) or "0","active","all"},
-        {L("À recevoir"),incoming>0 and money(incoming) or "0","history","incoming"},{L("À envoyer"),due>0 and money(due) or "0","history","due"}}
+        owed[1],owed[2]}
 end
 local function paintTally()
     f.tallyLines=f.tallyLines or tally()
     local lines=f.tallyLines
+    f.keyHeading:SetText(f.tab=="history" and L("Archives") or L("Chiffres clés"))
+    visible(f.keySeparator,f.tab=="history")
     for i,cell in ipairs(f.tally) do
         local line=lines[i]
-        cell.label:SetText(line[1])
-        cell.value:SetText(line[2])
-        cell.tab,cell.view=line[3],line[4]
-        if (i==3 or i==4) and line[2]~="0" then cell.value:SetTextColor(.91,.77,.48) else cell.value:SetTextColor(unpack(t.paper)) end
+        visible(cell,line~=nil)
+        if line then
+            cell.label:SetText(line[1])
+            cell.value:SetText(line[2])
+            cell.tab,cell.view,cell.closure=line[3],line[4],line[5]
+            -- A mark before the archives' counts (mockup, 29/11); the figures keep their column.
+            local mark=line[6]
+            visible(cell.mark,mark~=nil)
+            if mark then cell.mark:SetTexture(mark) end
+            cell.label:ClearAllPoints()
+            cell.label:SetPoint("TOPLEFT",mark and 24 or 0,-1)
+            cell.label:SetWidth(mark and 144 or 100)
+            local gold=line[3]=="history" and (line[4]=="incoming" or line[4]=="due")
+            if gold and line[2]~="0" then cell.value:SetTextColor(.91,.77,.48) else cell.value:SetTextColor(unpack(t.paper)) end
+        end
     end
+end
+-- Where an ended bounty stands for you, as a colour: paid green, gold to receive, gold to send red,
+-- mail on its way blue, waiting ochre, ended without gold brown, withdrawn or expired grey.
+local SETTLED = { paid = { 0.26, 0.42, 0.22 }, incoming = { 0.70, 0.50, 0.08 }, due = { 0.70, 0.24, 0.12 },
+    transit = { 0.30, 0.36, 0.48 }, waiting = { 0.50, 0.44, 0.32 }, done = { 0.48, 0.34, 0.20 }, gone = { 0.33, 0.35, 0.38 } }
+local function settledOf(o, a)
+    if o.state == "withdrawn" or o.state == "expired" or o.state == "superseded" or o.supersededBy then return "gone" end
+    if not (o.winner or o.priorWinner) then return "waiting" end
+    if a.amount == 0 then return "done" end
+    if a.remaining == 0 then return "paid" end
+    if a.due > 0 then return "due" end
+    if a.incoming > 0 then return "incoming" end
+    if a.transit == a.remaining then return "transit" end
+    return "waiting"
 end
 local function kindOf(o)
     return total(o)>0 and "gold" or "free"
+end
+-- The bounties to hunt as a board of posters (owner and ChatGPT's kit "tableau de bois", 28/11
+-- evening): dark wood framed with iron, the richest bounty of the page tall on the left, two wide
+-- ones on the right, every paper pinned and turned a little, free to overlap a neighbour as long
+-- as everything stays readable. The papers are those of the guild's enemies, by the same rule: an
+-- Alliance guild posts on its peoples' papers, a Horde guild on the Horde's; gold for a bounty,
+-- plain for a notice without gold. A click on a paper opens the contract, "Fiche" the player's sheet.
+local CARDS = 3
+local BOARD = "Interface\\AddOns\\GrudgeLedger\\Media\\Primes\\"
+local RATIO = { PapierOrcGrand = 0.647, PapierHumainLarge = 1.734, PapierTaurenLarge = 1.741, Ornements = 61.333, CartoucheOr = 5.319,
+    CartoucheRouge = 5.294, MarqueRecherche = 5.642, ClouSimpleFace = 0.854, ClouSimpleGauche = 0.801, ClouSimpleDroite = 0.849 }
+-- Where the writing goes on the board's own papers: the share of the drawing left, above, right,
+-- below the printed frame and its corners.
+local ZONE = { PapierOrcGrand = { 0.10, 0.08, 0.10, 0.08 }, PapierHumainLarge = { 0.07, 0.12, 0.07, 0.11 },
+    PapierTaurenLarge = { 0.07, 0.12, 0.07, 0.11 } }
+-- The tall papers by faction: the enemies' families (gold "Prime", plain "Affiche"), and the board's.
+local TALL = { Alliance = { "Humain", "ElfeNuit", "ElfeSang", "Aerien", "Roublard", "Demoniste" },
+    Horde = { "+PapierOrcGrand", "Tauren", "MortVivant" } }
+local WIDE = { Alliance = "PapierHumainLarge", Horde = "PapierTaurenLarge" }
+local NAILS = { "ClouSimpleFace", "ClouSimpleGauche", "ClouSimpleDroite", "*ClouFace", "*ClouGauche", "*ClouDroite" }
+local splitShort = { winner = L("Groupe · au vainqueur"), equal = L("Groupe · parts égales") }
+local souvenirLines = { none = L("Sans souvenir demandé"), screenshot = L("Souvenir : capture"), video = L("Souvenir : vidéo") }
+local function cardLines(o)
+    return {
+        L("%d/%d victoires"):format(B.Progress(o), o.quota or 1),
+        o.group == "solo" and groupNames.solo or splitShort[o.split] or splitShort.winner,
+        L("Échéance %s"):format(GL.Safe(date, "%d/%m", o.expires) or "—"),
+        souvenirLines[o.souvenir] or souvenirLines.none,
+    }
+end
+local ICON_RATIO = { 1, 1.685, 0.945, 1.312 }
+local function icons()
+    local A = GL.Art or {}
+    return { A.Swords, A.Wanted and A.Wanted .. "IconeMembres", A.BountyDeadline, A.BountySouvenir }
+end
+local function hash(text)
+    local h = 5381
+    for i = 1, #text do h = (h * 33 + text:byte(i)) % 2147483647 end
+    return h
+end
+local function wanted() return GL.Art and GL.Art.Wanted or "" end
+-- The paper's texture and its writing zone.
+local function paperOf(o, tall, faction, gold)
+    if not tall then return BOARD .. WIDE[faction], ZONE[WIDE[faction]], RATIO[WIDE[faction]] end
+    local pool = TALL[faction] or TALL.Alliance
+    local style = pool[hash(tostring(o.target)) % #pool + 1]
+    if style:sub(1, 1) == "+" then
+        local name = style:sub(2)
+        return BOARD .. name, ZONE[name], RATIO[name]
+    end
+    local name = (gold and "Prime" or "Affiche") .. style .. "Grande"
+    local zone = GL.Art and GL.Art.WantedText and GL.Art.WantedText[name] or { 0.12, 0.1, 0.12, 0.09 }
+    local ratio = GL.Art and GL.Art.WantedRatio and GL.Art.WantedRatio[name] or 0.66
+    return wanted() .. name, zone, ratio
+end
+local function makeCard(parent)
+    local c = CreateFrame("Button", nil, parent)
+    local pictures = icons()
+    c.paper = c:CreateTexture(nil, "BACKGROUND", nil, 1)
+    c.light = c:CreateTexture(nil, "HIGHLIGHT")
+    GL.Safe(c.light.SetBlendMode, c.light, "ADD")
+    c.light:SetAlpha(0.2)
+    c.pins = {}
+    for i = 1, 2 do c.pins[i] = c:CreateTexture(nil, "OVERLAY", nil, 4) end
+    c.ribbon = c:CreateTexture(nil, "OVERLAY", nil, 2)
+    c.ribbon:SetTexture(BOARD .. "CartoucheRouge")
+    c.ribbonWord = text(c, 0, 0, 100, 18, 13, { 1, 0.94, 0.82 })
+    c.ribbonWord:SetJustifyH("CENTER")
+    GL.Safe(c.ribbonWord.SetDrawLayer, c.ribbonWord, "OVERLAY", 7)
+    UI.oneLine(c.ribbonWord)
+    c.mark = c:CreateTexture(nil, "ARTWORK", nil, 1)
+    c.mark:SetTexture(BOARD .. "MarqueRecherche")
+    c.kicker = text(c, 0, 0, 100, 16, 13, { 1, 0.94, 0.82 })
+    UI.journalFont(c.kicker, "GameFontNormalLarge", 13)
+    c.kicker:SetJustifyH("CENTER")
+    GL.Safe(c.kicker.SetJustifyV, c.kicker, "MIDDLE")
+    UI.oneLine(c.kicker)
+    c.title = text(c, 0, 0, 100, 34, 20, t.ink)
+    c.title:SetJustifyH("CENTER")
+    GL.Safe(c.title.SetJustifyV, c.title, "MIDDLE")
+    GL.Safe(c.title.SetMaxLines, c.title, 2)
+    c.face = CreateFrame("Button", nil, c)
+    c.face.raceIcon = c.face:CreateTexture(nil, "ARTWORK")
+    c.face.raceIcon:SetAllPoints()
+    c.face.classIcon = c.face:CreateTexture(nil, "OVERLAY")
+    c.face.classIcon:SetSize(15, 15)
+    c.face.classIcon:SetPoint("BOTTOMRIGHT", 2, -2)
+    -- The portrait opens the player's sheet, the rest of the paper the contract (owner, 29/11: no
+    -- "Fiche" button on the posters).
+    c.face:SetScript("OnClick", function() if c.entry then showDossier(c.entry.target, c.entry.name) end end)
+    c.cartouche = c:CreateTexture(nil, "ARTWORK", nil, 2)
+    c.cartouche:SetTexture(BOARD .. "CartoucheOr")
+    c.amount = text(c, 0, 0, 100, 24, 18, t.ink)
+    UI.journalFont(c.amount, "GameFontNormalLarge", 18)
+    c.amount:SetJustifyH("CENTER")
+    GL.Safe(c.amount.SetJustifyV, c.amount, "MIDDLE")
+    UI.oneLine(c.amount)
+    c.icons, c.lines = {}, {}
+    for i = 1, 4 do
+        c.icons[i] = c:CreateTexture(nil, "ARTWORK", nil, 3)
+        c.icons[i]:SetTexture(pictures[i])
+        c.icons[i]:SetVertexColor(0.42, 0.23, 0.09, 1)
+        c.lines[i] = text(c, 0, 0, 100, 18, 13, t.ink)
+        GL.Safe(c.lines[i].SetJustifyV, c.lines[i], "MIDDLE")
+        UI.oneLine(c.lines[i])
+    end
+    c.ownerRule = c:CreateTexture(nil, "ARTWORK", nil, 3)
+    c.ownerRule:SetColorTexture(0.49, 0.32, 0.13, 0.45)
+    c.owner = text(c, 0, 0, 100, 16, 12, t.inkMuted)
+    UI.journalFont(c.owner, "GameFontHighlight", 12, true)
+    c.owner:SetJustifyH("CENTER")
+    UI.oneLine(c.owner)
+    c:SetScript("OnClick", function(self) if self.entry then selectOrder(self.entry.id) end end)
+    c:HookScript("OnShow", function(self) if self.refit then self.refit(self) end end)
+    c:SetScript("OnEnter", function(self)
+        local o = self.entry
+        if not o then return end
+        self.title:SetTextColor(0.45, 0.10, 0.08)
+        if self.at then
+            self:ClearAllPoints()
+            self:SetPoint("TOPLEFT", f.list, "TOPLEFT", self.at[1], self.at[2] + 3)
+        end
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(UI.plain(o.name))
+        GameTooltip:AddLine(huntRules(o.group, o.split), 1, 0.82, 0.55, true)
+        if o.souvenir and o.souvenir ~= "none" then
+            GameTooltip:AddLine(L("Souvenir facultatif : %s."):format(souvenirs[o.souvenir] or souvenirs.none), 0.8, 0.8, 0.8, true)
+        end
+        if o.note and o.note ~= "" then GameTooltip:AddLine(UI.plain(o.note), 0.9, 0.9, 0.9, true) end
+        GameTooltip:AddLine(L("Un clic ouvre le contrat."), 0, 1, 0, true)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function(self)
+        -- Over the portrait the pointer is still on the paper: it stays lifted.
+        if GL.Safe(self.IsMouseOver, self) == true then return end
+        self.title:SetTextColor(unpack(t.ink))
+        if self.at then
+            self:ClearAllPoints()
+            self:SetPoint("TOPLEFT", f.list, "TOPLEFT", self.at[1], self.at[2])
+        end
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    return c
+end
+-- A name on one line, smaller if need be; past 85 % of its size, on two lines (never cut).
+local function fitName(label, name, biggest, smallest)
+    GL.Safe(label.SetWordWrap, label, false)
+    label:SetText(name)
+    local size, least = biggest, smallest or math.floor(biggest * 0.85)
+    local room = (label.fitWidth or label:GetWidth()) - 2
+    UI.journalFont(label, "GameFontNormalLarge", size)
+    while size > least and UI.measure(label) > room do
+        size = size - 1
+        UI.journalFont(label, "GameFontNormalLarge", size)
+    end
+    GL.Safe(label.SetWordWrap, label, UI.measure(label) > room)
+end
+-- A paper turned by degrees in a frame e larger on every side: each corner of the frame shows the
+-- point of the drawing turned back by the angle (the texture's clear edge stretches around it), as
+-- the enemies' posters do.
+local function turn(texture, w, h, e, degrees, mirror)
+    local a = math.rad(degrees)
+    local c, s = math.cos(a), math.sin(a)
+    local coords = {}
+    for _, corner in ipairs({ { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } }) do
+        local rx, ry = corner[1] * (w / 2 + e), corner[2] * (h / 2 + e)
+        local u = 0.5 + (c * rx + s * ry) / w
+        coords[#coords + 1] = mirror and 1 - u or u
+        coords[#coords + 1] = 0.5 + (-s * rx + c * ry) / h
+    end
+    texture:SetTexCoord(unpack(coords))
+end
+-- Where a point of a turned paper shows: (px, py) from the paper's middle, y down.
+local function turned(px, py, degrees)
+    local a = math.rad(degrees)
+    local c, s = math.cos(a), math.sin(a)
+    return c * px - s * py, s * px + c * py
+end
+-- The angle drawn into each paper (measured once on its silhouette, 28/11): the writing turns by
+-- it as well as by the paper's own turn on the board, so that it follows the paper (owner, 28/11).
+local DRAWN = {
+    AfficheAerienGrande = 0.2, PrimeAerienGrande = 0.6, AfficheDemonisteGrande = -0.6, PrimeDemonisteGrande = -0.6,
+    PrimeElfeSangGrande = 0.2, AfficheHumainGrande = -1.2, PrimeHumainGrande = -1.2, AfficheMortVivantGrande = -0.8,
+    PrimeMortVivantGrande = -0.8, AfficheRoublardGrande = -0.2, PrimeRoublardGrande = -0.2, AfficheTaurenGrande = -0.6,
+    PrimeTaurenGrande = -0.6, PapierOrcGrand = -0.2, PapierHumainLarge = -0.4, PapierTaurenLarge = -1.4,
+}
+-- Every piece of a poster is first laid out straight, written down here (its middle, its size),
+-- then the whole poster turns at once (owner, 28/11: "tu crées l'affiche, et ensuite tu fais une
+-- rotation avec elle"): each piece moves around the paper's middle and turns by the same angle. The
+-- game cannot turn a frame, only its pictures and its words: the portrait moves with the paper and
+-- stays upright as a frame; its picture and rim turn.
+local function lay(c, region, x, y, w, h, upright)
+    c.laid[#c.laid + 1] = { region = region, x = x + w / 2, y = y + h / 2, w = w, h = h, upright = upright }
+end
+local function spin(c, w, h, degrees)
+    local a = math.rad(degrees)
+    for _, piece in ipairs(c.laid) do
+        -- Each line keeps its whole field: a field cut to the line's measured length was too short in
+        -- game, measured before the book's font was there (owner, 29/11: "Souvenir : capt...").
+        local region, x, pw = piece.region, piece.x, piece.w
+        local dx, dy = turned(x - w / 2, piece.y - h / 2, degrees)
+        if region.GetStringWidth then region.fitWidth = math.max(1, math.floor(pw + 0.5)) end
+        region:ClearAllPoints()
+        region:SetPoint("CENTER", c, "CENTER", math.floor(dx + 0.5), -math.floor(dy + 0.5))
+        region:SetSize(math.max(1, math.floor(pw + 0.5)), math.max(1, math.floor(piece.h + 0.5)))
+        if not piece.upright then GL.Safe(region.SetRotation, region, -a) end
+    end
+    -- The portrait: its picture and its frame turn on the portrait's own middle.
+    for _, art in ipairs({ c.face.raceIcon, c.face.portraitRim, c.face.portraitBack }) do
+        if art then GL.Safe(art.SetRotation, art, -a) end
+    end
+end
+-- A poster's words measured again, in the font really shown.
+local function refitCard(c)
+    for _, label in ipairs({ c.kicker, c.ribbonWord, c.amount, c.owner, c.lines[1], c.lines[2], c.lines[3], c.lines[4] }) do
+        UI.fitOneLine(label)
+    end
+    if c.titleArgs then fitName(c.title, unpack(c.titleArgs)) end
+end
+-- Lays one poster out: tall (the page's richest) or wide; first: the guild's richest of all.
+local function layCard(c, o, spot, faction, first)
+    local gold = total(o) > 0
+    local texture, zone, ratio = paperOf(o, spot.tall, faction, gold)
+    local w = spot.tall and math.floor(spot.h * ratio + 0.5) or spot.w
+    local h = spot.tall and spot.h or math.floor(spot.w / ratio + 0.5)
+    c:SetSize(w, h)
+    local e = math.floor(math.max(w, h) * 0.05 + 0.5)
+    c.paper:SetTexture(texture)
+    c.paper:ClearAllPoints()
+    c.paper:SetPoint("TOPLEFT", -e, e)
+    c.paper:SetPoint("BOTTOMRIGHT", e, -e)
+    turn(c.paper, w, h, e, spot.turn, spot.mirror)
+    -- A notice without gold on a gold-only paper of the board: a paler, plainer paper.
+    local plainBoard = not gold and texture:find("Primes\\Papier", 1, true)
+    -- The enemies' tall papers are paler than the board's: warmed, the richest never looks the poorest
+    -- (design critique, 28/11).
+    local warm = spot.tall and not plainBoard
+    c.paper:SetVertexColor(plainBoard and 0.93 or 1, plainBoard and 0.88 or warm and 0.93 or 1, plainBoard and 0.78 or warm and 0.80 or 1, 1)
+    c.light:SetTexture(texture)
+    c.light:SetAllPoints(c.paper)
+    turn(c.light, w, h, e, spot.turn, spot.mirror)
+    local name = texture:match("([^\\]+)$")
+    local drawn = DRAWN[name] or 0
+    local most = spot.tall and 2.5 or 1.5
+    local angle = math.max(-most, math.min(most, spot.turn + (spot.mirror and -drawn or drawn)))
+    c.laid = {}
+    local x0, y0 = zone[1] * w, zone[2] * h
+    local iw, ih = w * (1 - zone[1] - zone[3]), h * (1 - zone[2] - zone[4])
+    local bottom = y0 + ih
+    -- The nails: one or two, of the board's and the posters' own, by the bounty; on the paper,
+    -- under its top edge, clear of the curled corners, and where the turned paper really is.
+    local seed = hash(tostring(o.id))
+    local two = spot.tall or seed % 3 ~= 0
+    for i, pin in ipairs(c.pins) do
+        local nail = NAILS[(seed + i * 3) % #NAILS + 1]
+        local file = nail:sub(1, 1) == "*" and wanted() .. nail:sub(2) or BOARD .. nail
+        local ratioPin = RATIO[nail] or GL.Art and GL.Art.WantedRatio and GL.Art.WantedRatio[nail:sub(2)] or 0.8
+        local size = math.floor(math.max(17, w * 0.075) + 0.5)
+        pin:SetTexture(file)
+        local px = two and (i == 1 and -0.37 or 0.37) * w or (seed % 7 - 3) * 2
+        local py = -h / 2 + math.max(9, h * (spot.tall and (first and gold and 0.1 or 0.05) or 0.07))
+        lay(c, pin, w / 2 + px - size * ratioPin / 2, h / 2 + py - size / 2, size * ratioPin, size, true)
+        if two or i == 1 then pin:Show() else pin:Hide() end
+    end
+    -- The guild's richest bounty wears its red cartouche on the paper's top edge.
+    if first and gold then
+        local rw = w * 0.78
+        local rh = rw / RATIO.CartoucheRouge
+        c.ribbon:SetTexCoord(2 / 512, 510 / 512, 2 / 128, 126 / 128)
+        lay(c, c.ribbon, (w - rw) / 2, -rh * 0.35, rw, rh)
+        UI.journalFont(c.ribbonWord, "GameFontNormalLarge", 14)
+        c.ribbonWord:SetText(L("Plus forte prime"))
+        lay(c, c.ribbonWord, (w - rw) / 2 + 17, -rh * 0.35 + (rh - 18) / 2, rw - 34, 18)
+        c.ribbon:Show()
+        c.ribbonWord:Show()
+    else
+        c.ribbon:Hide()
+        c.ribbonWord:Hide()
+    end
+    local big = spot.tall
+    c.kicker:SetText(L("RECHERCHÉ"))
+    UI.journalFont(c.kicker, "GameFontNormalLarge", big and 14 or 12)
+    local kw = math.min(iw * (big and 0.62 or 0.42), (GL.Safe(c.kicker.GetStringWidth, c.kicker) or 60) + 34)
+    -- A wide paper keeps its height for its lines: a thinner mark there.
+    local kh = kw / RATIO.MarqueRecherche * (big and 1.25 or 0.8)
+    local ky = y0 + (big and ih * 0.02 or 0)
+    lay(c, c.mark, x0 + (iw - kw) / 2, ky, kw, kh)
+    lay(c, c.kicker, x0 + (iw - kw) / 2 + 6, ky, kw - 12, kh)
+    local tY = ky + kh + 2
+    local tH = big and ih * 0.13 or ih * 0.13
+    c.title.fitWidth = iw
+    c.title:SetSize(iw, tH)
+    -- The tall one's name on one line down to 18 (its field holds one line of 26), then on two.
+    c.titleArgs = { UI.plain(o.name), big and 26 or 18, big and 18 or nil }
+    fitName(c.title, unpack(c.titleArgs))
+    lay(c, c.title, x0, tY, iw, tH)
+    local ownerH = big and 16 or 15
+    if big then
+        local side = iw * 0.40
+        local fy = tY + tH + ih * 0.015
+        lay(c, c.face, x0 + (iw - side) / 2, fy, side, side, true)
+        local cy = fy + side + ih * 0.03
+        local cw = iw * 1.08
+        local ch = cw / RATIO.CartoucheOr
+        lay(c, c.cartouche, x0 - iw * 0.04, cy, cw, ch)
+        UI.journalFont(c.amount, "GameFontNormalLarge", 21)
+        lay(c, c.amount, x0 - iw * 0.04 + cw * 0.1, cy, cw * 0.8, ch)
+        local ly = cy + ch + ih * 0.03
+        local step = math.min(ih * 0.07, (bottom - ownerH - 6 - ly) / 4)
+        for i = 1, 4 do
+            local y = ly + (i - 1) * step
+            local isz = step * 0.7
+            local iwid, iht = isz * math.min(1.3, ICON_RATIO[i]), isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i]
+            lay(c, c.icons[i], x0 + iw * 0.07 - iwid / 2, y + (step - iht) / 2, iwid, iht)
+            UI.journalFont(c.lines[i], "GameFontHighlight", 13)
+            lay(c, c.lines[i], x0 + iw * 0.15, y, iw * 0.88, step)
+        end
+        local oy = ly + 4 * step + 4
+        lay(c, c.ownerRule, x0 + iw * 0.1, oy, iw * 0.8, 1)
+        UI.journalFont(c.owner, "GameFontHighlight", 12, true)
+        lay(c, c.owner, x0, oy + 2, iw, ownerH)
+    else
+        local side = ih * 0.44
+        local fy = tY + tH + ih * 0.02
+        local rx = x0 + iw * 0.03 + side + iw * 0.05
+        local rw = x0 + iw - rx
+        local ch = math.min(ih * 0.16, rw / RATIO.CartoucheOr)
+        local cw = ch * RATIO.CartoucheOr
+        local cy = fy - ih * 0.02
+        lay(c, c.cartouche, rx + (rw - cw) / 2, cy, cw, ch)
+        UI.journalFont(c.amount, "GameFontNormalLarge", 16)
+        lay(c, c.amount, rx + (rw - cw) / 2 + cw * 0.09, cy, cw * 0.82, ch)
+        -- The four lines and the signature end inside the printed frame (owner, 28/11: the
+        -- signature ran over it).
+        local ly = cy + ch + ih * 0.01
+        local step = (bottom - ownerH - 2 - ly) / 4
+        for i = 1, 4 do
+            local y = ly + (i - 1) * step
+            local isz = step * 0.72
+            local iwid, iht = isz * math.min(1.3, ICON_RATIO[i]), isz * math.min(1.3, ICON_RATIO[i]) / ICON_RATIO[i]
+            lay(c, c.icons[i], rx + 8 - iwid / 2, y + (step - iht) / 2, iwid, iht)
+            UI.journalFont(c.lines[i], "GameFontHighlight", 12)
+            lay(c, c.lines[i], rx + 20, y, rw - 20, step)
+        end
+        -- The portrait in the middle of the column it faces, the amount's top to the last line's foot
+        -- (owner, 29/11: it hung under the name once "Fiche" was gone).
+        local columnTop, columnFoot = cy, bottom - ownerH - 2
+        local faceY = math.max(fy, columnTop + (columnFoot - columnTop - side) / 2)
+        lay(c, c.face, x0 + iw * 0.03, faceY, side, side, true)
+        UI.journalFont(c.owner, "GameFontHighlight", 12, true)
+        lay(c, c.ownerRule, rx + rw * 0.1, bottom - ownerH - 1, rw * 0.8, 1)
+        lay(c, c.owner, rx, bottom - ownerH, rw, ownerH)
+    end
+    local pot = total(o)
+    -- A bounty in gold whose amount is still to type, in the new bounty's preview.
+    c.amount:SetText(gold and L("Prime · %s"):format(money(pot)) or o.goldToCome and L("Prime · %s"):format("?") or L("Avis sans or"))
+    GL.Safe(c.cartouche.SetDesaturated, c.cartouche, not gold)
+    GL.PaintBookPortrait(c.face, contact(o.target) or { guid = o.target, fullName = o.name })
+    for i, line in ipairs(cardLines(o)) do c.lines[i]:SetText(line) end
+    local none = not o.souvenir or o.souvenir == "none"
+    c.lines[4]:SetTextColor(unpack(none and t.inkMuted or t.ink))
+    c.owner:SetText(L("par %s"):format(UI.plain(who(o.owner))))
+    spin(c, w, h, angle)
+    c.refit = refitCard
+    refitCard(c)
+    if C_Timer and C_Timer.After and not c.refitting then
+        c.refitting = true
+        C_Timer.After(0.3, function()
+            c.refitting = nil
+            refitCard(c)
+        end)
+    end
+end
+-- The board of a page: the richest tall on the left, the two others wide on the right, the second
+-- over the third's top and the first's edge. Turns and nudges come from the bounties, so a page
+-- looks the same every time it opens.
+local SPOTS = {
+    { tall = true, x = 44, y = 112, h = 360, turn = -1.8 },
+    { x = 282, y = 90, w = 330, turn = 1.4 },
+    { x = 268, y = 270, w = 338, turn = -1.1, mirror = true },
+}
+local function paintCards(list)
+    local faction = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string") == "Horde" and "Horde" or "Alliance"
+    for i = 1, CARDS do
+        local c, o = f.cards[i], list[f.offset + i]
+        c.entry = o
+        if o then
+            local spot = SPOTS[i]
+            local seed = hash(tostring(o.id))
+            local nudge = { tall = spot.tall, h = spot.h, w = spot.w, mirror = spot.mirror,
+                turn = spot.turn + (seed % 5 - 2) * 0.25 }
+            layCard(c, o, nudge, faction, f.offset == 0 and i == 1)
+            c.at = { spot.x + (seed % 7 - 3), -(spot.y + (seed % 5 - 2)) }
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", f.list, "TOPLEFT", c.at[1], c.at[2])
+            -- The first paper of the page lies over the others, the second over the third.
+            GL.Safe(c.SetFrameLevel, c, (GL.Safe(f.list.GetFrameLevel, f.list) or 1) + 2 + (CARDS - i) * 6)
+            c:Show()
+        else
+            c:Hide()
+        end
+    end
+end
+-- The new bounty's preview: a piece of the board and the poster on it, as the guild will see it.
+local function makePreview(form)
+    local board=CreateFrame("Frame",nil,form)
+    board:SetPoint("TOPLEFT",362,-78)
+    board:SetSize(276,374)
+    board.wood=board:CreateTexture(nil,"BACKGROUND")
+    board.wood:SetAllPoints()
+    board.wood:SetTexture(BOARD.."Bois")
+    board.wood:SetTexCoord(.2,.6,.1,.9)
+    board.edge=board:CreateTexture(nil,"BACKGROUND",nil,-1)
+    board.edge:SetPoint("TOPLEFT",-1,1)
+    board.edge:SetPoint("BOTTOMRIGHT",1,-1)
+    board.edge:SetColorTexture(.31,.20,.10,1)
+    board.wood:SetDrawLayer("BACKGROUND",1)
+    board.title=text(board,0,8,276,20,14,{.98,.90,.70},L("Aperçu sur le tableau"))
+    UI.journalFont(board.title,"GameFontNormalLarge",14)
+    board.title:SetJustifyH("CENTER")
+    UI.oneLine(board.title)
+    board.hint=text(board,10,30,256,16,11,{.85,.76,.58},L("Ainsi la verront les membres de la guilde."))
+    board.hint:SetJustifyH("CENTER")
+    UI.oneLine(board.hint)
+    board.card=makeCard(CreateFrame("Frame",nil,board))
+    -- Only a look: a click on the preview does nothing.
+    board.card:SetScript("OnClick",nil)
+    board.card.face:SetScript("OnClick",nil)
+    -- Where it will go: the richest of a page shows tall, on the left.
+    board.place=text(board,14,300,248,60,11,{.80,.70,.52},L("Sur le tableau, la prime la plus riche de chaque page s’affiche en grand, à gauche."))
+    GL.Safe(board.place.SetWordWrap,board.place,true)
+    GL.Safe(board.place.SetJustifyV,board.place,"TOP")
+    form.preview=board
+    -- The gold and the victories show on the poster as they are typed.
+    for _,field in ipairs({form.gold,form.quota}) do
+        field:SetScript("OnTextChanged",function()
+            if paintPreview then paintPreview() end
+            if f.target then f.form.publish:SetEnabled(formReady()) end
+        end)
+    end
+    -- The rules in words, under the poster, on the board itself (a text of the form would lie under the wood).
+    form.rules:Hide()
+    form.rules=text(board,14,226,248,62,12,{.95,.86,.66})
+    GL.Safe(form.rules.SetWordWrap,form.rules,true)
+    GL.Safe(form.rules.SetJustifyV,form.rules,"TOP")
+end
+paintPreview=function()
+    local form=f and f.form
+    local board=form and form.preview
+    if not board or not f.draft then return end
+    local me=mine()
+    local gold=f.draft.kind=="gold" and copper(form.gold:GetText() or "") or 0
+    local o={ id="preview", target=f.target and f.target.guid or "", name=f.target and (f.target.fullName or f.target.name) or L("Aucune cible choisie"),
+        owner=me, pot=gold>0 and { [me or "me"]=gold } or {}, quota=tonumber(form.quota:GetText()) or 1, group=f.draft.group,
+        goldToCome=f.draft.kind=="gold" and gold==0,
+        split=f.draft.split, souvenir=f.draft.souvenir, expires=GL.Now()+7*86400, note=form.note:GetText() }
+    local faction=GL.Clean(GL.Safe(UnitFactionGroup,"player"),"string")=="Horde" and "Horde" or "Alliance"
+    local c=board.card
+    layCard(c,o,{ w=330, turn=-1.2 },faction,false)
+    c:SetScale(.82)
+    c:ClearAllPoints()
+    c:SetPoint("TOP",board,"TOP",0,-72)
+    GL.Safe(c.SetFrameLevel,c,(GL.Safe(board.GetFrameLevel,board) or 1)+3)
+    c:Show()
 end
 refresh=function()
     if not f or not f:IsShown() then return end
@@ -731,23 +1330,36 @@ refresh=function()
         list=filteredContacts(query)
     elseif not creating then
         local me,pinned=mine(),pins()
+        local counts={all=0,done=0,expired=0,withdrawn=0}
+        f.closureCounts=counts
         for _,o in pairs(currentOrders()) do
             local a=f.tab=="history" and account(o,me)
             if (a or isOpen(o)) and (f.role=="all" or f.role=="hunted" and a and a.hunted or f.role=="issued" and o.owner==me)
                 and passFilter(o,f.filterKey,me,pinned,a) and (f.kind=="all" or kindOf(o)==f.kind)
                 and (f.group=="all" or o.group==f.group) and o.name:lower():find(query,1,true) then
-                list[#list+1]=o
+                local closed=a and closureOf(o)
+                if a then
+                    counts.all=counts.all+1
+                    counts[closed]=(counts[closed] or 0)+1
+                end
+                if not a or f.closure=="all" or closed==f.closure then list[#list+1]=o end
             end
         end
+        local contracts=f.tab=="active"
         table.sort(list,function(x,y)
+            -- The bounties to hunt: the most gold first, then the latest (owner, 28/11).
+            if contracts and total(x)~=total(y) then return total(x)>total(y) end
             local xt,yt=(x.winner and x.winner.time) or x.at,(y.winner and y.winner.time) or y.at
             if xt~=yt then return xt>yt end
             return x.id>y.id
         end)
+        local per=contracts and CARDS or historySize
         for index,o in ipairs(list) do
             if o.id==f.selected then
                 selected=o
-                if f.reveal and (index<=f.offset or index>f.offset+pageSize) then f.offset=index-1 end
+                if f.reveal and (index<=f.offset or index>f.offset+per) then
+                    f.offset=math.floor((index-1)/per)*per
+                end
                 break
             end
         end
@@ -762,7 +1374,114 @@ refresh=function()
         if not selected then f.viewing=nil end
     end
     f.order=not creating and selected or nil
-    f.offset=math.max(0,math.min(f.offset,#list-pageSize))
+    local cards=not creating and f.tab=="active"
+    local per=cards and CARDS or choosing and pageSize or historySize
+    local onBoard=cards and not choosing
+    -- The history's archives (ChatGPT's mockup, 29/11): tabs by closure, papers, a note at the foot.
+    local archives=not creating and f.tab=="history" and not f.viewing
+    visible(f.board,onBoard)
+    visible(f.iron,onBoard)
+    for _,o in ipairs(f.ornaments) do visible(o,onBoard) end
+    visible(f.lead,not onBoard and not archives)
+    visible(f.footnote,archives)
+    for _,b in ipairs(f.closureTabs) do visible(b,archives) end
+    if archives then
+        local counts=f.closureCounts or {}
+        for _,b in ipairs(f.closureTabs) do
+            b:SetText(L("%s · %d"):format(b.word,counts[b.value] or 0))
+            b.paint(f.closure==b.value)
+        end
+    end
+    -- The kit's sunken field in the archives; the field's own skin elsewhere.
+    for _,part in ipairs(f.search.skinParts or {}) do visible(part,not archives) end
+    f.searchSkin.show(archives)
+    f.glass:SetTexture(archives and HISTORY.."Loupe" or "Interface\\Common\\UI-Searchbox-Icon")
+    f.glass:SetSize(archives and 16 or 14,archives and 16 or 14)
+    visible(f.searchDark,onBoard)
+    for _,a in ipairs(f.arrows) do visible(a,onBoard) end
+    -- Dark controls on the wood, parchment ones on the paper pages.
+    for _,b in ipairs({f.viewCycle,f.openFilters}) do
+        b.paper=not onBoard
+        if b.shadow then visible(b.shadow,not onBoard) end
+    end
+    -- The page's arrows, dark on the wood.
+    f.prev.arrowTextureName="JournalReference"..(onBoard and "Dark" or "").."ArrowLeft"
+    f.next.arrowTextureName="JournalReference"..(onBoard and "Dark" or "").."ArrowRight"
+    f.prev.paper,f.next.paper=not onBoard,not onBoard
+    UI.selectButton(f.prev,false)
+    UI.selectButton(f.next,false)
+    f.search:SetTextColor(unpack(onBoard and t.paper or t.ink))
+    f.placeholder:SetTextColor(unpack(onBoard and t.muted or t.inkMuted))
+    f.glass:SetVertexColor(unpack(onBoard and {.85,.74,.52,1} or archives and {1,1,1,1} or {.30,.19,.10,1}))
+    f.heading:ClearAllPoints()
+    f.search:ClearAllPoints()
+    f.viewCycle:ClearAllPoints()
+    f.openFilters:ClearAllPoints()
+    f.prev:ClearAllPoints()
+    f.next:ClearAllPoints()
+    f.page:ClearAllPoints()
+    if onBoard then
+        f.heading:SetPoint("TOP",f.list,"TOP",0,-8)
+        f.heading:SetWidth(420)
+        f.heading:SetHeight(34)
+        f.heading:SetJustifyH("CENTER")
+        f.heading:SetTextColor(.98,.90,.70)
+        UI.journalFont(f.heading,"GameFontNormalLarge",28)
+        local half=math.floor(math.min(420,(GL.Safe(f.heading.GetStringWidth,f.heading) or 260))/2+0.5)
+        f.ornaments[1]:ClearAllPoints()
+        f.ornaments[1]:SetPoint("RIGHT",f.list,"TOP",-half-10,-26)
+        f.ornaments[2]:ClearAllPoints()
+        f.ornaments[2]:SetPoint("LEFT",f.list,"TOP",half+10,-26)
+        -- Across the board, between its iron posts (owner, 28/11).
+        f.search:SetPoint("TOPLEFT",44,-48)
+        f.search:SetWidth(302)
+        f.viewCycle:SetPoint("TOPLEFT",354,-48)
+        f.viewCycle:SetWidth(140)
+        f.openFilters:SetPoint("TOPLEFT",502,-48)
+        f.openFilters:SetWidth(118)
+        f.prev:SetPoint("TOPLEFT",230,-474)
+        f.next:SetPoint("TOPLEFT",402,-474)
+        f.page:SetPoint("TOPLEFT",262,-480)
+        f.page:SetTextColor(.95,.86,.66)
+        UI.journalFont(f.page,"GameFontHighlight",15)
+    elseif archives then
+        f.heading:SetPoint("TOP",f.list,"TOP",0,-12)
+        f.heading:SetWidth(420)
+        f.heading:SetHeight(32)
+        f.heading:SetJustifyH("CENTER")
+        f.heading:SetTextColor(unpack(t.ink))
+        UI.journalFont(f.heading,"GameFontNormalLarge",26)
+        f.search:SetPoint("TOPLEFT",26,-50)
+        f.search:SetWidth(444)
+        f.openFilters:SetPoint("TOPLEFT",478,-50)
+        f.openFilters:SetWidth(160)
+        f.prev:SetPoint("TOPLEFT",120,-464)
+        f.next:SetPoint("TOPLEFT",496,-464)
+        f.page:SetPoint("TOPLEFT",262,-470)
+        f.page:SetTextColor(unpack(t.inkMuted))
+        UI.journalFont(f.page,"GameFontHighlight",12)
+    else
+        f.heading:SetPoint("TOPLEFT",26,-18)
+        f.heading:SetWidth(600)
+        f.heading:SetHeight(30)
+        f.heading:SetJustifyH("LEFT")
+        f.heading:SetTextColor(unpack(t.ink))
+        UI.journalFont(f.heading,"GameFontNormalLarge",21)
+        f.search:SetPoint("TOPLEFT",26,-72)
+        f.search:SetWidth(236)
+        f.viewCycle:SetPoint("TOPLEFT",266,-72)
+        f.viewCycle:SetWidth(200)
+        f.openFilters:SetPoint("TOPLEFT",470,-72)
+        f.openFilters:SetWidth(168)
+        f.prev:SetPoint("TOPLEFT",214,-464)
+        f.next:SetPoint("TOPLEFT",402,-464)
+        f.page:SetPoint("TOPLEFT",262,-470)
+        f.page:SetTextColor(unpack(t.inkMuted))
+        UI.journalFont(f.page,"GameFontHighlight",12)
+    end
+    -- Contracts and archives turn by whole pages, including the last incomplete page.
+    f.offset=choosing and math.max(0,math.min(f.offset,#list-pageSize))
+        or math.max(0,math.min(f.offset,math.floor(math.max(0,#list-1)/per)*per))
     f.count=#list
     local listing=choosing or not creating and not f.viewing
     visible(f.list,listing)
@@ -770,30 +1489,95 @@ refresh=function()
     UI.selectButton(f.activeTab,not creating and f.tab=="active")
     UI.selectButton(f.historyTab,not creating and f.tab=="history")
     UI.selectButton(f.new,creating)
-    f.heading:SetText(choosing and L("Choisir la cible") or f.tab=="history" and L("Historique") or L("Primes de la guilde"))
+    f.heading:SetText(choosing and L("Choisir la cible") or f.tab=="history" and L("Historique des primes") or L("Primes de la guilde"))
     f.lead:SetText(choosing and L("Les adversaires de votre carnet. Un clic choisit la cible.")
-        or f.tab=="history" and L("Les primes terminées qui vous concernent, et leur règlement.")
-        or L("Les cibles mises à prix par la guilde. Un clic ouvre le contrat."))
-    visible(f.viewCycle,not choosing)
-    visible(f.openFilters,not choosing)
+        or f.tab=="history" and L("Un clic ouvre le contrat, le portrait la fiche du joueur.")
+        or L("Cliquez sur un contrat pour l’ouvrir, sur un portrait pour la fiche du joueur."))
+    visible(f.viewCycle,not choosing and not archives)
+    visible(f.openFilters,not choosing and not archives)
+    visible(f.archiveFilters,archives)
     if not choosing then
         for _,entry in ipairs(filterLists[f.tab]) do
             if entry[1]==f.filterKey then f.viewCycle:SetText(L("%s · %d"):format(entry[2],#list)) end
         end
         UI.selectButton(f.viewCycle,f.filterKey~="all")
         local active=(f.role~="all" and 1 or 0)+(f.kind~="all" and 1 or 0)+(f.group~="all" and 1 or 0)
+            +(archives and f.filterKey~="all" and 1 or 0)
         f.openFilters:SetText(active>0 and (L("Filtres").." · "..active) or L("Filtres"))
+        f.archiveFilters:SetText(f.openFilters:GetText())
         UI.selectButton(f.openFilters,active>0)
     end
+    if cards and listing then paintCards(list) else
+        for _,c in ipairs(f.cards) do
+            c.entry=nil
+            c:Hide()
+        end
+    end
+    local ledger=listing and not cards and not choosing and f.tab=="history"
+    visible(f.ledgerBand,ledger)
+    for _,h in ipairs(f.ledgerHeads) do visible(h,ledger) end
     for i,row in ipairs(f.rows) do
-        local e=listing and list[i+f.offset]
+        local e=listing and not cards and i<=per and list[i+f.offset]
         row.entry=e or nil
         visible(row,e~=nil and e~=false)
+        -- The register sits under its heads; the other lists start higher.
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT",26,-((ledger and 140 or 108)+(i-1)*(ledger and 74 or 56)))
+        row:SetHeight(ledger and 70 or 54)
+        row.ledger=ledger
+        -- One sheet (ChatGPT's kit v2): a rule between two archives; the contract last opened lit
+        -- by the kit's glow, its gold edge drawn in it, and the chevron.
+        local mark=ledger and e and e.id==f.opened
+        row.mark=mark
+        visible(row.chevron,mark)
+        visible(row.glow,mark)
+        row.glow:SetAlpha(1)
+        visible(row.rule,ledger)
+        row.badgeBack:Hide()
+        if ledger then row.selected:Hide() end
+        UI.journalFont(row.title,"GameFontNormalLarge",ledger and 17 or 15)
+        UI.journalFont(row.meta,"GameFontHighlight",ledger and 13 or 12)
+        row.paper:Hide()
+        visible(row.line,not ledger)
+        row.statusIcon:Hide()
+        row.payment:Hide()
+        row.coin:Hide()
+        row.badge:SetTexture(GL.Art and GL.Art.GuildLabel)
+        row.badge:SetTexCoord(2/128,126/128,2/32,30/32)
+        row.badge:SetVertexColor(1,1,1)
+        row.badge:SetAlpha(1)
+        row.badgeWord:SetTextColor(1,.94,.82)
+        UI.journalFont(row.badgeWord,"GameFontNormalLarge",11)
+        row.hover:SetColorTexture(.57,.39,.18,ledger and 0 or .16)
+        row.raceIcon:ClearAllPoints()
+        row.raceIcon:SetPoint("TOPLEFT",ledger and 12 or 2,ledger and -11 or -7)
+        row.raceIcon:SetSize(ledger and 48 or 40,ledger and 48 or 40)
+        row.face:SetSize(ledger and 50 or 42,ledger and 50 or 42)
+        row.classIcon:ClearAllPoints()
+        row.classIcon:SetPoint("TOPLEFT",ledger and 46 or 28,ledger and -45 or -33)
+        row.face:ClearAllPoints()
+        row.face:SetPoint("TOPLEFT",row.raceIcon,"TOPLEFT",-1,1)
+        for _,piece in ipairs({row.title,row.meta}) do
+            piece:ClearAllPoints()
+            piece:SetPoint("TOPLEFT",ledger and 72 or 54,ledger and (piece==row.title and -11 or -37) or (piece==row.title and -7 or -29))
+            piece:SetWidth(ledger and 244 or (piece==row.title and 300 or 320))
+        end
+        -- Right-aligned at the row's end in the register and in the list of targets (clear of the label).
+        local wide=ledger or choosing
+        row.amount:ClearAllPoints()
+        -- The archives' amount ends where its coin starts, clear of the paper's curled corner.
+        -- Clear of the stamp too: a long amount shrinks rather than touching it.
+        row.amount:SetPoint("TOPLEFT",ledger and 466 or wide and 470 or 380,ledger and -22 or choosing and -19 or -14)
+        row.amount:SetWidth(ledger and 96 or wide and 138 or 126)
+        visible(row.when,false)
+        visible(row.badge,ledger)
+        visible(row.badgeWord,ledger)
+        visible(row.face,ledger)
         if e then
             local a=not choosing and f.tab=="history" and account(e,mine())
             local gold=a and a.remaining>0
-            visible(row.stars,gold)
-            visible(row.gold,gold)
+            visible(row.stars,gold and not ledger)
+            visible(row.gold,gold and not ledger)
             local id=choosing and e.guid or e.target
             local r=choosing and e or contact(id) or {guid=id,fullName=e.name}
             GL.PaintBookPortrait(row,r)
@@ -801,25 +1585,118 @@ refresh=function()
             local _,class,_,level=targetInfo(r)
             if choosing then
                 row.meta:SetText((level and (L("Niv. ")..level.." · ") or "")..UI.plain(class))
-                row.amount:SetText("")
+                -- What you lived with them, and whether the guild already hunts them: a target with a
+                -- bounty open cannot be chosen again (it was refused only at "Publier").
+                local pvp=r.pvp or {}
+                local deaths,kills=pvp.deaths or 0,pvp.kills or 0
+                row.amount:SetText((deaths==1 and L("%d mort") or L("%d morts")):format(deaths).." · "
+                    ..(kills==1 and L("%d victoire") or L("%d victoires")):format(kills))
+                row.amount:SetTextColor(unpack(t.inkMuted))
+                UI.journalFont(row.amount,"GameFontHighlight",12)
+                local open=B.OpenFor(id)~=nil
+                row.open=open
+                visible(row.badge,open)
+                visible(row.badgeWord,open)
+                if open then
+                    row.badgeWord:SetText(L("Prime ouverte"))
+                    row.badge:ClearAllPoints()
+                    row.badge:SetPoint("LEFT",row,"TOPLEFT",318,-27)
+                    row.badge:SetSize(112,22)
+                    row.badge:SetVertexColor(.62,.16,.12)
+                    row.badgeWord:ClearAllPoints()
+                    row.badgeWord:SetPoint("CENTER",row.badge,"CENTER",0,0)
+                    row.badgeWord:SetSize(102,20)
+                end
+                row:SetEnabled(not open)
+                row:SetAlpha(open and .55 or 1)
             elseif a then
-                row.meta:SetText(a.role.." · "..a.status)
-                row.amount:SetText(total(e)>0 and money(total(e)) or L("Avis"))
+                -- Contract closure and money settlement are separate facts, on separate lines.
+                local final=e.winner or e.priorWinner
+                -- A bounty withdrawn or expired ended when it did, never on its deadline still to come.
+                local ended=final and final.time or e.endedAt or (e.expires and e.expires<=GL.Now() and e.expires) or e.at
+                row.when:SetText(ended and GL.Safe(date,"%d/%m/%y",ended) or "—")
+                row.meta:SetText(a.role.." · "..row.when:GetText())
+                local state=settledOf(e,a)
+                local closed=e.supersededBy and "superseded" or e.state
+                local words={expired=L("Expirée"),withdrawn=L("Annulée"),superseded=L("Prime remplacée"),claimed=L("À confirmer")}
+                local label=words[closed] or (final and L("Terminée")) or states[closed] or ""
+                local completed=final and not words[closed]
+                local ink=completed and {.30,.37,.18} or {.40,.25,.12}
+                local payment=closed=="claimed" and L("En attente du commanditaire") or e.winner and a.status~=label and a.status or ""
+                row.badge:SetTexture(HISTORY.."TamponPlein")
+                row.badge:SetTexCoord(0,1,0,1)
+                row.badge:ClearAllPoints()
+                row.badge:SetPoint("TOPLEFT",322,payment~="" and -10 or -20)
+                row.badge:SetSize(136,30)
+                row.badge:SetVertexColor(unpack(ink))
+                row.badge:SetAlpha(1)
+                row.badgeBack:ClearAllPoints()
+                row.badgeBack:SetPoint("CENTER",row.badge,"CENTER",0,0)
+                row.badgeBack:SetVertexColor(unpack(ink))
+                row.badgeBack:Show()
+                local symbol=completed and "MarqueCoche" or (closed=="expired" or closed=="claimed") and "MarqueSablier" or "MarqueCroix"
+                row.statusIcon:SetTexture(HISTORY..symbol)
+                row.statusIcon:SetVertexColor(unpack(ink))
+                row.statusIcon:ClearAllPoints()
+                row.statusIcon:SetPoint("LEFT",row.badge,"LEFT",11,0)
+                row.statusIcon:Show()
+                row.badgeWord:ClearAllPoints()
+                row.badgeWord:SetPoint("LEFT",row.badge,"LEFT",30,0)
+                row.badgeWord:SetSize(98,20)
+                row.badgeWord:SetTextColor(unpack(ink))
+                UI.journalFont(row.badgeWord,"GameFontNormalLarge",14)
+                row.badgeWord:SetText(label)
+                row.payment:SetText(payment)
+                row.payment:SetTextColor(unpack(t.inkMuted))
+                row.payment:ClearAllPoints()
+                row.payment:SetPoint("TOP",row.badge,"BOTTOM",0,-1)
+                row.payment:SetSize(136,16)
+                visible(row.payment,payment~="")
+                row.amount:SetText(total(e)>0 and money(total(e)) or L("Sans or"))
+                row.amount:SetTextColor(unpack((state=="gone" or state=="done") and t.inkMuted or t.ink))
+                UI.journalFont(row.amount,"GameFontHighlight",17)
+                -- ponytail: one denomination marker; the plain amount retains every nonzero unit.
+                local pot=total(e)
+                row.coin:SetTexture(HISTORY..(pot>=10000 and "PieceOr" or pot>=100 and "PieceArgent" or "PieceCuivre"))
+                visible(row.coin,pot>0)
             else
                 local parts={L("%d/%d victoires"):format(B.Progress(e),e.quota or 1),groupNames[e.group] or groupNames.party,
                     L("échéance %s"):format(GL.Safe(date,"%d/%m",e.expires) or "—")}
                 row.meta:SetText(table.concat(parts," · "))
                 row.amount:SetText(total(e)>0 and money(total(e)) or L("Avis"))
             end
-            visible(row.sheet,not choosing)
-            visible(row.selected,choosing and f.target and f.target.guid==id)
+            -- In the register, the portrait opens the sheet; the button stays for the other lists.
+            visible(row.sheet,not choosing and not ledger)
+            if not ledger and not choosing then
+                row.amount:SetTextColor(unpack(t.red))
+                UI.journalFont(row.amount,"GameFontHighlight",17)
+            end
+            if not choosing then
+                row:SetEnabled(true)
+                row:SetAlpha(1)
+            end
+            if not ledger then visible(row.selected,choosing and f.target and f.target.guid==id) end
         end
     end
     f.prev:SetEnabled(f.offset>0)
-    f.next:SetEnabled(f.offset+pageSize<#list)
-    visible(f.prev,listing and #list>pageSize)
-    visible(f.next,listing and #list>pageSize)
-    f.page:SetText(listing and #list>0 and ((f.offset+1).."–"..math.min(f.offset+pageSize,#list).." / "..#list) or "")
+    f.next:SetEnabled(f.offset+per<#list)
+    visible(f.prev,listing and #list>per)
+    visible(f.next,listing and #list>per)
+    f.page:SetText(listing and #list>0 and L("%d–%d sur %d"):format(f.offset+1,math.min(f.offset+per,#list),#list) or "")
+    local archived=archives and listing
+    for i,fl in ipairs(f.fleurons) do visible(fl,archived and (i<=2 or f.page:GetText()~="")) end
+    if archived then
+        local half=math.min(210,UI.measure(f.heading)/2)
+        f.fleurons[1]:ClearAllPoints()
+        f.fleurons[1]:SetPoint("RIGHT",f.list,"TOP",-half-10,-29)
+        f.fleurons[2]:ClearAllPoints()
+        f.fleurons[2]:SetPoint("LEFT",f.list,"TOP",half+10,-29)
+        local count=math.min(70,UI.measure(f.page)/2)
+        f.fleurons[3]:ClearAllPoints()
+        f.fleurons[3]:SetPoint("RIGHT",f.list,"TOPLEFT",332-count-8,-479)
+        f.fleurons[4]:ClearAllPoints()
+        f.fleurons[4]:SetPoint("LEFT",f.list,"TOPLEFT",332+count+8,-479)
+    end
     f.empty:SetText(listing and #list==0 and (query~="" and L("Aucun résultat pour cette recherche.")
         or choosing and L("Aucun adversaire identifié. Ciblez un adversaire en jeu.")
         or f.tab=="active" and not GL.Safe(GetGuildInfo,"player") and L("Rejoignez une guilde pour utiliser les primes.")
@@ -833,7 +1710,18 @@ refresh=function()
             end
             for _,choice in ipairs(group.choices) do visible(choice,not group.history or f.tab=="history") end
             visible(group.caption,not group.history or f.tab=="history")
+            visible(group.rule,not group.history or f.tab=="history")
         end
+        -- No empty band where the history's own group is hidden: the panel ends under its last group.
+        local tall=f.tab=="history" and 392 or 198
+        f.filters:SetHeight(tall)
+        -- Under "Filtres" wherever it stands: higher in the history, over its tabs.
+        f.filters:ClearAllPoints()
+        f.filters:SetPoint("TOPLEFT",355,archives and -80 or -102)
+        f.filters.clear:ClearAllPoints()
+        f.filters.clear:SetPoint("TOPLEFT",143,-(tall-32))
+        f.filters.close:ClearAllPoints()
+        f.filters.close:SetPoint("TOPLEFT",211,-(tall-32))
     end
     paintTally()
     if not creating then renderDetail(selected) else f.detail:Hide() end
@@ -844,28 +1732,48 @@ end
 local function build()
     f=UI.bookWindow("GrudgeLedgerBounties", "Grudge Ledger", true)
     f.tab,f.filterKey,f.role,f.kind,f.group,f.offset="active","all","all","all","all",0
+    f.closure="all"
     GL.SetupBookNavigation(f,"bounties")
-    local function entry(title,y,fn)
-        local b=UI.button(f,title,38,-y,168,fn,true)
+    local function entry(title,y,fn,icon)
+        local b=UI.button(f,title,38,-y,168,fn,true,nil,icon)
         b:SetHeight(30)
         return b
     end
-    f.activeTab=entry(L("À chasser"),158,function() chooseTab("active") end)
-    f.historyTab=entry(L("Historique"),194,function() chooseTab("history") end)
-    f.new=entry(L("Nouvelle prime"),244,function() startForm(nil) end)
+    f.activeTab=entry(L("À chasser"),158,function() chooseTab("active") end,"a-chasser")
+    f.historyTab=entry(L("Historique"),194,function() chooseTab("history") end,"historique")
+    f.new=entry(L("Nouvelle prime"),244,function() startForm(nil) end,"nouvelle-prime")
     -- The key figures, drawn like those of the player sheet and of Relations.
     f.keyHeading=text(f,40,300,166,18,12,t.brass,L("Chiffres clés"))
+    -- Above "Archives", the kit's gold rule with its diamond (ChatGPT's kit v2).
+    f.keySeparator=f:CreateTexture(nil,"ARTWORK")
+    f.keySeparator:SetTexture(HISTORY.."SeparateurArchives")
+    f.keySeparator:SetPoint("TOPLEFT",50,-286)
+    f.keySeparator:SetSize(146,9)
+    f.keySeparator:Hide()
+    UI.journalFont(f.keyHeading,"GameFontNormalLarge",12)
     f.tally={}
-    for i=1,4 do
+    for i=1,6 do
         local cell=CreateFrame("Button",nil,f)
         cell:SetPoint("TOPLEFT",40,-320-(i-1)*22)
         cell:SetSize(166,20)
-        cell.label=UI.label(cell,"",nil,0,-3,100)
+        cell.mark=cell:CreateTexture(nil,"ARTWORK")
+        cell.mark:SetSize(18,18)
+        cell.mark:SetPoint("LEFT",1,0)
+        cell.mark:Hide()
+        cell.label=UI.label(cell,"",nil,0,-1,100)
+        cell.label:SetHeight(18)
+        GL.Safe(cell.label.SetJustifyV,cell.label,"MIDDLE")
+        GL.Safe(cell.label.SetWordWrap,cell.label,false)
         UI.journalFont(cell.label,"GameFontHighlight",11)
+        UI.oneLine(cell.label)
         cell.label:SetTextColor(unpack(t.brass))
         cell.value=UI.label(cell,"",nil,96,-1,70)
+        cell.value:SetHeight(18)
+        GL.Safe(cell.value.SetJustifyV,cell.value,"MIDDLE")
+        GL.Safe(cell.value.SetWordWrap,cell.value,false)
         UI.journalFont(cell.value,"GameFontNormalLarge",12)
         cell.value:SetJustifyH("RIGHT")
+        UI.oneLine(cell.value)
         local rule=cell:CreateTexture(nil,"BACKGROUND")
         rule:SetPoint("BOTTOMLEFT")
         rule:SetSize(166,1)
@@ -876,6 +1784,7 @@ local function build()
         cell:SetScript("OnClick",function(self)
             chooseTab(self.tab)
             f.filterKey=self.view
+            f.closure=self.closure or "all"
             refresh()
         end)
         f.tally[i]=cell
@@ -891,8 +1800,15 @@ local function build()
     f.heading=text(list,26,18,600,30,21,t.ink)
     UI.journalFont(f.heading,"GameFontNormalLarge",21)
     f.lead=text(list,26,48,612,20,13,t.inkMuted)
-    f.search=input(list,26,72,236,64,false)
-    f.placeholder=text(f.search,9,5,220,19,12,t.muted,L("Rechercher…"))
+    f.search=input(list,26,72,236,64,true)
+    f.search:SetTextInsets(28,6,3,3)
+    f.glass=f.search:CreateTexture(nil,"OVERLAY")
+    f.glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
+    f.glass:SetSize(14,14)
+    f.glass:SetPoint("LEFT",8,-1)
+    f.glass:SetVertexColor(.30,.19,.10,1)
+    f.placeholder=text(f.search,28,6,200,19,12,t.inkMuted,L("Rechercher une cible…"))
+    f.placeholder:SetAlpha(.75)
     f.viewCycle=button(list,"",266,72,200,function()
         local views=filterLists[f.tab]
         for i,v in ipairs(views) do
@@ -919,6 +1835,9 @@ local function build()
         local row=CreateFrame("Button",nil,list)
         row:SetPoint("TOPLEFT",26,-(108+(i-1)*56))
         row:SetSize(612,54)
+        row.paper=row:CreateTexture(nil,"BACKGROUND",nil,-1)
+        row.paper:SetPoint("TOPLEFT",-8,2)
+        row.paper:SetSize(628,78.5)
         row.selected=row:CreateTexture(nil,"BACKGROUND")
         row.selected:SetAllPoints()
         row.selected:SetColorTexture(.57,.39,.18,.22)
@@ -931,10 +1850,12 @@ local function build()
         line:SetPoint("BOTTOMRIGHT")
         line:SetHeight(1)
         line:SetColorTexture(.49,.32,.13,.32)
+        row.line=line
         local hover=row:CreateTexture(nil,"HIGHLIGHT")
         hover:SetAllPoints()
         hover:SetColorTexture(.57,.39,.18,.16)
         row:SetHighlightTexture(hover)
+        row.hover=hover
         row.raceIcon=row:CreateTexture(nil,"ARTWORK")
         row.raceIcon:SetPoint("TOPLEFT",2,-7)
         row.raceIcon:SetSize(40,40)
@@ -943,10 +1864,76 @@ local function build()
         row.classIcon:SetSize(15,15)
         row.title=text(row,54,7,300,22,15,t.ink)
         GL.Safe(row.title.SetWordWrap,row.title,false)
+        UI.oneLine(row.title)
         row.meta=text(row,54,29,320,18,12,t.inkMuted)
         GL.Safe(row.meta.SetWordWrap,row.meta,false)
+        UI.oneLine(row.meta)
         row.amount=text(row,380,14,126,24,17,t.red)
         row.amount:SetJustifyH("RIGHT")
+        UI.oneLine(row.amount)
+        -- Paper archives: date, contract stamp, then the actual payment state if it differs.
+        row.when=text(row,4,26,62,18,11,t.inkMuted)
+        UI.oneLine(row.when)
+        row.badge=row:CreateTexture(nil,"ARTWORK")
+        row.badge:SetTexture(GL.Art and GL.Art.GuildLabel)
+        row.badge:SetTexCoord(2/128,126/128,2/32,30/32)
+        row.badgeWord=text(row,0,0,140,20,11,{1,.94,.82})
+        UI.journalFont(row.badgeWord,"GameFontNormalLarge",11)
+        row.badgeWord:SetJustifyH("CENTER")
+        GL.Safe(row.badgeWord.SetJustifyV,row.badgeWord,"MIDDLE")
+        UI.oneLine(row.badgeWord)
+        row.statusIcon=row:CreateTexture(nil,"OVERLAY")
+        row.statusIcon:SetPoint("TOPLEFT",333,-27)
+        row.statusIcon:SetSize(16,16)
+        -- The stamp's faint fill, tinted with its ink (the kit: never at full opacity).
+        row.badgeBack=row:CreateTexture(nil,"BORDER")
+        row.badgeBack:SetTexture(HISTORY.."TamponFond")
+        row.badgeBack:SetSize(128,22)
+        row.badgeBack:SetAlpha(.10)
+        row.badgeBack:Hide()
+        row.payment=text(row,322,43,136,16,11,t.inkMuted)
+        row.payment:SetJustifyH("CENTER")
+        UI.oneLine(row.payment)
+        row.coin=row:CreateTexture(nil,"ARTWORK")
+        row.coin:SetPoint("TOPLEFT",566,-25)
+        row.coin:SetSize(18,18)
+        -- The way into the contract: on the one last opened, and under the pointer (mockup, 29/11).
+        row.chevron=row:CreateTexture(nil,"ARTWORK")
+        row.chevron:SetTexture(HISTORY.."ChevronLigne")
+        row.chevron:SetPoint("TOPLEFT",594,-27)
+        row.chevron:SetSize(8,16)
+        row.chevron:SetVertexColor(.38,.24,.12)
+        row.chevron:Hide()
+        -- The kit's glow behind the row chosen; half of it under the pointer.
+        row.glow=row:CreateTexture(nil,"BACKGROUND",nil,1)
+        row.glow:SetTexture(HISTORY.."LigneChoisie")
+        row.glow:SetAllPoints()
+        row.glow:Hide()
+        -- The rule under each archive, on the line between two of them.
+        row.rule=row:CreateTexture(nil,"BORDER")
+        row.rule:SetTexture(HISTORY.."FiletLigne")
+        row.rule:SetPoint("TOPLEFT",0,-68)
+        row.rule:SetSize(612,8)
+        row.rule:Hide()
+        row:HookScript("OnEnter",function(self)
+            if not (self.ledger and self.entry) then return end
+            self.chevron:Show()
+            if not self.mark then
+                self.glow:SetAlpha(.5)
+                self.glow:Show()
+            end
+        end)
+        row:HookScript("OnLeave",function(self)
+            if not (self.ledger and self.entry) or self.mark then return end
+            self.chevron:Hide()
+            self.glow:Hide()
+        end)
+        row.face=CreateFrame("Button",nil,row)
+        row.face:SetSize(42,42)
+        row.face:SetScript("OnClick",function()
+            local e=row.entry
+            if e and e.target then showDossier(e.target,e.name) end
+        end)
         row.sheet=button(row,L("Fiche"),516,13,96,function()
             local e=row.entry
             if e then showDossier(e.target,e.name) end
@@ -954,6 +1941,7 @@ local function build()
         row:SetScript("OnClick",function(self)
             if not self.entry then return end
             if f.creating then
+                if self.open then return end
                 setTarget(self.entry)
                 f.choosing=nil
                 syncOptions()
@@ -965,14 +1953,147 @@ local function build()
         end)
         f.rows[i]=row
     end
-    f.empty=text(list,26,124,612,60,14,t.inkMuted)
+    -- Column heads stay outside the sheets, so each archive keeps a quiet writing area.
+    f.ledgerBand=list:CreateTexture(nil,"BORDER")
+    f.ledgerBand:SetPoint("TOPLEFT",26,-116)
+    f.ledgerBand:SetSize(612,20)
+    f.ledgerBand:SetTexture(HISTORY.."BandeEntetes")
+    f.ledgerHeads={}
+    local heads={{L("Cible et rôle"),10,300},{L("État du contrat"),322,136},{L("Prime annoncée"),440,144}}
+    for i,head in ipairs(heads) do
+        local h=text(list,26+head[2],118,head[3],16,13,t.ink,head[1])
+        UI.journalFont(h,"GameFontNormalLarge",13)
+        if i==2 then h:SetJustifyH("CENTER") end
+        if i==3 then h:SetJustifyH("RIGHT") end
+        UI.oneLine(h)
+        f.ledgerHeads[i]=h
+    end
+    f.empty=text(list,26,144,612,60,14,t.inkMuted)
+    -- The tabs by closure (ChatGPT's mockup and kit v2): bevelled dividers, the chosen one lighter,
+    -- underlined in red; the word and its count stay the game's text, in every language.
+    local function drawn(b,w)
+        b:SetSize(w,26)
+        b.caption=text(b,6,1,w-12,24,13,t.ink)
+        b.caption:SetJustifyH("CENTER")
+        GL.Safe(b.caption.SetJustifyV,b.caption,"MIDDLE")
+        UI.journalFont(b.caption,"GameFontNormalLarge",13)
+        UI.oneLine(b.caption)
+        function b:SetText(value) self.caption:SetText(value) end
+        function b:GetText() return self.caption:GetText() end
+        return b
+    end
+    f.closureTabs={}
+    for i,v in ipairs({{"all",L("Tous")},{"done",L("Terminées")},{"expired",L("Expirées")},{"withdrawn",L("Annulées")}}) do
+        local b=drawn(CreateFrame("Button",nil,list),150)
+        b:SetPoint("TOPLEFT",26+(i-1)*154,-84)
+        b.rest=slices(b,"OngletRepos",512,26)
+        b.chosen=slices(b,"OngletChoisi",512,26,1)
+        b.underline=b:CreateTexture(nil,"ARTWORK")
+        b.underline:SetTexture(HISTORY.."OngletSouligne")
+        b.underline:SetPoint("BOTTOM",0,2)
+        b.underline:SetSize(122,4)
+        b.value,b.word=v[1],v[2]
+        function b.paint(on)
+            b.on=on
+            b.rest.show(not on)
+            b.chosen.show(on)
+            b.chosen.alpha(1)
+            visible(b.underline,on)
+            b.caption:SetTextColor(unpack(on and t.ink or t.inkMuted))
+        end
+        b:SetScript("OnClick",function()
+            f.closure=v[1]
+            f.offset,f.selected,f.editing=0,nil,nil
+            refresh()
+        end)
+        b:SetScript("OnEnter",function(self)
+            if self.on then return end
+            self.chosen.alpha(.5)
+            self.chosen.show(true)
+        end)
+        b:SetScript("OnLeave",function(self) if not self.on then self.chosen.show(false) end end)
+        b.paint(i==1)
+        f.closureTabs[i]=b
+    end
+    -- "Filtres" in the archives: the kit's field as its face, the funnel, the small triangle.
+    f.archiveFilters=drawn(CreateFrame("Button",nil,list),160)
+    f.archiveFilters:SetPoint("TOPLEFT",478,-50)
+    f.archiveFilters.face=slices(f.archiveFilters,"ChampRecherche",1024,26)
+    f.archiveFilters.face.show(true)
+    f.archiveFilters.caption:ClearAllPoints()
+    f.archiveFilters.caption:SetPoint("CENTER",4,0)
+    f.archiveFilters.caption:SetSize(104,24)
+    for _,piece in ipairs({{"Entonnoir",15,"LEFT",16},{"TriangleBas",10,"RIGHT",-14}}) do
+        local icon=f.archiveFilters:CreateTexture(nil,"ARTWORK")
+        icon:SetTexture(HISTORY..piece[1])
+        icon:SetSize(piece[2],piece[2])
+        icon:SetPoint(piece[3],piece[4],0)
+    end
+    f.archiveFilters:SetScript("OnClick",function()
+        local open=f.openFilters:GetScript("OnClick")
+        if open then open(f.openFilters,"LeftButton") end
+    end)
+    f.archiveFilters:SetScript("OnEnter",function(self) self.face.tint(.93,.90,.84) end)
+    f.archiveFilters:SetScript("OnLeave",function(self) self.face.tint(1,1,1) end)
+    f.archiveFilters:Hide()
+    -- The kit's sunken field behind the search, in the archives.
+    f.searchSkin=slices(f.search,"ChampRecherche",1024,28)
+    -- What the amount is, and what a click opens, at the foot of the archives.
+    f.footnote=text(list,26,436,612,28,11,t.inkMuted,
+        L("Le montant indiqué est la prime annoncée.").." "..L("Un clic ouvre le contrat, le portrait la fiche du joueur."))
+    UI.journalFont(f.footnote,"GameFontHighlight",11,true)
+    f.footnote:SetJustifyH("CENTER")
+    GL.Safe(f.footnote.SetWordWrap,f.footnote,true)
+    -- The guild journal's fleurons, beside the title and the page count of the archives.
+    f.fleurons={}
+    for i,art in ipairs({{"FleuronTitreGauche",52,10},{"FleuronTitreDroit",52,10},{"FleuronPageGauche",74,9},{"FleuronPageDroit",74,9}}) do
+        local fl=list:CreateTexture(nil,"ARTWORK")
+        fl:SetTexture(HISTORY..art[1])
+        fl:SetSize(art[2],art[3])
+        fl:Hide()
+        f.fleurons[i]=fl
+    end
+    -- The board (owner's kit, 28/11): dark wood over the whole page, the iron posts on it, the
+    -- title between its two gold strokes. Shown with the bounties to hunt only.
+    f.board=list:CreateTexture(nil,"BACKGROUND",nil,-2)
+    f.board:SetTexture(BOARD.."Bois")
+    f.board:SetPoint("TOPLEFT",-20,7)
+    f.board:SetPoint("BOTTOMRIGHT",35,-12)
+    f.iron=list:CreateTexture(nil,"BORDER",nil,1)
+    f.iron:SetTexture(BOARD.."CadreFer")
+    f.iron:SetAllPoints(f.board)
+    -- The board's dark skin for the search, over its parchment one, and the gold arrows of the choices.
+    f.searchDark=f.search:CreateTexture(nil,"BACKGROUND",nil,4)
+    f.searchDark:SetAllPoints()
+    f.searchDark:SetTexture(media.."JournalReferenceField")
+    f.arrows={}
+    for i,b in ipairs({f.viewCycle,f.openFilters}) do
+        local a=b:CreateTexture(nil,"OVERLAY",nil,2)
+        a:SetTexture((GL.Art and GL.Art.Wanted or "").."Chevron")
+        a:SetSize(12,7)
+        a:SetPoint("RIGHT",-11,-1)
+        f.arrows[i]=a
+    end
+    f.ornaments={}
+    for i=1,2 do
+        local o=list:CreateTexture(nil,"ARTWORK")
+        o:SetTexture(BOARD.."Ornements")
+        -- Each half of the drawing on its side of the title, whatever the title's length.
+        o:SetTexCoord(i==1 and 2/1024 or 0.58,i==1 and 0.42 or 1022/1024,2/32,30/32)
+        o:SetSize(128,8)
+        f.ornaments[i]=o
+    end
+    f.cards={}
+    -- Each paper on a board of its own: they may overlap (owner, 28/11), each stays one target.
+    for i=1,CARDS do f.cards[i]=makeCard(CreateFrame("Frame",nil,list)) end
     local function shift(n)
         f.offset=math.max(0,f.offset+n)
         refresh()
     end
-    f.prev=button(list,"‹",26,464,48,function() shift(-pageSize) end,true)
-    f.next=button(list,"›",590,464,48,function() shift(pageSize) end,true)
-    f.page=text(list,80,470,504,18,12,t.inkMuted)
+    local function step() return f.creating and pageSize or f.tab=="active" and CARDS or historySize end
+    f.prev=button(list,"‹",214,464,48,function() shift(-step()) end,true)
+    f.next=button(list,"›",402,464,48,function() shift(step()) end,true)
+    f.page=text(list,262,470,140,18,12,t.inkMuted)
     f.page:SetJustifyH("CENTER")
     -- The panel of filters, drawn like the Journal's: a caption per group, two columns, then Effacer
     -- and Fermer.
@@ -982,20 +2103,34 @@ local function build()
     f.filters:EnableMouse(true)
     f.filters:SetFrameStrata("FULLSCREEN_DIALOG")
     GL.Safe(f.filters.SetFrameLevel,f.filters,(GL.Safe(list.GetFrameLevel,list) or 1)+20)
-    UI.surface(f.filters,t.gold)
-    UI.surface(f.filters,t.panel,1)
+    local shade=f.filters:CreateTexture(nil,"BACKGROUND",nil,-8)
+    shade:SetTexture(media.."JournalButtonShadow")
+    shade:SetPoint("TOPLEFT",-6,4)
+    shade:SetPoint("BOTTOMRIGHT",8,-10)
+    shade:SetAlpha(.6)
+    UI.surface(f.filters,{.49,.32,.13,1})
+    local sheet=f.filters:CreateTexture(nil,"BACKGROUND",nil,1)
+    sheet:SetPoint("TOPLEFT",1,-1)
+    sheet:SetPoint("BOTTOMRIGHT",-1,1)
+    sheet:SetTexture(media.."JournalPaper")
+    sheet:SetVertexColor(1,.95,.86,1)
     f.filterGroups={}
     local function group(field,title,entries,y,history)
         local g={field=field,title=title,entries=entries,history=history,choices={}}
-        g.caption=UI.label(f.filters,"",nil,8,-y,267)
-        g.caption:SetTextColor(unpack(t.brass))
+        g.caption=UI.label(f.filters,"",nil,10,-y,263)
+        UI.journalFont(g.caption,"GameFontNormalLarge",12)
+        g.caption:SetTextColor(unpack(t.ink))
+        g.rule=f.filters:CreateTexture(nil,"ARTWORK")
+        g.rule:SetPoint("TOPLEFT",10,-y-16)
+        g.rule:SetSize(263,1)
+        g.rule:SetColorTexture(.49,.32,.13,.35)
         for i,entry in ipairs(entries) do
             local value=entry[1]
-            local c=UI.button(f.filters,entry[2],8+((i-1)%2)*135,-(y+18)-math.floor((i-1)/2)*28,133,function()
+            local c=UI.button(f.filters,entry[2],8+((i-1)%2)*135,-(y+20)-math.floor((i-1)/2)*28,133,function()
                 f[field]=value
                 f.offset,f.selected,f.editing=0,nil,nil
                 refresh()
-            end,true)
+            end,true,true)
             c.value=value
             g.choices[i]=c
         end
@@ -1007,14 +2142,16 @@ local function build()
     f.roles={}
     local roles=group("role",L("Mon rôle"),{{"all",L("Tous les rôles")},{"hunted",L("Chasseur")},{"issued",L("Commanditaire")}},172,true)
     f.roles.all,f.roles.hunted,f.roles.issued=roles.choices[1],roles.choices[2],roles.choices[3]
-    f.filters.clear=UI.button(f.filters,L("Effacer"),143,-246,65,function()
+    f.filterPayments=group("filterKey",L("Règlement"),filterLists.history,254,true)
+    f.filters.clear=UI.button(f.filters,L("Effacer"),143,-248,65,function()
         f.role,f.kind,f.group,f.filterKey,f.offset,f.selected=  "all","all","all","all",0,nil
         f.search:SetText("")
         refresh()
-    end)
-    f.filters.close=UI.button(f.filters,L("Fermer"),211,-246,65,function() f.filters:Hide() end)
+    end,nil,true)
+    f.filters.close=UI.button(f.filters,L("Fermer"),211,-248,65,function() f.filters:Hide() end,nil,true)
     f.filters:Hide()
     makeForm(host)
+    makePreview(f.form)
     makeDetail(host)
     f.feedback=text(f,252,649,640,21,12,t.ink)
     f.search:SetScript("OnTextChanged",function(self)
@@ -1203,7 +2340,7 @@ function GL.BountyPaymentsCheck(first)
                 GL.Print(note)
                 if loud and GL.ShowStoryBanner then
                     GL.ShowStoryBanner("bounty:received","friend",L("Paiement envoyé"),L("Primes"),note,
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(nil,"incoming") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(nil,"incoming") end,"wanted",nil,nil,{amount=received})
                 end
                 if loud then coins() end
             end
@@ -1215,7 +2352,7 @@ function GL.BountyPaymentsCheck(first)
                 local function show()
                     if not GL.ShowStoryBanner then return end
                     GL.ShowStoryBanner("bounty:due","warning",L("Prime à régler"),L("Primes"),note,
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(nil,"due") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(nil,"due") end,"wanted",nil,nil,{amount=owe})
                 end
                 -- One banner at a time: the gold sent to you first, what you owe a few seconds later.
                 if loud and received>0 and C_Timer and C_Timer.After then C_Timer.After(8,show) elseif loud then show() end
@@ -1233,7 +2370,8 @@ function GL.BountyPaymentsCheck(first)
                     :format(#entry.hunters,money(entry.amount)) end
                 if GL.ShowStoryBanner then
                     GL.ShowStoryBanner(entry.o.target and ("guid:"..entry.o.target) or id,"warning",L("Prime à régler"),UI.plain(entry.o.name),note,
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted",
+                        nil,nil,{amount=entry.amount})
                 end
                 coins()
             end
@@ -1243,7 +2381,8 @@ function GL.BountyPaymentsCheck(first)
                 if GL.ShowStoryBanner then
                     GL.ShowStoryBanner(entry.o.target and ("guid:"..entry.o.target) or id,"friend",L("Prime remportée"),UI.plain(entry.o.name),
                         L("La guilde vous doit %s. Le courrier arrivera dans votre boîte aux lettres."):format(money(entry.amount)),
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted",
+                        nil,nil,{amount=entry.amount})
                 end
                 coins()
             end
@@ -1262,7 +2401,8 @@ function GL.BountyPaymentsCheck(first)
                 GL.Print(note)
                 if GL.ShowStoryBanner then
                     GL.ShowStoryBanner(entry.o.target and ("guid:"..entry.o.target) or id,"friend",L("Paiement envoyé"),UI.plain(entry.o.name),note,
-                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted")
+                        L("Clic : la prime  •  clic droit : fermer"),function() GL.OpenBounties(entry.o.target,"view") end,"wanted",
+                        nil,nil,{amount=(entry.unsent or 0)-now.unsent})
                 end
                 coins()
             end
