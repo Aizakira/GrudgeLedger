@@ -4124,6 +4124,11 @@ local commandAliases = {
     automatique = "neutre", automatic = "neutre", automatico = "neutre", ["automático"] = "neutre",
 }
 local reactionCommands = { ami = "friend", ennemi = "enemy", mefiance = "warning", neutre = "neutral" }
+-- The alerts' tests by other names: English, and the French with its accents.
+local testAliases = { enemy = "ennemi", warning = "mefiance", watch = "mefiance", ["méfiance"] = "mefiance", friend = "ami",
+    bounty = "prime", wanted = "prime", killer = "tueur", sighting = "reperage", ["repérage"] = "reperage", help = "aide",
+    revenge = "revanche", group = "groupe", won = "gagnee", ["gagnée"] = "gagnee", due = "regler", ["régler"] = "regler",
+    all = "tout" }
 SLASH_GRUDGELEDGER1 = "/gl"
 SLASH_GRUDGELEDGER2 = "/grudges"
 SlashCmdList.GRUDGELEDGER = function(message)
@@ -4159,6 +4164,28 @@ SlashCmdList.GRUDGELEDGER = function(message)
         if GL.RelationsPages and GL.RelationsPages.PreviewEnemies then
             GL.RelationsPages.PreviewEnemies(side == "alliance" and "alliance" or "horde")
         end
+    elseif command == "test" then
+        -- Every alert as in play, with its sound, for tests (owner, 29/11); nothing is recorded.
+        local kinds = GL.Display and GL.Display.TestKinds or {}
+        local kind = (reason or ""):gsub("[A-Z]", string.lower)
+        kind = testAliases[kind] or kind
+        local function run(name)
+            if GL.IsPvPInstance() then GL.Print(L("En champ de bataille ou en arène, les alertes ne s’affichent pas.")) return end
+            GL.Display.TestAlert(name)
+            GL.Print(L("Alerte de test : %s. Rien n’est enregistré."):format(name))
+        end
+        if kind == "tout" then
+            GL.Print(L("Toutes les alertes, une toutes les 9 s."))
+            for i, name in ipairs(kinds) do
+                if i == 1 or not (C_Timer and C_Timer.After) then run(name)
+                else C_Timer.After((i - 1) * 9, function() run(name) end) end
+            end
+        elseif GL.Display and GL.Display.TestAlert and GL.Display.TestAlert(kind ~= "" and kind or "?") then
+            if not GL.Settings().sounds then GL.Print(L("Les sons sont coupés dans les réglages : l’alerte s’affiche sans son.")) end
+            GL.Print(L("Alerte de test : %s. Rien n’est enregistré."):format(kind))
+        else
+            GL.Print(L("Alertes de test : /gl test %s|tout"):format(table.concat(kinds, "|")))
+        end
     elseif command == "settings" or command == "options" then showSettings()
     elseif command == "reperage" or command == "repérage" then enableRecognition()
     elseif command == "guilde" then
@@ -4185,7 +4212,9 @@ SlashCmdList.GRUDGELEDGER = function(message)
         end
     elseif command == "" then
         if ledger and ledger:IsShown() then ledger:Hide() else GL.ShowLedger() end
-    else GL.Print(L("Commandes : /gl, /gl bilan, /gl chronique, /gl stats, /gl guildes, /gl traces, /gl + [raison], /gl - [raison], /gl ami|ennemi|auto|mefiance, /gl note [texte], /gl guilde [ami|ennemi|mefiance|neutre], /gl reperage, /gl apercu horde|alliance, /gl settings, /gl debug")) end
+    else GL.Print(L("Commandes : /gl, /gl bilan, /gl chronique, /gl stats, /gl guildes, /gl traces, /gl + [raison], /gl - [raison], /gl ami|ennemi|auto|mefiance, /gl note [texte], /gl guilde [ami|ennemi|mefiance|neutre], /gl reperage, /gl apercu horde|alliance, /gl settings, /gl debug"))
+        GL.Print(L("Tester les alertes et leur son : /gl test"))
+    end
 end
 -- Opens the settings, on one of their pages when asked ("relations": sharing with the guild).
 function GL.ShowSettings(category)

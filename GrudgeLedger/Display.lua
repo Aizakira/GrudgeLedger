@@ -575,6 +575,14 @@ end
 local function alertSound(relation)
     local sounds = SOUNDKIT or {}
     if relation == "friend" then return sounds.IG_QUEST_LOG_OPEN end
+    -- A wanted player sounds like coins; a heard signal like a map ping; a guild killer like the horn
+    -- of a battleground that opens; a moment of your story like a quest moving on.
+    if relation == "bounty" then return sounds.LOOT_WINDOW_COIN_SOUND or sounds.IG_BACKPACK_COIN_SELECT or sounds.RAID_WARNING end
+    if relation == "signal" then return sounds.MAP_PING or sounds.IG_MAINMENU_OPTION_CHECKBOX_ON or sounds.IG_QUEST_LOG_OPEN end
+    if relation == "killer" then
+        return sounds.PVP_THROUGH_QUEUE or sounds.RAID_BOSS_EMOTE_WARNING or sounds.ALARM_CLOCK_WARNING_3 or sounds.RAID_WARNING
+    end
+    if relation == "story" then return sounds.UI_QUEST_ROLLING_FORWARD_01 or sounds.IG_QUEST_LIST_COMPLETE or sounds.IG_QUEST_LOG_OPEN end
     return sounds.RAID_WARNING
 end
 
@@ -663,8 +671,7 @@ alert = function(identity, unit)
     GL.Trace("shown", identity, unit)
     if settings.sounds then
         -- A wanted player sounds like coins: the bounty, not the usual warning.
-        local sounds = SOUNDKIT or {}
-        local sound = bounty and (sounds.LOOT_WINDOW_COIN_SOUND or sounds.IG_BACKPACK_COIN_SELECT or sounds.RAID_WARNING) or alertSound(relation)
+        local sound = alertSound(bounty and "bounty" or relation)
         if sound and (not lastSound or now - lastSound.time >= 2 or style.priority > lastSound.priority) then
             GL.Safe(PlaySound, sound, "Master")
             lastSound = { time = now, priority = style.priority }
@@ -722,8 +729,7 @@ local function indirectSignal(guid, source)
     frame:Show()
     armTarget(frame)
     GL.Trace("indirect", record, source)
-    local sounds = SOUNDKIT or {}
-    local sound = sounds.MAP_PING or sounds.IG_MAINMENU_OPTION_CHECKBOX_ON or sounds.IG_QUEST_LOG_OPEN
+    local sound = alertSound("signal")
     if sound and settings.sounds then GL.Safe(PlaySound, sound, "Master") end
 end
 
@@ -768,8 +774,7 @@ GL.On("REVENGE", function(record, before, after)
         or L("Dette de %d ramenée à %d."):format(before, after)
     banner(record.key, settled and "friend" or "enemy", settled and L("Compte réglé") or L("Revanche"),
         record.fullName or record.name or L("Joueur connu"), note)
-    local sounds = SOUNDKIT or {}
-    local sound = sounds.UI_QUEST_ROLLING_FORWARD_01 or sounds.IG_QUEST_LIST_COMPLETE or sounds.IG_QUEST_LOG_OPEN
+    local sound = alertSound("story")
     if sound and GL.Settings().sounds then GL.Safe(PlaySound, sound, "Master") end
 end)
 GL.ShowStoryBanner = banner
@@ -820,8 +825,7 @@ guildKiller = function(identity, record)
         armTarget(frame)
     end
     -- The horn of a battleground that opens: not the sound of any other alert.
-    local sounds = SOUNDKIT or {}
-    local sound = sounds.PVP_THROUGH_QUEUE or sounds.RAID_BOSS_EMOTE_WARNING or sounds.ALARM_CLOCK_WARNING_3 or sounds.RAID_WARNING
+    local sound = alertSound("killer")
     if sound and settings.sounds then GL.Safe(PlaySound, sound, "Master") end
     return true
 end
@@ -893,6 +897,94 @@ local function guildSighting(target, sight, sameZone)
     if sound and settings.sounds then GL.Safe(PlaySound, sound, "Master") end
 end
 GL.On("GUILD_SIGHTING", guildSighting)
+
+-- Every alert as it shows in play, with its own sound, for tests (/gl test, owner 29/11). The players
+-- are invented and nothing is written: not the journal, not the guild, not the bounties. The alerts
+-- about a player use the preview's frame (the same frame, never checked against the journal); the
+-- banners, the real one.
+D.TestKinds = { "ennemi", "mefiance", "ami", "prime", "tueur", "reperage", "aide", "signal", "revanche", "groupe",
+    "gagnee", "regler" }
+local ENEMY, FRIEND, MEMBER = "Bastian Griseforge", "Célestine Longuebrise", "Thalya"
+local function example(relation)
+    local record = { key = "test:" .. relation, fullName = relation == "friend" and FRIEND or ENEMY, guild = "Les Crocs du Couchant",
+        reaction = relation, reactionSource = "manual", lastZone = GL.Clean(GL.Safe(GetRealZoneText), "string") }
+    if relation ~= "friend" then record.notes = { { text = L("Exemple : m’a attaqué pendant que je pêchais.") } } end
+    return record
+end
+local function nearby(relation, extra)
+    local frame = makeToast(true)
+    frame.key, frame.relation, frame.source, frame.expires = nil, relation, "test", GL.Now() + 6
+    frame.guildKey, frame.guildBurst, frame.signal, frame.signalAt, frame.sighting, frame.banner = nil, nil, nil, nil, nil, nil
+    frame.bounty, frame.bountyIdentity, frame.sameZone = nil, nil, nil
+    for field, value in pairs(extra or {}) do frame[field] = value end
+    frame.hint:SetText(L(frame.bounty and "Clic : prime  •  clic droit : fermer" or "Clic : fiche  •  clic droit : fermer"))
+    styleToast(frame, styles[relation], frame.bounty and "wanted" or nil)
+    if frame.signal then
+        frame.stripe:SetColorTexture(0.74, 0.57, 0.32, 1)
+        frame.title:SetTextColor(0.94, 0.80, 0.57)
+    end
+    refreshToastText(frame, frame.sighting and not frame.sighting.help and example(relation) or not frame.sighting and example(relation) or nil)
+    frame:Show()
+    return frame
+end
+local function sight(help)
+    local zone = GL.Clean(GL.Safe(GetRealZoneText), "string") or ""
+    return { at = GL.Now(), member = MEMBER, zone = zone, name = ENEMY, relation = "enemy", help = help or nil }
+end
+local function gold(copper)
+    return GL.BountyMoney and GL.BountyMoney(copper) or (math.floor(copper / 10000) .. " " .. L("po"))
+end
+local tests = {
+    ennemi = function() nearby("enemy") return "enemy" end,
+    mefiance = function() nearby("warning") return "warning" end,
+    ami = function() nearby("friend") return "friend" end,
+    prime = function()
+        local me = GL.Clean(GL.Safe(UnitGUID, "player"), "string") or "test"
+        nearby("enemy", { bounty = { owner = me, pot = { [me] = 500000 }, note = L("Exemple : il campe le cimetière.") } })
+        return "bounty"
+    end,
+    reperage = function() nearby("enemy", { sighting = sight(), sameZone = true, expires = GL.Now() + 8 }) return "enemy" end,
+    aide = function() nearby("enemy", { sighting = sight(true), sameZone = true, expires = GL.Now() + 10 }) return "enemy" end,
+    signal = function() nearby("enemy", { signal = "Cri entendu", signalAt = GL.Now() }) return "signal" end,
+    tueur = function()
+        local note = L("A tué %s %s."):format(MEMBER, since(GL.Now() - 420)) .. " " .. L("%d morts dans la guilde."):format(3)
+        banner("test:killer", "enemy", L("Tueur de guilde"), ENEMY, note, L("Clic : fiche  •  clic droit : fermer"), nil, "killer",
+            { label = L("Rechercher"), run = function() GL.Print(L("Test : aucun avis de recherche publié.")) end })
+        return "killer"
+    end,
+    revanche = function()
+        banner("test:revenge", "enemy", L("Revanche"), ENEMY, L("Dette de %d ramenée à %d."):format(3, 2))
+        return "story"
+    end,
+    groupe = function()
+        banner("test:group", "friend", L("Bon groupe"), FRIEND, L("%d min en groupe avec vous."):format(42),
+            L("Clic : l’ajouter en ami  •  clic droit : fermer"))
+    end,
+    gagnee = function()
+        banner("test:won", "friend", L("Prime remportée"), ENEMY,
+            L("La guilde vous doit %s. Le courrier arrivera dans votre boîte aux lettres."):format(gold(500000)),
+            L("Clic : la prime  •  clic droit : fermer"), nil, "wanted")
+        return "bounty"
+    end,
+    regler = function()
+        banner("test:due", "warning", L("Prime à régler"), ENEMY,
+            L("%s a remporté la prime. Vous lui devez %s : une boîte aux lettres prépare le courrier."):format(MEMBER, gold(500000)),
+            L("Clic : la prime  •  clic droit : fermer"), nil, "wanted")
+        return "bounty"
+    end,
+}
+-- Shows one alert and plays its sound; false for a name it does not know.
+function D.TestAlert(kind)
+    local show = tests[kind]
+    if not show then return false end
+    -- The banners keep their turn as in play: a test banner never waits behind an older one.
+    if toast and toast:IsShown() then toast:Hide() end
+    if previewToast and previewToast:IsShown() then previewToast:Hide() end
+    local sound = show()
+    sound = sound and alertSound(sound)
+    if sound and GL.Settings().sounds then GL.Safe(PlaySound, sound, "Master") end
+    return true
+end
 
 local function observe(unit, notify, reuseObservation)
     unit = GL.Clean(unit, "string")
