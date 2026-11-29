@@ -873,10 +873,9 @@ local function makeCard(parent)
     c.face.classIcon = c.face:CreateTexture(nil, "OVERLAY")
     c.face.classIcon:SetSize(15, 15)
     c.face.classIcon:SetPoint("BOTTOMRIGHT", 2, -2)
+    -- The portrait opens the player's sheet, the rest of the paper the contract (owner, 29/11: no
+    -- "Fiche" button on the posters).
     c.face:SetScript("OnClick", function() if c.entry then showDossier(c.entry.target, c.entry.name) end end)
-    -- "Fiche": the player's sheet, without opening the contract.
-    c.sheet = UI.button(c, L("Fiche"), 0, 0, 64, function() if c.entry then showDossier(c.entry.target, c.entry.name) end end, nil, false)
-    c.sheet:SetHeight(22)
     c.cartouche = c:CreateTexture(nil, "ARTWORK", nil, 2)
     c.cartouche:SetTexture(BOARD .. "CartoucheOr")
     c.amount = text(c, 0, 0, 100, 24, 18, t.ink)
@@ -900,6 +899,7 @@ local function makeCard(parent)
     c.owner:SetJustifyH("CENTER")
     UI.oneLine(c.owner)
     c:SetScript("OnClick", function(self) if self.entry then selectOrder(self.entry.id) end end)
+    c:HookScript("OnShow", function(self) if self.refit then self.refit(self) end end)
     c:SetScript("OnEnter", function(self)
         local o = self.entry
         if not o then return end
@@ -920,7 +920,7 @@ local function makeCard(parent)
         GameTooltip:Show()
     end)
     c:SetScript("OnLeave", function(self)
-        -- Over the portrait or "Fiche" the pointer is still on the paper: it stays lifted.
+        -- Over the portrait the pointer is still on the paper: it stays lifted.
         if GL.Safe(self.IsMouseOver, self) == true then return end
         self.title:SetTextColor(unpack(t.ink))
         if self.at then
@@ -975,24 +975,17 @@ local DRAWN = {
 -- Every piece of a poster is first laid out straight, written down here (its middle, its size),
 -- then the whole poster turns at once (owner, 28/11: "tu crées l'affiche, et ensuite tu fais une
 -- rotation avec elle"): each piece moves around the paper's middle and turns by the same angle. The
--- game cannot turn a frame, only its pictures and its words: a button ("Fiche") moves with the
--- paper and stays upright; the portrait's picture and frame turn.
+-- game cannot turn a frame, only its pictures and its words: the portrait moves with the paper and
+-- stays upright as a frame; its picture and rim turn.
 local function lay(c, region, x, y, w, h, upright)
     c.laid[#c.laid + 1] = { region = region, x = x + w / 2, y = y + h / 2, w = w, h = h, upright = upright }
 end
 local function spin(c, w, h, degrees)
     local a = math.rad(degrees)
     for _, piece in ipairs(c.laid) do
+        -- Each line keeps its whole field: a field cut to the line's measured length was too short in
+        -- game, measured before the book's font was there (owner, 29/11: "Souvenir : capt...").
         local region, x, pw = piece.region, piece.x, piece.w
-        -- The game turns a line about its own middle: a line shorter than its field, set to the left,
-        -- gets a field of its own length first (as the enemies' posters do). Never narrower than the
-        -- line: a field too narrow shows nothing.
-        local line = region.GetStringWidth and GL.Safe(region.GetStringWidth, region)
-        local justify = region.GetJustifyH and GL.Safe(region.GetJustifyH, region)
-        if type(line) == "number" and line > 0 and line + 6 < pw and justify == "LEFT" then
-            x = x - pw / 2 + (line + 6) / 2
-            pw = line + 6
-        end
         local dx, dy = turned(x - w / 2, piece.y - h / 2, degrees)
         region:ClearAllPoints()
         region:SetPoint("CENTER", c, "CENTER", math.floor(dx + 0.5), -math.floor(dy + 0.5))
@@ -1003,6 +996,13 @@ local function spin(c, w, h, degrees)
     for _, art in ipairs({ c.face.raceIcon, c.face.portraitRim, c.face.portraitBack }) do
         if art then GL.Safe(art.SetRotation, art, -a) end
     end
+end
+-- A poster's words measured again, in the font really shown.
+local function refitCard(c)
+    for _, label in ipairs({ c.kicker, c.ribbonWord, c.amount, c.owner, c.lines[1], c.lines[2], c.lines[3], c.lines[4] }) do
+        UI.fitOneLine(label)
+    end
+    if c.titleArgs then fitName(c.title, unpack(c.titleArgs)) end
 end
 -- Lays one poster out: tall (the page's richest) or wide; first: the guild's richest of all.
 local function layCard(c, o, spot, faction, first)
@@ -1077,14 +1077,14 @@ local function layCard(c, o, spot, faction, first)
     local tH = big and ih * 0.13 or ih * 0.13
     c.title:SetSize(iw, tH)
     -- The tall one's name on one line down to 18 (its field holds one line of 26), then on two.
-    fitName(c.title, UI.plain(o.name), big and 26 or 18, big and 18 or nil)
+    c.titleArgs = { UI.plain(o.name), big and 26 or 18, big and 18 or nil }
+    fitName(c.title, unpack(c.titleArgs))
     lay(c, c.title, x0, tY, iw, tH)
     local ownerH = big and 16 or 15
     if big then
         local side = iw * 0.40
         local fy = tY + tH + ih * 0.015
         lay(c, c.face, x0 + iw * 0.20, fy, side, side, true)
-        lay(c, c.sheet, math.min(x0 + iw * 0.20 + side + 8, x0 + iw - 64), fy + side - 26, 64, 22, true)
         local cy = fy + side + ih * 0.03
         local cw = iw * 1.08
         local ch = cw / RATIO.CartoucheOr
@@ -1109,7 +1109,6 @@ local function layCard(c, o, spot, faction, first)
         local side = ih * 0.44
         local fy = tY + tH + ih * 0.02
         lay(c, c.face, x0 + iw * 0.03, fy, side, side, true)
-        lay(c, c.sheet, x0 + iw * 0.03 + (side - 64) / 2, fy + side + 4, 64, 22, true)
         local rx = x0 + iw * 0.03 + side + iw * 0.05
         local rw = x0 + iw - rx
         local ch = math.min(ih * 0.16, rw / RATIO.CartoucheOr)
@@ -1117,7 +1116,7 @@ local function layCard(c, o, spot, faction, first)
         local cy = fy - ih * 0.02
         lay(c, c.cartouche, rx + (rw - cw) / 2, cy, cw, ch)
         UI.journalFont(c.amount, "GameFontNormalLarge", 16)
-        lay(c, c.amount, rx + (rw - cw) / 2 + cw * 0.12, cy, cw * 0.76, ch)
+        lay(c, c.amount, rx + (rw - cw) / 2 + cw * 0.09, cy, cw * 0.82, ch)
         -- The four lines and the signature end inside the printed frame (owner, 28/11: the
         -- signature ran over it).
         local ly = cy + ch + ih * 0.01
@@ -1144,6 +1143,15 @@ local function layCard(c, o, spot, faction, first)
     c.lines[4]:SetTextColor(unpack(none and t.inkMuted or t.ink))
     c.owner:SetText(L("par %s"):format(UI.plain(who(o.owner))))
     spin(c, w, h, angle)
+    c.refit = refitCard
+    refitCard(c)
+    if C_Timer and C_Timer.After and not c.refitting then
+        c.refitting = true
+        C_Timer.After(0.3, function()
+            c.refitting = nil
+            refitCard(c)
+        end)
+    end
 end
 -- The board of a page: the richest tall on the left, the two others wide on the right, the second
 -- over the third's top and the first's edge. Turns and nudges come from the bounties, so a page
@@ -1200,7 +1208,6 @@ local function makePreview(form)
     -- Only a look: a click on the preview does nothing.
     board.card:SetScript("OnClick",nil)
     board.card.face:SetScript("OnClick",nil)
-    board.card.sheet:Hide()
     -- Where it will go: the richest of a page shows tall, on the left.
     board.place=text(board,14,300,248,60,11,{.80,.70,.52},L("Sur le tableau, la prime la plus riche de chaque page s’affiche en grand, à gauche."))
     GL.Safe(board.place.SetWordWrap,board.place,true)
@@ -1236,7 +1243,6 @@ paintPreview=function()
     c:ClearAllPoints()
     c:SetPoint("TOP",board,"TOP",0,-72)
     GL.Safe(c.SetFrameLevel,c,(GL.Safe(board.GetFrameLevel,board) or 1)+3)
-    c.sheet:Hide()
     c:Show()
 end
 refresh=function()
