@@ -99,6 +99,15 @@ for name, expected_width, expected_height, transparent in (
     *((f"PrimesHistorique/{name}.tga", 64, 64, True) for name in (
         "Coche", "Sablier", "Croix", "PieceOr", "PieceArgent", "PieceCuivre",
         "CocheClaire", "SablierClaire", "CroixClaire")),
+    # The archives on one sheet (ChatGPT's kit v2, 29/11; tools/import_bounty_history_kit_v2.py).
+    *((f"PrimesHistorique/{name}.tga", w, h, True) for name, w, h in (
+        ("OngletRepos", 512, 64), ("OngletChoisi", 512, 64), ("OngletSouligne", 256, 16), ("ChampRecherche", 1024, 64),
+        ("Loupe", 64, 64), ("Entonnoir", 64, 64), ("TriangleBas", 32, 32), ("FleuronTitreGauche", 512, 64),
+        ("FleuronTitreDroit", 512, 64), ("FleuronPageGauche", 256, 32), ("FleuronPageDroit", 256, 32),
+        ("BandeEntetes", 1024, 64), ("FiletLigne", 1024, 16), ("LigneChoisie", 1024, 128), ("ChevronLigne", 32, 64),
+        ("TamponPlein", 256, 64), ("TamponFond", 256, 64), ("MarqueCoche", 64, 64), ("MarqueSablier", 64, 64),
+        ("MarqueCroix", 64, 64), ("SeparateurArchives", 256, 16), ("ArchiveContrats", 64, 64), ("ArchiveTerminees", 64, 64),
+        ("ArchiveExpirees", 64, 64), ("ArchiveAnnulees", 64, 64))),
     *((f"Letters{name}.tga", 512, 256, True) for name in ("Hurlevent", "Chanteguerre", "Kaldorei", "Gnomeregan", "Karazhan", "Amani")),
     # The guild's enemies as wanted posters (owner's kit, 27/11; tools/import_wanted_kit.py).
     ("AvisRecherche/ToileAlliance.tga", 1024, 512, False), ("AvisRecherche/ToileHorde.tga", 1024, 512, False),

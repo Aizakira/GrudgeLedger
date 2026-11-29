@@ -81,7 +81,7 @@ assert(f.viewCycle:GetText()=="En cours · 1" and f.openFilters:GetText()=="Filt
 assert(f.cards[1].lines[1]:GetText()=="0/1 victoires" and f.cards[1].lines[2]:GetText()=="Groupe · parts égales", f.cards[1].lines[2]:GetText())
 assert(f.cards[1].lines[3]:GetText():find("Échéance",1,true) and f.cards[1].lines[4]:GetText()=="Sans souvenir demandé")
 local function filter(group,i)
-    if not f.filters:IsShown() then click(f.openFilters) end
+    if not f.filters:IsShown() then click(f.archiveFilters:IsShown() and f.archiveFilters or f.openFilters) end
     click(f.filterGroups[group].choices[i])
 end
 local function view(key)
@@ -226,7 +226,7 @@ assert(f.list:IsShown() and f.rows[1].badge:IsShown() and f.rows[1].badgeWord:Ge
 assert(f.rows[1].badgeWord:GetText()=="Terminée" and f.rows[1].payment:GetText()=="À envoyer", "winning is not a received payment")
 assert(f.ledgerBand:IsShown() and f.rows[1].when:GetText():find("/",1,true) and not f.rows[1].sheet:IsShown() and f.rows[1].face:IsShown())
 -- "Mon rôle" lives in the panel of filters, shown in the history only.
-filter(3,2); assert(f.count==1 and f.openFilters:GetText()=="Filtres · 1")
+filter(3,2); assert(f.count==1 and f.archiveFilters:GetText()=="Filtres · 1" and not f.openFilters:IsShown())
 filter(3,3); assert(f.count==2)
 view("due"); assert(f.count==1)
 assert(GL.Bounties.ConfirmPayment(f.order.id,"Player-77-Helper",5000))
@@ -334,7 +334,8 @@ do
                 local want = assert(expected[id])
                 assert(not seen[id], "turning the history page must not repeat a contract")
                 seen[id] = true
-                assert(row.paper:IsShown() and row.when:GetText()==want.ended and row.badgeWord:GetText()==want.status)
+                assert(not row.paper:IsShown() and row.rule:IsShown() and row.when:GetText()==want.ended
+                    and row.badgeWord:GetText()==want.status and row.badgeBack:IsShown())
                 assert(not row.amount:GetText():find("|T",1,true), "currency textures must not replace the plain amount")
                 if want.amount==0 then assert(row.amount:GetText()=="Sans or" and not row.coin:IsShown()) end
                 if want.amount==10101 then assert(row.amount:GetText()=="1 po 1 pa 1 pc" and row.coin:IsShown()) end
@@ -362,7 +363,10 @@ do
         and f.rows[1].meta:GetText():find(" · ",1,true))
     click(f.rows[1]); click(f.detail.back)
     assert(f.rows[1].chevron:IsShown() and not f.rows[2].chevron:IsShown(), "the contract last opened keeps its mark")
-    assert(f.rows[1].edge:IsShown() and not f.rows[1].selected:IsShown(), "a warm paper and a gold edge, no square tint")
+    assert(f.rows[1].glow:IsShown() and not f.rows[2].glow:IsShown() and not f.rows[1].selected:IsShown(),
+        "the kit's glow on the contract opened, no square tint")
+    assert(f.keySeparator:IsShown() and f.closureTabs[1].underline:IsShown() and f.searchSkin[2]:IsShown()
+        and not f.search.skinParts[1]:IsShown(), "the kit's separator, tab and field in the archives")
     click(f.activeTab)
     assert(f.keyHeading:GetText()=="Chiffres clés" and not f.tally[5]:IsShown() and not tabs[1]:IsShown())
     date = nativeDate

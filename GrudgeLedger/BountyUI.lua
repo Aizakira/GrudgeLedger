@@ -7,7 +7,7 @@ local f, refresh, startForm, selectOrder, paintPreview
 local t = UI.theme
 local media="Interface\\AddOns\\GrudgeLedger\\Media\\"
 local pageSize = 6
--- ponytail: four paper archives leave room for the date, role and separate payment state.
+-- ponytail: four archives a page leave room for the role, the date and the payment's own line.
 local historySize = 4
 local HISTORY = GL.Art and GL.Art.BountyHistory or media.."PrimesHistorique\\"
 local L = GL.L
@@ -125,6 +125,30 @@ local function passFilter(o, filter, me, pinned, a)
     return true
 end
 local function visible(region, yes) if yes then region:Show() else region:Hide() end end
+-- A texture of the archives' kit (v2) in three slices across its owner: each end keeps its bevel
+-- (edge pixels of 64 high, scaled to the owner's height), the middle stretches to the word.
+local function slices(owner,file,size,height,sub)
+    local s,edge={},48
+    for i=1,3 do
+        s[i]=owner:CreateTexture(nil,"BACKGROUND",nil,sub or 0)
+        s[i]:SetTexture(HISTORY..file)
+        s[i]:Hide()
+    end
+    local cut,cap=edge/size,height*edge/64
+    s[1]:SetTexCoord(0,cut,0,1)
+    s[2]:SetTexCoord(cut,1-cut,0,1)
+    s[3]:SetTexCoord(1-cut,1,0,1)
+    s[1]:SetPoint("TOPLEFT",0,0)
+    s[1]:SetSize(cap,height)
+    s[3]:SetPoint("TOPRIGHT",0,0)
+    s[3]:SetSize(cap,height)
+    s[2]:SetPoint("TOPLEFT",s[1],"TOPRIGHT",0,0)
+    s[2]:SetPoint("BOTTOMRIGHT",s[3],"BOTTOMLEFT",0,0)
+    function s.show(on) for i=1,3 do visible(s[i],on) end end
+    function s.alpha(a) for i=1,3 do s[i]:SetAlpha(a) end end
+    function s.tint(...) for i=1,3 do s[i]:SetVertexColor(...) end end
+    return s
+end
 local function goldStars(parent,x,y,size)
     local mark=CreateFrame("Frame",nil,parent)
     mark:SetPoint("TOPLEFT",x,-y); mark:SetSize(size*2,size+3)
@@ -780,10 +804,10 @@ local function tally()
             count[k]=(count[k] or 0)+1
         end
         local function words(n,one,many) return (n==1 and L(one) or L(many)):format(n) end
-        return {{words(count.all,"%d contrat","%d contrats"),"","history","all","all",media.."RelationsCarte\\journal-guilde"},
-            {words(count.done,"%d terminé","%d terminés"),"","history","all","done",HISTORY.."CocheClaire"},
-            {words(count.expired,"%d expiré","%d expirés"),"","history","all","expired",HISTORY.."SablierClaire"},
-            {words(count.withdrawn,"%d annulé","%d annulés"),"","history","all","withdrawn",HISTORY.."CroixClaire"},
+        return {{words(count.all,"%d contrat","%d contrats"),"","history","all","all",HISTORY.."ArchiveContrats"},
+            {words(count.done,"%d terminé","%d terminés"),"","history","all","done",HISTORY.."ArchiveTerminees"},
+            {words(count.expired,"%d expiré","%d expirés"),"","history","all","expired",HISTORY.."ArchiveExpirees"},
+            {words(count.withdrawn,"%d annulé","%d annulés"),"","history","all","withdrawn",HISTORY.."ArchiveAnnulees"},
             owed[1],owed[2]}
     end
     return {{L("Primes ouvertes"),tostring(openCount),"active","all"},{L("Or en jeu"),inPlay>0 and money(inPlay) or "0","active","all"},
@@ -793,6 +817,7 @@ local function paintTally()
     f.tallyLines=f.tallyLines or tally()
     local lines=f.tallyLines
     f.keyHeading:SetText(f.tab=="history" and L("Archives") or L("Chiffres clés"))
+    visible(f.keySeparator,f.tab=="history")
     for i,cell in ipairs(f.tally) do
         local line=lines[i]
         visible(cell,line~=nil)
@@ -805,7 +830,7 @@ local function paintTally()
             visible(cell.mark,mark~=nil)
             if mark then cell.mark:SetTexture(mark) end
             cell.label:ClearAllPoints()
-            cell.label:SetPoint("TOPLEFT",mark and 22 or 0,-1)
+            cell.label:SetPoint("TOPLEFT",mark and 24 or 0,-1)
             cell.label:SetWidth(mark and 144 or 100)
             local gold=line[3]=="history" and (line[4]=="incoming" or line[4]=="due")
             if gold and line[2]~="0" then cell.value:SetTextColor(.91,.77,.48) else cell.value:SetTextColor(unpack(t.paper)) end
@@ -1364,15 +1389,16 @@ refresh=function()
         local counts=f.closureCounts or {}
         for _,b in ipairs(f.closureTabs) do
             b:SetText(L("%s · %d"):format(b.word,counts[b.value] or 0))
-            UI.selectButton(b,false)
-            visible(b.underline,f.closure==b.value)
+            b.paint(f.closure==b.value)
         end
     end
+    -- The kit's sunken field in the archives; the field's own skin elsewhere.
+    for _,part in ipairs(f.search.skinParts or {}) do visible(part,not archives) end
+    f.searchSkin.show(archives)
+    f.glass:SetTexture(archives and HISTORY.."Loupe" or "Interface\\Common\\UI-Searchbox-Icon")
+    f.glass:SetSize(archives and 16 or 14,archives and 16 or 14)
     visible(f.searchDark,onBoard)
-    for i,a in ipairs(f.arrows) do
-        visible(a,onBoard or archives and i==2)
-        a:SetVertexColor(unpack(onBoard and {1,1,1} or {.36,.22,.11}))
-    end
+    for _,a in ipairs(f.arrows) do visible(a,onBoard) end
     -- Dark controls on the wood, parchment ones on the paper pages.
     for _,b in ipairs({f.viewCycle,f.openFilters}) do
         b.paper=not onBoard
@@ -1386,7 +1412,7 @@ refresh=function()
     UI.selectButton(f.next,false)
     f.search:SetTextColor(unpack(onBoard and t.paper or t.ink))
     f.placeholder:SetTextColor(unpack(onBoard and t.muted or t.inkMuted))
-    f.glass:SetVertexColor(unpack(onBoard and {.85,.74,.52,1} or {.30,.19,.10,1}))
+    f.glass:SetVertexColor(unpack(onBoard and {.85,.74,.52,1} or archives and {1,1,1,1} or {.30,.19,.10,1}))
     f.heading:ClearAllPoints()
     f.search:ClearAllPoints()
     f.viewCycle:ClearAllPoints()
@@ -1468,7 +1494,8 @@ refresh=function()
         or f.tab=="history" and L("Un clic ouvre le contrat, le portrait la fiche du joueur.")
         or L("Cliquez sur un contrat pour l’ouvrir, sur un portrait pour la fiche du joueur."))
     visible(f.viewCycle,not choosing and not archives)
-    visible(f.openFilters,not choosing)
+    visible(f.openFilters,not choosing and not archives)
+    visible(f.archiveFilters,archives)
     if not choosing then
         for _,entry in ipairs(filterLists[f.tab]) do
             if entry[1]==f.filterKey then f.viewCycle:SetText(L("%s · %d"):format(entry[2],#list)) end
@@ -1477,6 +1504,7 @@ refresh=function()
         local active=(f.role~="all" and 1 or 0)+(f.kind~="all" and 1 or 0)+(f.group~="all" and 1 or 0)
             +(archives and f.filterKey~="all" and 1 or 0)
         f.openFilters:SetText(active>0 and (L("Filtres").." · "..active) or L("Filtres"))
+        f.archiveFilters:SetText(f.openFilters:GetText())
         UI.selectButton(f.openFilters,active>0)
     end
     if cards and listing then paintCards(list) else
@@ -1496,19 +1524,20 @@ refresh=function()
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT",26,-((ledger and 140 or 108)+(i-1)*(ledger and 74 or 56)))
         row:SetHeight(ledger and 70 or 54)
-        row.paper:SetSize(628,74)
         row.ledger=ledger
-        -- The contract last opened: its paper warmer, a gold edge, the chevron (mockup, 29/11); no
-        -- square tint over the torn paper (owner's capture, 29/11).
+        -- One sheet (ChatGPT's kit v2): a rule between two archives; the contract last opened lit
+        -- by the kit's glow, its gold edge drawn in it, and the chevron.
         local mark=ledger and e and e.id==f.opened
         row.mark=mark
         visible(row.chevron,mark)
-        visible(row.edge,mark)
-        row.paper:SetVertexColor(unpack(mark and {1,.93,.70} or {1,1,1}))
+        visible(row.glow,mark)
+        row.glow:SetAlpha(1)
+        visible(row.rule,ledger)
+        row.badgeBack:Hide()
         if ledger then row.selected:Hide() end
         UI.journalFont(row.title,"GameFontNormalLarge",ledger and 17 or 15)
         UI.journalFont(row.meta,"GameFontHighlight",ledger and 13 or 12)
-        visible(row.paper,ledger)
+        row.paper:Hide()
         visible(row.line,not ledger)
         row.statusIcon:Hide()
         row.payment:Hide()
@@ -1537,8 +1566,9 @@ refresh=function()
         local wide=ledger or choosing
         row.amount:ClearAllPoints()
         -- The archives' amount ends where its coin starts, clear of the paper's curled corner.
-        row.amount:SetPoint("TOPLEFT",ledger and 440 or wide and 470 or 380,ledger and -22 or choosing and -19 or -14)
-        row.amount:SetWidth(ledger and 122 or wide and 138 or 126)
+        -- Clear of the stamp too: a long amount shrinks rather than touching it.
+        row.amount:SetPoint("TOPLEFT",ledger and 466 or wide and 470 or 380,ledger and -22 or choosing and -19 or -14)
+        row.amount:SetWidth(ledger and 96 or wide and 138 or 126)
         visible(row.when,false)
         visible(row.badge,ledger)
         visible(row.badgeWord,ledger)
@@ -1591,27 +1621,36 @@ refresh=function()
                 local words={expired=L("Expirée"),withdrawn=L("Annulée"),superseded=L("Prime remplacée"),claimed=L("À confirmer")}
                 local label=words[closed] or (final and L("Terminée")) or states[closed] or ""
                 local completed=final and not words[closed]
-                local ink=completed and {.30,.37,.18} or {.42,.26,.17}
-                row.badge:SetTexture(HISTORY.."TamponCadre")
+                local ink=completed and {.30,.37,.18} or {.40,.25,.12}
+                local payment=closed=="claimed" and L("En attente du commanditaire") or e.winner and a.status~=label and a.status or ""
+                row.badge:SetTexture(HISTORY.."TamponPlein")
                 row.badge:SetTexCoord(0,1,0,1)
                 row.badge:ClearAllPoints()
-                row.badge:SetPoint("TOPLEFT",322,-10)
+                row.badge:SetPoint("TOPLEFT",322,payment~="" and -10 or -20)
                 row.badge:SetSize(136,30)
-                row.badge:SetVertexColor(unpack(completed and {.62,.76,.44} or {1,1,1}))
-                row.badge:SetAlpha(.65)
-                local symbol=completed and "Coche" or (closed=="expired" or closed=="claimed") and "Sablier" or "Croix"
+                row.badge:SetVertexColor(unpack(ink))
+                row.badge:SetAlpha(1)
+                row.badgeBack:ClearAllPoints()
+                row.badgeBack:SetPoint("CENTER",row.badge,"CENTER",0,0)
+                row.badgeBack:SetVertexColor(unpack(ink))
+                row.badgeBack:Show()
+                local symbol=completed and "MarqueCoche" or (closed=="expired" or closed=="claimed") and "MarqueSablier" or "MarqueCroix"
                 row.statusIcon:SetTexture(HISTORY..symbol)
-                row.statusIcon:SetVertexColor(1,1,1)
+                row.statusIcon:SetVertexColor(unpack(ink))
+                row.statusIcon:ClearAllPoints()
+                row.statusIcon:SetPoint("LEFT",row.badge,"LEFT",11,0)
                 row.statusIcon:Show()
                 row.badgeWord:ClearAllPoints()
-                row.badgeWord:SetPoint("TOPLEFT",348,-15)
-                row.badgeWord:SetSize(106,20)
+                row.badgeWord:SetPoint("LEFT",row.badge,"LEFT",30,0)
+                row.badgeWord:SetSize(98,20)
                 row.badgeWord:SetTextColor(unpack(ink))
-                UI.journalFont(row.badgeWord,"GameFontNormalLarge",13)
+                UI.journalFont(row.badgeWord,"GameFontNormalLarge",14)
                 row.badgeWord:SetText(label)
-                local payment=closed=="claimed" and L("En attente du commanditaire") or e.winner and a.status~=label and a.status or ""
                 row.payment:SetText(payment)
                 row.payment:SetTextColor(unpack(t.inkMuted))
+                row.payment:ClearAllPoints()
+                row.payment:SetPoint("TOP",row.badge,"BOTTOM",0,-1)
+                row.payment:SetSize(136,16)
                 visible(row.payment,payment~="")
                 row.amount:SetText(total(e)>0 and money(total(e)) or L("Sans or"))
                 row.amount:SetTextColor(unpack((state=="gone" or state=="done") and t.inkMuted or t.ink))
@@ -1649,9 +1688,9 @@ refresh=function()
     if archived then
         local half=math.min(210,UI.measure(f.heading)/2)
         f.fleurons[1]:ClearAllPoints()
-        f.fleurons[1]:SetPoint("RIGHT",f.list,"TOP",-half-12,-29)
+        f.fleurons[1]:SetPoint("RIGHT",f.list,"TOP",-half-10,-29)
         f.fleurons[2]:ClearAllPoints()
-        f.fleurons[2]:SetPoint("LEFT",f.list,"TOP",half+12,-29)
+        f.fleurons[2]:SetPoint("LEFT",f.list,"TOP",half+10,-29)
         local count=math.min(70,UI.measure(f.page)/2)
         f.fleurons[3]:ClearAllPoints()
         f.fleurons[3]:SetPoint("RIGHT",f.list,"TOPLEFT",332-count-8,-479)
@@ -1705,6 +1744,12 @@ local function build()
     f.new=entry(L("Nouvelle prime"),244,function() startForm(nil) end,"nouvelle-prime")
     -- The key figures, drawn like those of the player sheet and of Relations.
     f.keyHeading=text(f,40,300,166,18,12,t.brass,L("Chiffres clés"))
+    -- Above "Archives", the kit's gold rule with its diamond (ChatGPT's kit v2).
+    f.keySeparator=f:CreateTexture(nil,"ARTWORK")
+    f.keySeparator:SetTexture(HISTORY.."SeparateurArchives")
+    f.keySeparator:SetPoint("TOPLEFT",50,-286)
+    f.keySeparator:SetSize(146,9)
+    f.keySeparator:Hide()
     UI.journalFont(f.keyHeading,"GameFontNormalLarge",12)
     f.tally={}
     for i=1,6 do
@@ -1712,9 +1757,8 @@ local function build()
         cell:SetPoint("TOPLEFT",40,-320-(i-1)*22)
         cell:SetSize(166,20)
         cell.mark=cell:CreateTexture(nil,"ARTWORK")
-        cell.mark:SetSize(15,15)
-        cell.mark:SetPoint("LEFT",2,0)
-        cell.mark:SetVertexColor(unpack(t.brass))
+        cell.mark:SetSize(18,18)
+        cell.mark:SetPoint("LEFT",1,0)
         cell.mark:Hide()
         cell.label=UI.label(cell,"",nil,0,-1,100)
         cell.label:SetHeight(18)
@@ -1794,7 +1838,6 @@ local function build()
         row.paper=row:CreateTexture(nil,"BACKGROUND",nil,-1)
         row.paper:SetPoint("TOPLEFT",-8,2)
         row.paper:SetSize(628,78.5)
-        row.paper:SetTexture(HISTORY..(i%2==1 and "Papier1" or "Papier2"))
         row.selected=row:CreateTexture(nil,"BACKGROUND")
         row.selected:SetAllPoints()
         row.selected:SetColorTexture(.57,.39,.18,.22)
@@ -1840,9 +1883,14 @@ local function build()
         GL.Safe(row.badgeWord.SetJustifyV,row.badgeWord,"MIDDLE")
         UI.oneLine(row.badgeWord)
         row.statusIcon=row:CreateTexture(nil,"OVERLAY")
-        row.statusIcon:SetPoint("TOPLEFT",328,-16)
-        row.statusIcon:SetSize(18,18)
-        row.statusIcon:SetAlpha(.85)
+        row.statusIcon:SetPoint("TOPLEFT",333,-27)
+        row.statusIcon:SetSize(16,16)
+        -- The stamp's faint fill, tinted with its ink (the kit: never at full opacity).
+        row.badgeBack=row:CreateTexture(nil,"BORDER")
+        row.badgeBack:SetTexture(HISTORY.."TamponFond")
+        row.badgeBack:SetSize(128,22)
+        row.badgeBack:SetAlpha(.10)
+        row.badgeBack:Hide()
         row.payment=text(row,322,43,136,16,11,t.inkMuted)
         row.payment:SetJustifyH("CENTER")
         UI.oneLine(row.payment)
@@ -1850,27 +1898,36 @@ local function build()
         row.coin:SetPoint("TOPLEFT",566,-25)
         row.coin:SetSize(18,18)
         -- The way into the contract: on the one last opened, and under the pointer (mockup, 29/11).
-        row.chevron=text(row,588,18,16,28,22,t.inkMuted,"›")
-        row.chevron:SetJustifyH("CENTER")
+        row.chevron=row:CreateTexture(nil,"ARTWORK")
+        row.chevron:SetTexture(HISTORY.."ChevronLigne")
+        row.chevron:SetPoint("TOPLEFT",594,-27)
+        row.chevron:SetSize(8,16)
+        row.chevron:SetVertexColor(.38,.24,.12)
         row.chevron:Hide()
-        -- Under the pointer the paper warms instead of a square tint over its torn edges.
+        -- The kit's glow behind the row chosen; half of it under the pointer.
+        row.glow=row:CreateTexture(nil,"BACKGROUND",nil,1)
+        row.glow:SetTexture(HISTORY.."LigneChoisie")
+        row.glow:SetAllPoints()
+        row.glow:Hide()
+        -- The rule under each archive, on the line between two of them.
+        row.rule=row:CreateTexture(nil,"BORDER")
+        row.rule:SetTexture(HISTORY.."FiletLigne")
+        row.rule:SetPoint("TOPLEFT",0,-68)
+        row.rule:SetSize(612,8)
+        row.rule:Hide()
         row:HookScript("OnEnter",function(self)
             if not (self.ledger and self.entry) then return end
             self.chevron:Show()
-            if not self.mark then self.paper:SetVertexColor(1,.96,.82) end
-        end)
-        row:HookScript("OnLeave",function(self)
-            if not (self.ledger and self.entry) then return end
             if not self.mark then
-                self.chevron:Hide()
-                self.paper:SetVertexColor(1,1,1)
+                self.glow:SetAlpha(.5)
+                self.glow:Show()
             end
         end)
-        row.edge=row:CreateTexture(nil,"ARTWORK")
-        row.edge:SetPoint("TOPLEFT",-3,-6)
-        row.edge:SetSize(3,58)
-        row.edge:SetColorTexture(.78,.55,.18,.95)
-        row.edge:Hide()
+        row:HookScript("OnLeave",function(self)
+            if not (self.ledger and self.entry) or self.mark then return end
+            self.chevron:Hide()
+            self.glow:Hide()
+        end)
         row.face=CreateFrame("Button",nil,row)
         row.face:SetSize(42,42)
         row.face:SetScript("OnClick",function()
@@ -1900,7 +1957,7 @@ local function build()
     f.ledgerBand=list:CreateTexture(nil,"BORDER")
     f.ledgerBand:SetPoint("TOPLEFT",26,-116)
     f.ledgerBand:SetSize(612,20)
-    f.ledgerBand:SetColorTexture(.44,.28,.13,.06)
+    f.ledgerBand:SetTexture(HISTORY.."BandeEntetes")
     f.ledgerHeads={}
     local heads={{L("Cible et rôle"),10,300},{L("État du contrat"),322,136},{L("Prime annoncée"),440,144}}
     for i,head in ipairs(heads) do
@@ -1912,22 +1969,75 @@ local function build()
         f.ledgerHeads[i]=h
     end
     f.empty=text(list,26,144,612,60,14,t.inkMuted)
-    -- The tabs by closure, as the Journal's buttons (mockup, 29/11).
+    -- The tabs by closure (ChatGPT's mockup and kit v2): bevelled dividers, the chosen one lighter,
+    -- underlined in red; the word and its count stay the game's text, in every language.
+    local function drawn(b,w)
+        b:SetSize(w,26)
+        b.caption=text(b,6,1,w-12,24,13,t.ink)
+        b.caption:SetJustifyH("CENTER")
+        GL.Safe(b.caption.SetJustifyV,b.caption,"MIDDLE")
+        UI.journalFont(b.caption,"GameFontNormalLarge",13)
+        UI.oneLine(b.caption)
+        function b:SetText(value) self.caption:SetText(value) end
+        function b:GetText() return self.caption:GetText() end
+        return b
+    end
     f.closureTabs={}
     for i,v in ipairs({{"all",L("Tous")},{"done",L("Terminées")},{"expired",L("Expirées")},{"withdrawn",L("Annulées")}}) do
-        local b=button(list,"",26+(i-1)*154,84,150,function()
+        local b=drawn(CreateFrame("Button",nil,list),150)
+        b:SetPoint("TOPLEFT",26+(i-1)*154,-84)
+        b.rest=slices(b,"OngletRepos",512,26)
+        b.chosen=slices(b,"OngletChoisi",512,26,1)
+        b.underline=b:CreateTexture(nil,"ARTWORK")
+        b.underline:SetTexture(HISTORY.."OngletSouligne")
+        b.underline:SetPoint("BOTTOM",0,2)
+        b.underline:SetSize(122,4)
+        b.value,b.word=v[1],v[2]
+        function b.paint(on)
+            b.on=on
+            b.rest.show(not on)
+            b.chosen.show(on)
+            b.chosen.alpha(1)
+            visible(b.underline,on)
+            b.caption:SetTextColor(unpack(on and t.ink or t.inkMuted))
+        end
+        b:SetScript("OnClick",function()
             f.closure=v[1]
             f.offset,f.selected,f.editing=0,nil,nil
             refresh()
-        end,true)
-        b.value,b.word=v[1],v[2]
-        b.underline=b:CreateTexture(nil,"OVERLAY",nil,3)
-        b.underline:SetColorTexture(.60,.13,.09,1)
-        b.underline:SetPoint("BOTTOM",0,4)
-        b.underline:SetSize(118,3)
-        b.underline:Hide()
+        end)
+        b:SetScript("OnEnter",function(self)
+            if self.on then return end
+            self.chosen.alpha(.5)
+            self.chosen.show(true)
+        end)
+        b:SetScript("OnLeave",function(self) if not self.on then self.chosen.show(false) end end)
+        b.paint(i==1)
         f.closureTabs[i]=b
     end
+    -- "Filtres" in the archives: the kit's field as its face, the funnel, the small triangle.
+    f.archiveFilters=drawn(CreateFrame("Button",nil,list),160)
+    f.archiveFilters:SetPoint("TOPLEFT",478,-50)
+    f.archiveFilters.face=slices(f.archiveFilters,"ChampRecherche",1024,26)
+    f.archiveFilters.face.show(true)
+    f.archiveFilters.caption:ClearAllPoints()
+    f.archiveFilters.caption:SetPoint("CENTER",4,0)
+    f.archiveFilters.caption:SetSize(104,24)
+    for _,piece in ipairs({{"Entonnoir",15,"LEFT",16},{"TriangleBas",10,"RIGHT",-14}}) do
+        local icon=f.archiveFilters:CreateTexture(nil,"ARTWORK")
+        icon:SetTexture(HISTORY..piece[1])
+        icon:SetSize(piece[2],piece[2])
+        icon:SetPoint(piece[3],piece[4],0)
+    end
+    f.archiveFilters:SetScript("OnClick",function()
+        local open=f.openFilters:GetScript("OnClick")
+        if open then open(f.openFilters,"LeftButton") end
+    end)
+    f.archiveFilters:SetScript("OnEnter",function(self) self.face.tint(.93,.90,.84) end)
+    f.archiveFilters:SetScript("OnLeave",function(self) self.face.tint(1,1,1) end)
+    f.archiveFilters:Hide()
+    -- The kit's sunken field behind the search, in the archives.
+    f.searchSkin=slices(f.search,"ChampRecherche",1024,28)
     -- What the amount is, and what a click opens, at the foot of the archives.
     f.footnote=text(list,26,436,612,28,11,t.inkMuted,
         L("Le montant indiqué est la prime annoncée.").." "..L("Un clic ouvre le contrat, le portrait la fiche du joueur."))
@@ -1936,10 +2046,10 @@ local function build()
     GL.Safe(f.footnote.SetWordWrap,f.footnote,true)
     -- The guild journal's fleurons, beside the title and the page count of the archives.
     f.fleurons={}
-    for i,art in ipairs({"GuildLogFleuronLeft","GuildLogFleuronRight","GuildLogFleuronLeft","GuildLogFleuronRight"}) do
+    for i,art in ipairs({{"FleuronTitreGauche",52,10},{"FleuronTitreDroit",52,10},{"FleuronPageGauche",74,9},{"FleuronPageDroit",74,9}}) do
         local fl=list:CreateTexture(nil,"ARTWORK")
-        fl:SetTexture(GL.Art and GL.Art[art])
-        fl:SetSize(105,13)
+        fl:SetTexture(HISTORY..art[1])
+        fl:SetSize(art[2],art[3])
         fl:Hide()
         f.fleurons[i]=fl
     end

@@ -367,15 +367,18 @@ end
 local function styleInput(edit, multiline, paper)
     local edge = surface(edit, theme.gold, 0, -1)
     local fill = surface(edit, paper and theme.paper or theme.background, 1)
+    edit.skinParts = { edge, fill }
     if not paper then
         local skin = edit:CreateTexture(nil, "BACKGROUND", nil, 1)
         skin:SetAllPoints()
         skin:SetTexture(media .. "JournalReferenceField")
+        edit.skinParts[3] = skin
     end
     if paper then
         local texture = edit:CreateTexture(nil, "BACKGROUND", nil, 1)
         texture:SetAllPoints(fill)
         texture:SetTexture(media .. "JournalPaper")
+        edit.skinParts[3] = texture
     end
     if paper and multiline then journalFont(edit, "QuestFont_Large", 15)
     else journalFont(edit, "ChatFontNormal", 13) end

@@ -74,6 +74,9 @@ tools/import_bounty_history_kit.py exports the text-free PNG sources as RGBA TGA
 These assets follow the project's GPLv3 terms; labels are localized at runtime.
 CocheClaire, SablierClaire and CroixClaire are the same marks in a light ink for the
 dark left column (tools/make_light_marks.py).
+The bounty archives' kit v2 (tabs, sunken field, fleurons, heads' band, rules, glow, chevron,
+full stamps, marks, separator and archive icons) was generated with OpenAI's image tool for
+this project (29/11/2026); tools/import_bounty_history_kit_v2.py exports it as RGBA TGA.
 
 The neutral silver medallion (Media/RelationNeutral.tga, 128x128 RGBA) was
 generated using OpenAI's built-in image tool for 0.4.3 and is distributed
