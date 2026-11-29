@@ -1,7 +1,12 @@
-GRUDGE LEDGER · 0.63.0
+GRUDGE LEDGER · 0.63.1
+
+Une version publique sans outils de test. Les commandes qui servaient aux essais et aux mesures (/gl test, /gl apercu, /gl avis, /gl carte, /gl sonde, /glprobe) ne font plus partie de l’addon : elles passent dans un petit addon à part, réservé au développement.
+
+Alertes nettes en 4K. Les cadres des alertes, le bandeau du montant et les ornements gardent toute la résolution de leurs dessins.
+
+Version 0.63.0
 
 Alertes refaites. Chaque alerte tient dans une bannière illustrée, plus large. Le cadre dit d’un coup d’œil ce que le joueur est pour vous : ami, méfiance, ennemi, inconnu, ou un message de la guilde. Le signe de la relation est celui des barres de nom (cœur vert, œil orange, cœur brisé rouge), un petit écusson donne sa faction, un sceau l’événement (prime, revanche, compte réglé, bon groupe, appel à l’aide), une bourse ou un parchemin la prime, un bandeau doré le montant. Le Tueur de guilde prend le cadre ennemi, même si vous ne le connaissez pas. Votre note sur le joueur reste affichée sous son nom, à côté de vos morts face à lui. Un clic sur la bannière sélectionne le joueur dans le monde (hors combat). Le bouton Fiche ouvre son dossier, un second bouton fait l’action de l’alerte (Contrat, Rechercher, Ajouter en ami, À recevoir, À régler), la croix ferme. Les alertes d’or montrent leur emblème et la somme.
-Tester les alertes : /gl test affiche chacune des quatorze alertes avec son son, sans rien enregistrer ; /gl test tout les enchaîne.
 
 L’avis de la guilde sur les autres guildes. La page Guildes du livre Guilde dit, pour chaque guilde croisée, ce que la guilde en pense : en guerre, hostile, mal vue, partagée, sans histoire, bien vue ou alliée. Personne ne le décrète : il est calculé depuis les carnets de tous les membres (les combats des trente derniers jours, les amis et rancunes posés à la main, l’avis que chacun déclare), une voix par joueur. Chaque état a sa raison écrite. Un clic ouvre la fiche de la guilde : ses combats contre la guilde, ses chasseurs, et votre propre avis, qui compte pour une voix. Le partage suit vos réglages de partage des combats et des liens.
 
@@ -656,8 +661,6 @@ COMMANDES (FACULTATIVES, UTILISABLES DANS UNE MACRO)
 /gl settings                ouvre les réglages
 /gl reperage                active barres de noms, icônes et couleurs, hors combat
 /gl debug                   ouvre le diagnostic copiable (également dans Réglages)
-/gl test ennemi             affiche une alerte telle qu'en jeu, avec son son (joueurs inventés,
-                            rien n'est enregistré) ; /gl test liste les quatorze, /gl test tout les enchaîne
 /grudges                    alias de /gl
 
 CODE ET DONNÉES SÉPARÉS

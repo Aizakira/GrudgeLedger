@@ -36,7 +36,8 @@ faces = [ImageFont.truetype(str(font_dir / name), 32) for name in ("PTSerif-Regu
 def has_glyph(face, char):
     drawn, blank = face.getmask(char), face.getmask("￿")
     return not (drawn.size == blank.size and bytes(drawn) == bytes(blank))
-for source in sorted(addon.glob("*.lua")):
+# The developers' addon (GrudgeLedgerDev) is written in game too: same font, same syntax.
+for source in sorted(addon.glob("*.lua")) + sorted((work / "GrudgeLedgerDev").glob("*.lua")):
     for char in sorted(set(source.read_text(encoding="utf-8-sig"))):
         if ord(char) > 127 and not 0x300 <= ord(char) <= 0x36F and char != "✓":
             assert all(has_glyph(face, char) for face in faces), f"{source.name}: {char!r} is not in the bundled font"
@@ -99,9 +100,10 @@ for name, expected_width, expected_height, transparent in (
     *((f"PrimesHistorique/{name}.tga", 64, 64, True) for name in (
         "Coche", "Sablier", "Croix", "PieceOr", "PieceArgent", "PieceCuivre",
         "CocheClaire", "SablierClaire", "CroixClaire")),
-    # The proximity alert's frames by faction (ChatGPT's kit v1, 29/11; tools/import_alert_kit.py).
-    ("Alerte/CadreAlliance.tga", 1024, 256, True), ("Alerte/CadreHorde.tga", 1024, 256, True),
-    ("Alerte/MasqueAlliance.tga", 256, 256, True), ("Alerte/MasqueHorde.tga", 256, 256, True),
+    # The alerts' frames by relation (ChatGPT's kit v4, 29/11; tools/import_alert_kit_v4.py), at the
+    # kit's full size: 560 units across need about 1 600 pixels on a 4K screen.
+    *((f"Alerte/Cadre{name}.tga", 2048, 512, True) for name in ("Ami", "Mefiance", "Ennemi", "Neutre", "Missive")),
+    *((f"Alerte/Masque{name}.tga", 256, 256, True) for name in ("Ami", "Mefiance", "Ennemi", "Neutre", "Missive")),
     # The archives on one sheet (ChatGPT's kit v2, 29/11; tools/import_bounty_history_kit_v2.py).
     *((f"PrimesHistorique/{name}.tga", w, h, True) for name, w, h in (
         ("OngletRepos", 512, 64), ("OngletChoisi", 512, 64), ("OngletSouligne", 256, 16), ("ChampRecherche", 1024, 64),
@@ -160,7 +162,7 @@ mask = (addon / "Media" / "RadarBlank.tga").read_bytes()
 assert mask[:3] == bytes((0, 0, 2)) and mask[12:18] == bytes((8, 0, 8, 0, 32, 8))
 assert len(mask) == 18 + 8 * 8 * 4 and not any(mask[18:]), "radar mask must be fully transparent"
 compiler = LuaRuntime(unpack_returned_tuples=True)
-files = list(addon.glob("*.lua"))
+files = list(addon.glob("*.lua")) + list((work / "GrudgeLedgerDev").glob("*.lua"))
 for file in files:
     compiler.compile(file.read_text(encoding="utf-8-sig"), name=str(file))
 print(f"PASS Lua 5.1 syntax: {len(files)} files", flush=True)

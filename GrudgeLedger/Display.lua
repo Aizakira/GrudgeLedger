@@ -681,7 +681,7 @@ local function makeToast(preview)
         piece:Hide()
         frame.strip[i] = piece
     end
-    -- Caps of 32 px of 512 on a strip cropped to rows 11..53 of 64 (the kit: 64 of 1024, 23..105 of 128).
+    -- The kit's strip: caps of 64 px of 1024, cropped to rows 23..105 of 128.
     local cap, top, bottom = 32 / 512, 11.5 / 64, 52.5 / 64
     local capWidth = 21 * 32 / 41
     GL.Safe(frame.strip[1].SetTexCoord, frame.strip[1], 0, cap, top, bottom)

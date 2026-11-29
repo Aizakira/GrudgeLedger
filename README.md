@@ -1,6 +1,6 @@
 # Grudge Ledger
 
-**0.63.0.** Illustrated alerts that tell friend, enemy or guild killer at a glance, and a click to target; the guild's view of other guilds, worked out from every member's book; bounties on a wooden board, a history in archives; no more cut words. Before: **0.62.1.** Active members, Rivalries, a rebuilt fight map, guild safety. **0.62.0.** A livelier Journal (glowing balance, region engravings), target a player from the alert, one style on every page, fixes for accounts with several characters and new guild protections. Before: **0.61.2.** A Guild tab (guild journal, guild enemies, guild killer alert), the Summary as cards inside Relations, redesigned bounties with free wanted notices and payment reminders, checks against forged guild messages, one book per faction. Release notes (French): [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
+**0.63.1.** No test tools in the public package, alerts sharp in 4K. **0.63.0.** Illustrated alerts that tell friend, enemy or guild killer at a glance, and a click to target; the guild's view of other guilds, worked out from every member's book; bounties on a wooden board, a history in archives; no more cut words. Before: **0.62.1.** Active members, Rivalries, a rebuilt fight map, guild safety. **0.62.0.** A livelier Journal (glowing balance, region engravings), target a player from the alert, one style on every page, fixes for accounts with several characters and new guild protections. Before: **0.61.2.** A Guild tab (guild journal, guild enemies, guild killer alert), the Summary as cards inside Relations, redesigned bounties with free wanted notices and payment reminders, checks against forged guild messages, one book per faction. Release notes (French): [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
 
 
 <img src="docs/red-book.png" alt="Grudge Ledger's red book" width="96" align="right">
@@ -365,8 +365,8 @@ For visible icons and colors, click **“Activer le repérage (icônes + couleur
 | `/gl settings` | Open settings |
 | `/gl reperage` | Enable nameplates, markers and colors outside combat |
 | `/gl debug` | Open a diagnostic report you can copy yourself |
-| `/gl test enemy` (or `/gl test ennemi`) | Show an alert exactly as in play, with its sound, using invented players; nothing is recorded. `/gl test` lists the fourteen alerts, `/gl test all` plays them one after another |
-| `/gl probe` (or `/gl sonde`) | Print what the game lets the addon read about your target, and what it managed on your last opponents |
+
+The test and measurement commands (`/gl test`, `/gl apercu`, `/gl avis`, `/gl carte`, `/gl sonde`, `/gl images`, `/glprobe`) are not in the public package since 0.63.1. They come with the separate developers' addon `GrudgeLedgerDev/` of this repository (it needs Grudge Ledger): copy that folder next to `GrudgeLedger` in `Interface/AddOns` to use them.
 
 See the [full usage guide](GrudgeLedger/README.txt) for neutral status, priorities, corrections and data backup.
 
