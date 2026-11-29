@@ -192,7 +192,10 @@ local W, H = 560, 120
 -- The frames are drawn on 1024 x 256 with a margin: the kit's active rectangle is [8,20,1016,236].
 local CROP = { 8 / 1024, 1016 / 1024, 20 / 256, 236 / 256 }
 local LOOKS = { friend = "Ami", warning = "Mefiance", enemy = "Ennemi", neutral = "Neutre" }
-local BADGES = { friend = "SceauBonGroupe", warning = "BadgeMefiance", enemy = "BadgeEnnemi", neutral = "BadgeNeutre" }
+-- The relation's badge is the sign over the name plates (owner, 29/11: one set of signs everywhere):
+-- green heart, orange eye, red broken heart, grey disc. Their colour reads at a glance, and the kit's
+-- handshake and triangle stay the seals of a good group and of a call for help.
+local BADGES = { friend = styles.friend.icon, warning = styles.warning.icon, enemy = styles.enemy.icon, neutral = styles.neutral.icon }
 local SEALS = { revenge = "SceauRevanche", settled = "SceauCompteRegle", group = "SceauBonGroupe", killer = "SceauTueur",
     bounty = "SceauPrime", help = "BadgeEnnemi" }
 local EMBLEMS = { gain = "EmblemePrimeGagnee", paid = "EmblemePaiement", due = "EmblemeARegler" }
@@ -324,7 +327,9 @@ local function dress(frame, record)
     local gold = EMBLEMS[kind] ~= nil
     local missive = kind == "sighting" or kind == "help" or kind == "signal"
     local person = personOf(frame, record)
-    local look = gold and "Neutre" or missive and "Missive" or LOOKS[person]
+    -- A guild killer is a threat whoever they are to you (owner, 29/11): the enemy's frame, the
+    -- badge still saying your own relation.
+    local look = gold and "Neutre" or missive and "Missive" or kind == "killer" and "Ennemi" or LOOKS[person]
     frame.kind, frame.look, frame.personRelation, frame.dressed = kind, look, person, look
     for _, piece in ipairs({ frame.border, frame.bg, frame.leather, frame.stripe, frame.iconBacking, frame.icon, frame.divider,
         frame.hint, frame.note }) do shown(piece, false) end
@@ -334,7 +339,7 @@ local function dress(frame, record)
     for _, piece in ipairs({ frame.art, frame.portrait, frame.portraitBack, frame.rule }) do shown(piece, true) end
     -- The badge of the relation, by its shape; the shield of the faction; the seal of the event.
     shown(frame.badge, not gold)
-    frame.badge:SetTexture(ART .. BADGES[person])
+    frame.badge:SetTexture(BADGES[person])
     local faction = not gold and (GL.Clean(record and record.faction, "string") or (frame.banner and frame.banner.faction)) or nil
     shown(frame.insignia, INSIGNIAS[faction] ~= nil)
     if INSIGNIAS[faction] then frame.insignia:SetTexture(ART .. INSIGNIAS[faction]) end

@@ -48,16 +48,18 @@ local function showing() return GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedg
 local function on(region, file) return region:IsShown() and region.texture == ART .. file end
 local looks = {
     -- kind = { frame, badge, faction, seal, ornament, strip, errand }
-    ennemi = { "Ennemi", "BadgeEnnemi", other }, mefiance = { "Mefiance", "BadgeMefiance", other },
-    ami = { "Ami", "SceauBonGroupe", mine },
-    prime = { "Ami", "SceauBonGroupe", mine, "SceauPrime", "OrnementPrime", "Prime active : 50 po", "Contrat" },
-    tueur = { "Neutre", "BadgeNeutre", other, "SceauTueur", nil, nil, "Rechercher" },
-    reperage = { "Missive", "BadgeEnnemi", other, nil, "OrnementMissive" },
-    aide = { "Missive", "BadgeEnnemi", other, "BadgeEnnemi", "OrnementMissive" },
-    signal = { "Missive", "BadgeEnnemi", other, nil, "OrnementMissive" },
-    revanche = { "Ennemi", "BadgeEnnemi", other, "SceauRevanche" },
-    compte = { "Ennemi", "BadgeEnnemi", other, "SceauCompteRegle" },
-    groupe = { "Neutre", "BadgeNeutre", mine, "SceauBonGroupe", nil, nil, "Ajouter en ami" },
+    -- The relation's badge is the name plates' sign (owner, 29/11); a guild killer wears the enemy's
+    -- frame even unknown to you.
+    ennemi = { "Ennemi", "RelationEnemy", other }, mefiance = { "Mefiance", "RelationWarning", other },
+    ami = { "Ami", "RelationFriend", mine },
+    prime = { "Ami", "RelationFriend", mine, "SceauPrime", "OrnementPrime", "Prime active : 50 po", "Contrat" },
+    tueur = { "Ennemi", "RelationNeutral", other, "SceauTueur", nil, nil, "Rechercher" },
+    reperage = { "Missive", "RelationEnemy", other, nil, "OrnementMissive" },
+    aide = { "Missive", "RelationEnemy", other, "BadgeEnnemi", "OrnementMissive" },
+    signal = { "Missive", "RelationEnemy", other, nil, "OrnementMissive" },
+    revanche = { "Ennemi", "RelationEnemy", other, "SceauRevanche" },
+    compte = { "Ennemi", "RelationEnemy", other, "SceauCompteRegle" },
+    groupe = { "Neutre", "RelationNeutral", mine, "SceauBonGroupe", nil, nil, "Ajouter en ami" },
     gagnee = { "Neutre", nil, nil, nil, "OrnementPrime", "50 po", "Contrat" },
     paiement = { "Neutre", nil, nil, nil, "OrnementPrime", "75 po", "À recevoir" },
     regler = { "Neutre", nil, nil, nil, "OrnementPrime", "50 po", "À régler" },
@@ -68,7 +70,8 @@ for kind, look in pairs(looks) do
     local why = kind .. ": " .. tostring(f.art.texture) .. " " .. tostring(f.badge.texture) .. " " .. tostring(f.seal.texture)
     assert(f:GetWidth() == 560 and f:GetHeight() == 120 and on(f.art, "Cadre" .. look[1]), why)
     assert(f.portraitMask == nil or f.portraitMask.texture == ART .. "Masque" .. look[1], why)
-    assert(look[2] and on(f.badge, look[2]) or not look[2] and not f.badge:IsShown(), why)
+    assert(look[2] and f.badge:IsShown() and f.badge.texture == "Interface\\AddOns\\GrudgeLedger\\Media\\" .. look[2]
+        or not look[2] and not f.badge:IsShown(), why)
     assert(look[3] and on(f.insignia, "Insigne" .. look[3]) or not look[3] and not f.insignia:IsShown(), why)
     assert(look[4] and on(f.seal, look[4]) or not look[4] and not f.seal:IsShown(), why)
     assert(look[5] and on(f.ornament, look[5]) or not look[5] and not f.ornament:IsShown(), why)
