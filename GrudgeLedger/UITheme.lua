@@ -22,11 +22,35 @@ local nativeScript = locale == "koKR" or locale == "zhCN" or locale == "zhTW"
 -- A one-line text that never shows a cut word (owner, 28/11: "Compag…", then eighteen more found by
 -- the render's check): its letters get smaller until it fits its width, down to two thirds of its
 -- size and never under 8. Applied again when the text, the font or the reading size changes.
+-- A line's length, read on a straight ruler in its own font: a turned line (the bounty posters) did
+-- not shrink in game (owner's capture, 29/11: "Prime · 20..."), its own reading cannot be trusted.
+local ruler
+local function measure(region)
+    local text = GL.Safe(region.GetText, region)
+    local path, size, flags = GL.Safe(region.GetFont, region)
+    if not ruler and UIParent and UIParent.CreateFontString then
+        ruler = GL.Safe(UIParent.CreateFontString, UIParent, nil, "BACKGROUND")
+        if ruler then
+            GL.Safe(ruler.SetWordWrap, ruler, false)
+            GL.Safe(ruler.SetAlpha, ruler, 0)
+            GL.Safe(ruler.SetPoint, ruler, "BOTTOMRIGHT", UIParent, "TOPLEFT", -4000, 4000)
+        end
+    end
+    if ruler and path and type(text) == "string" then
+        ruler:SetFont(path, size, flags)
+        ruler:SetText(text)
+        local width = GL.Safe(ruler.GetStringWidth, ruler)
+        if type(width) == "number" then return width end
+    end
+    return GL.Safe(region.GetStringWidth, region) or 0
+end
 local function fitOneLine(region)
     -- A button's word is measured on the button's own width, less its margins (fitInset): the width of
-    -- a text held by two anchors is only known once the game has laid the frame out.
+    -- a text held by two anchors is only known once the game has laid the frame out. A turned line
+    -- keeps the width it was laid out with (fitWidth).
     local owner, base = region.fitOwner, region.fitBase
-    local width = owner and (GL.Safe(owner.GetWidth, owner) or 0) - (region.fitInset or 14) or GL.Safe(region.GetWidth, region)
+    local width = owner and (GL.Safe(owner.GetWidth, owner) or 0) - (region.fitInset or 14) or region.fitWidth
+        or GL.Safe(region.GetWidth, region)
     if not region.oneLine or not base or not width or width <= 1 then return end
     local path, _, flags = region:GetFont()
     if not path then return end
@@ -36,7 +60,7 @@ local function fitOneLine(region)
     -- and the word stays cut (owner's capture, 28/11: "Ennemis de la g…"). Measured again a moment
     -- later, a few times at most.
     local text = GL.Safe(region.GetText, region)
-    if (GL.Safe(region.GetStringWidth, region) or 0) <= 0 and type(text) == "string" and text ~= "" then
+    if measure(region) <= 0 and type(text) == "string" and text ~= "" then
         region.fitTries = (region.fitTries or 0) + 1
         if region.fitTries <= 5 and C_Timer and C_Timer.After then
             C_Timer.After(0.2 * region.fitTries, function() fitOneLine(region) end)
@@ -45,7 +69,7 @@ local function fitOneLine(region)
     end
     region.fitTries = nil
     -- Two units of margin: the game rounds the letters’ size, and a word at the very edge is cut.
-    while size > least and (GL.Safe(region.GetStringWidth, region) or 0) > width - 2 do
+    while size > least and measure(region) > width - 2 do
         size = size - 1
         region:SetFont(path, size, flags)
     end
@@ -669,5 +693,5 @@ GL.UITheme = {
     surface = surface, plain = plain, label = label, button = button,
     selectButton = selectButton,
     styleInput = styleInput, window = window, bookWindow = bookWindow, iconButton = iconButton,
-    journalFont = journalFont, oneLine = oneLine, fitOneLine = fitOneLine,
+    journalFont = journalFont, oneLine = oneLine, fitOneLine = fitOneLine, measure = measure,
 }

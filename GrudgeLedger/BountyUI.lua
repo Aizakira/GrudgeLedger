@@ -936,12 +936,13 @@ local function fitName(label, name, biggest, smallest)
     GL.Safe(label.SetWordWrap, label, false)
     label:SetText(name)
     local size, least = biggest, smallest or math.floor(biggest * 0.85)
+    local room = (label.fitWidth or label:GetWidth()) - 2
     UI.journalFont(label, "GameFontNormalLarge", size)
-    while size > least and (GL.Safe(label.GetStringWidth, label) or 0) > label:GetWidth() - 2 do
+    while size > least and UI.measure(label) > room do
         size = size - 1
         UI.journalFont(label, "GameFontNormalLarge", size)
     end
-    GL.Safe(label.SetWordWrap, label, (GL.Safe(label.GetStringWidth, label) or 0) > label:GetWidth() - 2)
+    GL.Safe(label.SetWordWrap, label, UI.measure(label) > room)
 end
 -- A paper turned by degrees in a frame e larger on every side: each corner of the frame shows the
 -- point of the drawing turned back by the angle (the texture's clear edge stretches around it), as
@@ -987,6 +988,7 @@ local function spin(c, w, h, degrees)
         -- game, measured before the book's font was there (owner, 29/11: "Souvenir : capt...").
         local region, x, pw = piece.region, piece.x, piece.w
         local dx, dy = turned(x - w / 2, piece.y - h / 2, degrees)
+        if region.GetStringWidth then region.fitWidth = math.max(1, math.floor(pw + 0.5)) end
         region:ClearAllPoints()
         region:SetPoint("CENTER", c, "CENTER", math.floor(dx + 0.5), -math.floor(dy + 0.5))
         region:SetSize(math.max(1, math.floor(pw + 0.5)), math.max(1, math.floor(piece.h + 0.5)))
@@ -1075,6 +1077,7 @@ local function layCard(c, o, spot, faction, first)
     lay(c, c.kicker, x0 + (iw - kw) / 2 + 6, ky, kw - 12, kh)
     local tY = ky + kh + 2
     local tH = big and ih * 0.13 or ih * 0.13
+    c.title.fitWidth = iw
     c.title:SetSize(iw, tH)
     -- The tall one's name on one line down to 18 (its field holds one line of 26), then on two.
     c.titleArgs = { UI.plain(o.name), big and 26 or 18, big and 18 or nil }
@@ -1084,7 +1087,7 @@ local function layCard(c, o, spot, faction, first)
     if big then
         local side = iw * 0.40
         local fy = tY + tH + ih * 0.015
-        lay(c, c.face, x0 + iw * 0.20, fy, side, side, true)
+        lay(c, c.face, x0 + (iw - side) / 2, fy, side, side, true)
         local cy = fy + side + ih * 0.03
         local cw = iw * 1.08
         local ch = cw / RATIO.CartoucheOr
@@ -1108,7 +1111,6 @@ local function layCard(c, o, spot, faction, first)
     else
         local side = ih * 0.44
         local fy = tY + tH + ih * 0.02
-        lay(c, c.face, x0 + iw * 0.03, fy, side, side, true)
         local rx = x0 + iw * 0.03 + side + iw * 0.05
         local rw = x0 + iw - rx
         local ch = math.min(ih * 0.16, rw / RATIO.CartoucheOr)
@@ -1129,6 +1131,11 @@ local function layCard(c, o, spot, faction, first)
             UI.journalFont(c.lines[i], "GameFontHighlight", 12)
             lay(c, c.lines[i], rx + 20, y, rw - 20, step)
         end
+        -- The portrait in the middle of the column it faces, the amount's top to the last line's foot
+        -- (owner, 29/11: it hung under the name once "Fiche" was gone).
+        local columnTop, columnFoot = cy, bottom - ownerH - 2
+        local faceY = math.max(fy, columnTop + (columnFoot - columnTop - side) / 2)
+        lay(c, c.face, x0 + iw * 0.03, faceY, side, side, true)
         UI.journalFont(c.owner, "GameFontHighlight", 12, true)
         lay(c, c.ownerRule, rx + rw * 0.1, bottom - ownerH - 1, rw * 0.8, 1)
         lay(c, c.owner, rx, bottom - ownerH, rw, ownerH)
