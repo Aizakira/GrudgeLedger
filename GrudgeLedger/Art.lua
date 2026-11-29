@@ -46,6 +46,8 @@ GL.Art = {
     -- the paper (0.746 to 1), the reward's plaque (2.63 to 1), the deadline's calendar, the souvenir's camera.
     BountyContract = media .. "Primes\\Contrat", BountyPlaque = media .. "Primes\\Plaque",
     BountyDeadline = media .. "Primes\\Echeance", BountySouvenir = media .. "Primes\\Souvenir",
+    -- The bounty archives: blank paper strips, ink stamps and coins; all writing stays in the UI.
+    BountyHistory = media .. "PrimesHistorique\\",
 }
 GL.Art.WantedRatio = {
     FanionAlliance = 1.102, FanionHorde = 0.805, EmblemeAlliance = 0.754, EmblemeHorde = 0.641,

@@ -7,6 +7,9 @@ local f, refresh, startForm, selectOrder, paintPreview
 local t = UI.theme
 local media="Interface\\AddOns\\GrudgeLedger\\Media\\"
 local pageSize = 6
+-- ponytail: four paper archives leave room for the date, role and separate payment state.
+local historySize = 4
+local HISTORY = GL.Art and GL.Art.BountyHistory or media.."PrimesHistorique\\"
 local L = GL.L
 local function mine() return GL.Safe(UnitGUID, "player") end
 local function contact(id) return id and GL.Get("guid:" .. id) end
@@ -33,9 +36,12 @@ local function total(o)
     return n
 end
 local function money(n)
-    if n % 10000 == 0 then return math.floor(n / 10000) .. L(" PO") end
-    return ("%d %s %d %s %d %s"):format(math.floor(n / 10000), L("po"), math.floor(n / 100) % 100,
-        L("pa"), n % 100, L("pc"))
+    if n % 10000 == 0 then return math.floor(n / 10000) .. " " .. L("po") end
+    local parts={}
+    for _,unit in ipairs({{math.floor(n/10000),L("po")},{math.floor(n/100)%100,L("pa")},{n%100,L("pc")}}) do
+        if unit[1]>0 then parts[#parts+1]=unit[1].." "..unit[2] end
+    end
+    return table.concat(parts," ")
 end
 GL.BountyMoney, GL.BountyTotal = money, total
 local function copper(value)
@@ -90,7 +96,7 @@ local function account(o,me)
             end
         end
     end
-    a.role=o.owner==me and (a.hunted and L("Chasse et contrat") or L("Commanditaire"))
+    a.role=o.owner==me and (a.hunted and L("Chasseur et commanditaire") or L("Commanditaire"))
         or a.hunted and L("Chasseur") or (o.pot[me] and L("Contributeur") or L("Participant"))
     a.status=states[o.state]
     if o.winner and not o.supersededBy then
@@ -165,6 +171,7 @@ end
 local function chooseTab(tab)
     f.tab, f.filterKey, f.role, f.selected, f.editing, f.origin = tab,"all","all",nil,nil,nil
     f.kind, f.group, f.viewing, f.choosing, f.creating = "all","all",nil,nil,nil
+    f.closure, f.opened = "all", nil
     f.form:Hide()
     f.filters:Hide()
     resetList()
@@ -701,7 +708,7 @@ local function renderDetail(o)
     visible(f.tools.withdraw,owner)
 end
 selectOrder=function(id)
-    f.selected, f.editing, f.reveal, f.viewing = id,nil,true,true
+    f.selected, f.editing, f.reveal, f.viewing, f.opened = id,nil,true,true,id
     f.filters:Hide()
     message()
     refresh()
@@ -742,6 +749,13 @@ local function currentOrders()
     end
     return f.cachedOrders
 end
+-- How an ended contract closed: done (a winner), expired, or cancelled (withdrawn or replaced).
+local function closureOf(o)
+    if o.supersededBy or o.state=="superseded" or o.state=="withdrawn" then return "withdrawn" end
+    if o.state=="expired" then return "expired" end
+    if o.winner or o.priorWinner then return "done" end
+    return "other"
+end
 -- The key figures of the left column, each with the list it opens.
 local function tally()
     local me,openCount,inPlay,incoming,due=mine(),0,0,0,0
@@ -756,18 +770,36 @@ local function tally()
         incoming=incoming+a.incoming
         due=due+a.due
     end
+    local owed={{L("À recevoir"),incoming>0 and money(incoming) or "0","history","incoming"},
+        {L("À envoyer"),due>0 and money(due) or "0","history","due"}}
+    if f.tab=="history" then
+        local count={all=0,done=0,expired=0,withdrawn=0}
+        for _,o in pairs(B.History()) do
+            local k=closureOf(o)
+            count.all=count.all+1
+            count[k]=(count[k] or 0)+1
+        end
+        return {{L("Contrats"),tostring(count.all),"history","all","all"},{L("Terminées"),tostring(count.done),"history","all","done"},
+            {L("Expirées"),tostring(count.expired),"history","all","expired"},{L("Annulées"),tostring(count.withdrawn),"history","all","withdrawn"},
+            owed[1],owed[2]}
+    end
     return {{L("Primes ouvertes"),tostring(openCount),"active","all"},{L("Or en jeu"),inPlay>0 and money(inPlay) or "0","active","all"},
-        {L("À recevoir"),incoming>0 and money(incoming) or "0","history","incoming"},{L("À envoyer"),due>0 and money(due) or "0","history","due"}}
+        owed[1],owed[2]}
 end
 local function paintTally()
     f.tallyLines=f.tallyLines or tally()
     local lines=f.tallyLines
+    f.keyHeading:SetText(f.tab=="history" and L("Archives") or L("Chiffres clés"))
     for i,cell in ipairs(f.tally) do
         local line=lines[i]
-        cell.label:SetText(line[1])
-        cell.value:SetText(line[2])
-        cell.tab,cell.view=line[3],line[4]
-        if (i==3 or i==4) and line[2]~="0" then cell.value:SetTextColor(.91,.77,.48) else cell.value:SetTextColor(unpack(t.paper)) end
+        visible(cell,line~=nil)
+        if line then
+            cell.label:SetText(line[1])
+            cell.value:SetText(line[2])
+            cell.tab,cell.view,cell.closure=line[3],line[4],line[5]
+            local gold=line[3]=="history" and (line[4]=="incoming" or line[4]=="due")
+            if gold and line[2]~="0" then cell.value:SetTextColor(.91,.77,.48) else cell.value:SetTextColor(unpack(t.paper)) end
+        end
     end
 end
 -- Where an ended bounty stands for you, as a colour: paid green, gold to receive, gold to send red,
@@ -1263,12 +1295,19 @@ refresh=function()
         list=filteredContacts(query)
     elseif not creating then
         local me,pinned=mine(),pins()
+        local counts={all=0,done=0,expired=0,withdrawn=0}
+        f.closureCounts=counts
         for _,o in pairs(currentOrders()) do
             local a=f.tab=="history" and account(o,me)
             if (a or isOpen(o)) and (f.role=="all" or f.role=="hunted" and a and a.hunted or f.role=="issued" and o.owner==me)
                 and passFilter(o,f.filterKey,me,pinned,a) and (f.kind=="all" or kindOf(o)==f.kind)
                 and (f.group=="all" or o.group==f.group) and o.name:lower():find(query,1,true) then
-                list[#list+1]=o
+                local closed=a and closureOf(o)
+                if a then
+                    counts.all=counts.all+1
+                    counts[closed]=(counts[closed] or 0)+1
+                end
+                if not a or f.closure=="all" or closed==f.closure then list[#list+1]=o end
             end
         end
         local contracts=f.tab=="active"
@@ -1279,12 +1318,12 @@ refresh=function()
             if xt~=yt then return xt>yt end
             return x.id>y.id
         end)
-        local per=contracts and CARDS or pageSize
+        local per=contracts and CARDS or historySize
         for index,o in ipairs(list) do
             if o.id==f.selected then
                 selected=o
                 if f.reveal and (index<=f.offset or index>f.offset+per) then
-                    f.offset=contracts and math.floor((index-1)/CARDS)*CARDS or index-1
+                    f.offset=math.floor((index-1)/per)*per
                 end
                 break
             end
@@ -1301,12 +1340,23 @@ refresh=function()
     end
     f.order=not creating and selected or nil
     local cards=not creating and f.tab=="active"
-    local per=cards and CARDS or pageSize
+    local per=cards and CARDS or choosing and pageSize or historySize
     local onBoard=cards and not choosing
+    -- The history's archives (ChatGPT's mockup, 29/11): tabs by closure, papers, a note at the foot.
+    local archives=not creating and f.tab=="history" and not f.viewing
     visible(f.board,onBoard)
     visible(f.iron,onBoard)
     for _,o in ipairs(f.ornaments) do visible(o,onBoard) end
-    visible(f.lead,not onBoard)
+    visible(f.lead,not onBoard and not archives)
+    visible(f.footnote,archives)
+    for _,b in ipairs(f.closureTabs) do visible(b,archives) end
+    if archives then
+        local counts=f.closureCounts or {}
+        for _,b in ipairs(f.closureTabs) do
+            b:SetText(L("%s · %d"):format(b.word,counts[b.value] or 0))
+            UI.selectButton(b,f.closure==b.value)
+        end
+    end
     visible(f.searchDark,onBoard)
     for _,a in ipairs(f.arrows) do visible(a,onBoard) end
     -- Dark controls on the wood, parchment ones on the paper pages.
@@ -1354,6 +1404,22 @@ refresh=function()
         f.page:SetPoint("TOPLEFT",262,-480)
         f.page:SetTextColor(.95,.86,.66)
         UI.journalFont(f.page,"GameFontHighlight",15)
+    elseif archives then
+        f.heading:SetPoint("TOP",f.list,"TOP",0,-12)
+        f.heading:SetWidth(420)
+        f.heading:SetHeight(32)
+        f.heading:SetJustifyH("CENTER")
+        f.heading:SetTextColor(unpack(t.ink))
+        UI.journalFont(f.heading,"GameFontNormalLarge",24)
+        f.search:SetPoint("TOPLEFT",26,-50)
+        f.search:SetWidth(444)
+        f.openFilters:SetPoint("TOPLEFT",478,-50)
+        f.openFilters:SetWidth(160)
+        f.prev:SetPoint("TOPLEFT",120,-464)
+        f.next:SetPoint("TOPLEFT",496,-464)
+        f.page:SetPoint("TOPLEFT",262,-470)
+        f.page:SetTextColor(unpack(t.inkMuted))
+        UI.journalFont(f.page,"GameFontHighlight",12)
     else
         f.heading:SetPoint("TOPLEFT",26,-18)
         f.heading:SetWidth(600)
@@ -1373,9 +1439,9 @@ refresh=function()
         f.page:SetTextColor(unpack(t.inkMuted))
         UI.journalFont(f.page,"GameFontHighlight",12)
     end
-    -- The contracts turn by whole pages; the lines by the list's own steps.
-    f.offset=cards and math.max(0,math.min(f.offset,math.floor(math.max(0,#list-1)/CARDS)*CARDS))
-        or math.max(0,math.min(f.offset,#list-pageSize))
+    -- Contracts and archives turn by whole pages, including the last incomplete page.
+    f.offset=choosing and math.max(0,math.min(f.offset,#list-pageSize))
+        or math.max(0,math.min(f.offset,math.floor(math.max(0,#list-1)/per)*per))
     f.count=#list
     local listing=choosing or not creating and not f.viewing
     visible(f.list,listing)
@@ -1383,11 +1449,11 @@ refresh=function()
     UI.selectButton(f.activeTab,not creating and f.tab=="active")
     UI.selectButton(f.historyTab,not creating and f.tab=="history")
     UI.selectButton(f.new,creating)
-    f.heading:SetText(choosing and L("Choisir la cible") or f.tab=="history" and L("Historique") or L("Primes de la guilde"))
+    f.heading:SetText(choosing and L("Choisir la cible") or f.tab=="history" and L("Historique des primes") or L("Primes de la guilde"))
     f.lead:SetText(choosing and L("Les adversaires de votre carnet. Un clic choisit la cible.")
         or f.tab=="history" and L("Un clic ouvre le contrat, le portrait la fiche du joueur.")
         or L("Cliquez sur un contrat pour l’ouvrir, sur un portrait pour la fiche du joueur."))
-    visible(f.viewCycle,not choosing)
+    visible(f.viewCycle,not choosing and not archives)
     visible(f.openFilters,not choosing)
     if not choosing then
         for _,entry in ipairs(filterLists[f.tab]) do
@@ -1395,6 +1461,7 @@ refresh=function()
         end
         UI.selectButton(f.viewCycle,f.filterKey~="all")
         local active=(f.role~="all" and 1 or 0)+(f.kind~="all" and 1 or 0)+(f.group~="all" and 1 or 0)
+            +(archives and f.filterKey~="all" and 1 or 0)
         f.openFilters:SetText(active>0 and (L("Filtres").." · "..active) or L("Filtres"))
         UI.selectButton(f.openFilters,active>0)
     end
@@ -1408,28 +1475,47 @@ refresh=function()
     visible(f.ledgerBand,ledger)
     for _,h in ipairs(f.ledgerHeads) do visible(h,ledger) end
     for i,row in ipairs(f.rows) do
-        local e=listing and not cards and list[i+f.offset]
+        local e=listing and not cards and i<=per and list[i+f.offset]
         row.entry=e or nil
         visible(row,e~=nil and e~=false)
         -- The register sits under its heads; the other lists start higher.
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT",26,-((ledger and 126 or 108)+(i-1)*56))
+        row:SetPoint("TOPLEFT",26,-((ledger and 140 or 108)+(i-1)*(ledger and 74 or 56)))
+        row:SetHeight(ledger and 70 or 54)
+        row.paper:SetSize(628,74)
+        row.ledger=ledger
+        local mark=ledger and e and e.id==f.opened
+        visible(row.chevron,mark)
+        visible(row.selected,mark)
+        visible(row.paper,ledger)
+        visible(row.line,not ledger)
+        row.statusIcon:Hide()
+        row.payment:Hide()
+        row.coin:Hide()
+        row.badge:SetTexture(GL.Art and GL.Art.GuildLabel)
+        row.badge:SetTexCoord(2/128,126/128,2/32,30/32)
+        row.badge:SetVertexColor(1,1,1)
+        row.badge:SetAlpha(1)
+        row.badgeWord:SetTextColor(1,.94,.82)
+        UI.journalFont(row.badgeWord,"GameFontNormalLarge",11)
+        row.hover:SetColorTexture(.57,.39,.18,ledger and .07 or .16)
         row.raceIcon:ClearAllPoints()
-        row.raceIcon:SetPoint("TOPLEFT",ledger and 78 or 2,-7)
+        row.raceIcon:SetPoint("TOPLEFT",ledger and 70 or 2,ledger and -15 or -7)
         row.classIcon:ClearAllPoints()
-        row.classIcon:SetPoint("TOPLEFT",ledger and 104 or 28,-33)
+        row.classIcon:SetPoint("TOPLEFT",ledger and 96 or 28,ledger and -41 or -33)
         row.face:ClearAllPoints()
         row.face:SetPoint("TOPLEFT",row.raceIcon,"TOPLEFT",-1,1)
         for _,piece in ipairs({row.title,row.meta}) do
             piece:ClearAllPoints()
-            piece:SetPoint("TOPLEFT",ledger and 126 or 54,piece==row.title and -7 or -29)
-            piece:SetWidth(ledger and 186 or (piece==row.title and 300 or 320))
+            piece:SetPoint("TOPLEFT",ledger and 118 or 54,ledger and (piece==row.title and -10 or -35) or (piece==row.title and -7 or -29))
+            piece:SetWidth(ledger and 196 or (piece==row.title and 300 or 320))
         end
         -- Right-aligned at the row's end in the register and in the list of targets (clear of the label).
         local wide=ledger or choosing
         row.amount:ClearAllPoints()
-        row.amount:SetPoint("TOPLEFT",wide and 470 or 380,wide and (choosing and -19 or -15) or -14)
-        row.amount:SetWidth(wide and 138 or 126)
+        -- The archives' amount ends where its coin starts, clear of the paper's curled corner.
+        row.amount:SetPoint("TOPLEFT",ledger and 440 or wide and 470 or 380,ledger and -22 or choosing and -19 or -14)
+        row.amount:SetWidth(ledger and 122 or wide and 138 or 126)
         visible(row.when,ledger)
         visible(row.badge,ledger)
         visible(row.badgeWord,ledger)
@@ -1471,26 +1557,45 @@ refresh=function()
                 row:SetEnabled(not open)
                 row:SetAlpha(open and .55 or 1)
             elseif a then
-                -- The register: when it ended, who, your part, where the payment stands, the gold.
+                -- Contract closure and money settlement are separate facts, on separate lines.
                 local final=e.winner or e.priorWinner
                 -- A bounty withdrawn or expired ended when it did, never on its deadline still to come.
                 local ended=final and final.time or e.endedAt or (e.expires and e.expires<=GL.Now() and e.expires) or e.at
                 row.when:SetText(ended and GL.Safe(date,"%d/%m/%y",ended) or "—")
                 row.meta:SetText(a.role)
                 local state=settledOf(e,a)
-                row.badgeWord:SetWidth(300)
-                row.badgeWord:SetText(a.status or "")
-                local bw=math.min(146,math.floor((GL.Safe(row.badgeWord.GetStringWidth,row.badgeWord) or 80)+22))
+                local closed=e.supersededBy and "superseded" or e.state
+                local words={expired=L("Expirée"),withdrawn=L("Annulée"),superseded=L("Prime remplacée"),claimed=L("À confirmer")}
+                local label=words[closed] or (final and L("Terminée")) or states[closed] or ""
+                local completed=final and not words[closed]
+                local ink=completed and {.30,.37,.18} or {.42,.26,.17}
+                row.badge:SetTexture(HISTORY.."TamponCadre")
+                row.badge:SetTexCoord(0,1,0,1)
                 row.badge:ClearAllPoints()
-                row.badge:SetPoint("LEFT",row,"TOPLEFT",318,-27)
-                row.badge:SetSize(bw,22)
-                row.badge:SetVertexColor(unpack(SETTLED[state]))
+                row.badge:SetPoint("TOPLEFT",322,-10)
+                row.badge:SetSize(136,30)
+                row.badge:SetAlpha(.65)
+                local symbol=completed and "Coche" or (closed=="expired" or closed=="claimed") and "Sablier" or "Croix"
+                row.statusIcon:SetTexture(HISTORY..symbol)
+                row.statusIcon:SetVertexColor(1,1,1)
+                row.statusIcon:Show()
                 row.badgeWord:ClearAllPoints()
-                row.badgeWord:SetPoint("CENTER",row.badge,"CENTER",0,0)
-                row.badgeWord:SetSize(bw-10,20)
-                row.amount:SetText(total(e)>0 and money(total(e)) or L("Avis"))
+                row.badgeWord:SetPoint("TOPLEFT",348,-15)
+                row.badgeWord:SetSize(106,20)
+                row.badgeWord:SetTextColor(unpack(ink))
+                UI.journalFont(row.badgeWord,"GameFontNormalLarge",13)
+                row.badgeWord:SetText(label)
+                local payment=closed=="claimed" and L("En attente du commanditaire") or e.winner and a.status~=label and a.status or ""
+                row.payment:SetText(payment)
+                row.payment:SetTextColor(unpack(t.inkMuted))
+                visible(row.payment,payment~="")
+                row.amount:SetText(total(e)>0 and money(total(e)) or L("Sans or"))
                 row.amount:SetTextColor(unpack((state=="gone" or state=="done") and t.inkMuted or t.ink))
                 UI.journalFont(row.amount,"GameFontHighlight",17)
+                -- ponytail: one denomination marker; the plain amount retains every nonzero unit.
+                local pot=total(e)
+                row.coin:SetTexture(HISTORY..(pot>=10000 and "PieceOr" or pot>=100 and "PieceArgent" or "PieceCuivre"))
+                visible(row.coin,pot>0)
             else
                 local parts={L("%d/%d victoires"):format(B.Progress(e),e.quota or 1),groupNames[e.group] or groupNames.party,
                     L("échéance %s"):format(GL.Safe(date,"%d/%m",e.expires) or "—")}
@@ -1507,7 +1612,7 @@ refresh=function()
                 row:SetEnabled(true)
                 row:SetAlpha(1)
             end
-            visible(row.selected,choosing and f.target and f.target.guid==id)
+            if not ledger then visible(row.selected,choosing and f.target and f.target.guid==id) end
         end
     end
     f.prev:SetEnabled(f.offset>0)
@@ -1515,6 +1620,20 @@ refresh=function()
     visible(f.prev,listing and #list>per)
     visible(f.next,listing and #list>per)
     f.page:SetText(listing and #list>0 and L("%d–%d sur %d"):format(f.offset+1,math.min(f.offset+per,#list),#list) or "")
+    local archived=archives and listing
+    for i,fl in ipairs(f.fleurons) do visible(fl,archived and (i<=2 or f.page:GetText()~="")) end
+    if archived then
+        local half=math.min(210,UI.measure(f.heading)/2)
+        f.fleurons[1]:ClearAllPoints()
+        f.fleurons[1]:SetPoint("RIGHT",f.list,"TOP",-half-12,-29)
+        f.fleurons[2]:ClearAllPoints()
+        f.fleurons[2]:SetPoint("LEFT",f.list,"TOP",half+12,-29)
+        local count=math.min(70,UI.measure(f.page)/2)
+        f.fleurons[3]:ClearAllPoints()
+        f.fleurons[3]:SetPoint("RIGHT",f.list,"TOPLEFT",332-count-8,-479)
+        f.fleurons[4]:ClearAllPoints()
+        f.fleurons[4]:SetPoint("LEFT",f.list,"TOPLEFT",332+count+8,-479)
+    end
     f.empty:SetText(listing and #list==0 and (query~="" and L("Aucun résultat pour cette recherche.")
         or choosing and L("Aucun adversaire identifié. Ciblez un adversaire en jeu.")
         or f.tab=="active" and not GL.Safe(GetGuildInfo,"player") and L("Rejoignez une guilde pour utiliser les primes.")
@@ -1531,8 +1650,11 @@ refresh=function()
             visible(group.rule,not group.history or f.tab=="history")
         end
         -- No empty band where the history's own group is hidden: the panel ends under its last group.
-        local tall=f.tab=="history" and 280 or 198
+        local tall=f.tab=="history" and 392 or 198
         f.filters:SetHeight(tall)
+        -- Under "Filtres" wherever it stands: higher in the history, over its tabs.
+        f.filters:ClearAllPoints()
+        f.filters:SetPoint("TOPLEFT",355,archives and -80 or -102)
         f.filters.clear:ClearAllPoints()
         f.filters.clear:SetPoint("TOPLEFT",143,-(tall-32))
         f.filters.close:ClearAllPoints()
@@ -1547,6 +1669,7 @@ end
 local function build()
     f=UI.bookWindow("GrudgeLedgerBounties", "Grudge Ledger", true)
     f.tab,f.filterKey,f.role,f.kind,f.group,f.offset="active","all","all","all","all",0
+    f.closure="all"
     GL.SetupBookNavigation(f,"bounties")
     local function entry(title,y,fn,icon)
         local b=UI.button(f,title,38,-y,168,fn,true,nil,icon)
@@ -1560,18 +1683,24 @@ local function build()
     f.keyHeading=text(f,40,300,166,18,12,t.brass,L("Chiffres clés"))
     UI.journalFont(f.keyHeading,"GameFontNormalLarge",12)
     f.tally={}
-    for i=1,4 do
+    for i=1,6 do
         local cell=CreateFrame("Button",nil,f)
         cell:SetPoint("TOPLEFT",40,-320-(i-1)*22)
         cell:SetSize(166,20)
-        cell.label=UI.label(cell,"",nil,0,-3,100)
+        cell.label=UI.label(cell,"",nil,0,-1,100)
+        cell.label:SetHeight(18)
+        GL.Safe(cell.label.SetJustifyV,cell.label,"MIDDLE")
         GL.Safe(cell.label.SetWordWrap,cell.label,false)
         UI.journalFont(cell.label,"GameFontHighlight",11)
         UI.oneLine(cell.label)
         cell.label:SetTextColor(unpack(t.brass))
         cell.value=UI.label(cell,"",nil,96,-1,70)
+        cell.value:SetHeight(18)
+        GL.Safe(cell.value.SetJustifyV,cell.value,"MIDDLE")
+        GL.Safe(cell.value.SetWordWrap,cell.value,false)
         UI.journalFont(cell.value,"GameFontNormalLarge",12)
         cell.value:SetJustifyH("RIGHT")
+        UI.oneLine(cell.value)
         local rule=cell:CreateTexture(nil,"BACKGROUND")
         rule:SetPoint("BOTTOMLEFT")
         rule:SetSize(166,1)
@@ -1582,6 +1711,7 @@ local function build()
         cell:SetScript("OnClick",function(self)
             chooseTab(self.tab)
             f.filterKey=self.view
+            f.closure=self.closure or "all"
             refresh()
         end)
         f.tally[i]=cell
@@ -1632,6 +1762,10 @@ local function build()
         local row=CreateFrame("Button",nil,list)
         row:SetPoint("TOPLEFT",26,-(108+(i-1)*56))
         row:SetSize(612,54)
+        row.paper=row:CreateTexture(nil,"BACKGROUND",nil,-1)
+        row.paper:SetPoint("TOPLEFT",-8,2)
+        row.paper:SetSize(628,78.5)
+        row.paper:SetTexture(HISTORY..(i%2==1 and "Papier1" or "Papier2"))
         row.selected=row:CreateTexture(nil,"BACKGROUND")
         row.selected:SetAllPoints()
         row.selected:SetColorTexture(.57,.39,.18,.22)
@@ -1644,10 +1778,12 @@ local function build()
         line:SetPoint("BOTTOMRIGHT")
         line:SetHeight(1)
         line:SetColorTexture(.49,.32,.13,.32)
+        row.line=line
         local hover=row:CreateTexture(nil,"HIGHLIGHT")
         hover:SetAllPoints()
         hover:SetColorTexture(.57,.39,.18,.16)
         row:SetHighlightTexture(hover)
+        row.hover=hover
         row.raceIcon=row:CreateTexture(nil,"ARTWORK")
         row.raceIcon:SetPoint("TOPLEFT",2,-7)
         row.raceIcon:SetSize(40,40)
@@ -1656,13 +1792,16 @@ local function build()
         row.classIcon:SetSize(15,15)
         row.title=text(row,54,7,300,22,15,t.ink)
         GL.Safe(row.title.SetWordWrap,row.title,false)
+        UI.oneLine(row.title)
         row.meta=text(row,54,29,320,18,12,t.inkMuted)
         GL.Safe(row.meta.SetWordWrap,row.meta,false)
+        UI.oneLine(row.meta)
         row.amount=text(row,380,14,126,24,17,t.red)
         row.amount:SetJustifyH("RIGHT")
-        -- The history's own pieces (owner, 29/11: a register like the guild's journal): when it
-        -- ended, the state of payment on a tinted label, the portrait that opens the sheet.
-        row.when=text(row,0,18,72,18,11,t.inkMuted)
+        UI.oneLine(row.amount)
+        -- Paper archives: date, contract stamp, then the actual payment state if it differs.
+        row.when=text(row,4,26,62,18,11,t.inkMuted)
+        UI.oneLine(row.when)
         row.badge=row:CreateTexture(nil,"ARTWORK")
         row.badge:SetTexture(GL.Art and GL.Art.GuildLabel)
         row.badge:SetTexCoord(2/128,126/128,2/32,30/32)
@@ -1671,6 +1810,24 @@ local function build()
         row.badgeWord:SetJustifyH("CENTER")
         GL.Safe(row.badgeWord.SetJustifyV,row.badgeWord,"MIDDLE")
         UI.oneLine(row.badgeWord)
+        row.statusIcon=row:CreateTexture(nil,"OVERLAY")
+        row.statusIcon:SetPoint("TOPLEFT",328,-16)
+        row.statusIcon:SetSize(18,18)
+        row.statusIcon:SetAlpha(.85)
+        row.payment=text(row,322,43,136,16,11,t.inkMuted)
+        row.payment:SetJustifyH("CENTER")
+        UI.oneLine(row.payment)
+        row.coin=row:CreateTexture(nil,"ARTWORK")
+        row.coin:SetPoint("TOPLEFT",566,-25)
+        row.coin:SetSize(18,18)
+        -- The way into the contract: on the one last opened, and under the pointer (mockup, 29/11).
+        row.chevron=text(row,588,18,16,28,22,t.inkMuted,"›")
+        row.chevron:SetJustifyH("CENTER")
+        row.chevron:Hide()
+        row:HookScript("OnEnter",function(self) if self.ledger and self.entry then self.chevron:Show() end end)
+        row:HookScript("OnLeave",function(self)
+            if not (self.ledger and self.entry and self.entry.id==f.opened) then self.chevron:Hide() end
+        end)
         row.face=CreateFrame("Button",nil,row)
         row.face:SetSize(42,42)
         row.face:SetScript("OnClick",function()
@@ -1696,20 +1853,48 @@ local function build()
         end)
         f.rows[i]=row
     end
-    -- The history's register (owner, 29/11): its column heads over a ruled band, like the guild's journal.
+    -- Column heads stay outside the sheets, so each archive keeps a quiet writing area.
     f.ledgerBand=list:CreateTexture(nil,"BORDER")
-    f.ledgerBand:SetPoint("TOPLEFT",26,-104)
+    f.ledgerBand:SetPoint("TOPLEFT",26,-116)
     f.ledgerBand:SetSize(612,20)
-    f.ledgerBand:SetColorTexture(.44,.28,.13,.16)
+    f.ledgerBand:SetColorTexture(.44,.28,.13,.06)
     f.ledgerHeads={}
-    for i,head in ipairs({{L("Clôture"),2,72},{L("Cible et rôle"),76,230},{L("Règlement"),318,150},{L("Prime"),470,140}}) do
-        local h=text(list,26+head[2],107,head[3],16,12,t.inkMuted,head[1])
+    local heads={{L("Date"),4,62},{L("Cible et rôle"),70,248},{L("État du contrat"),322,136},{L("Prime annoncée"),440,144}}
+    for i,head in ipairs(heads) do
+        local h=text(list,26+head[2],118,head[3],16,12,t.inkMuted,head[1])
         UI.journalFont(h,"GameFontNormalLarge",12)
+        if i==3 then h:SetJustifyH("CENTER") end
         if i==4 then h:SetJustifyH("RIGHT") end
         UI.oneLine(h)
         f.ledgerHeads[i]=h
     end
-    f.empty=text(list,26,124,612,60,14,t.inkMuted)
+    f.empty=text(list,26,144,612,60,14,t.inkMuted)
+    -- The tabs by closure, as the Journal's buttons (mockup, 29/11).
+    f.closureTabs={}
+    for i,v in ipairs({{"all",L("Tous")},{"done",L("Terminées")},{"expired",L("Expirées")},{"withdrawn",L("Annulées")}}) do
+        local b=button(list,"",26+(i-1)*154,84,150,function()
+            f.closure=v[1]
+            f.offset,f.selected,f.editing=0,nil,nil
+            refresh()
+        end,true)
+        b.value,b.word=v[1],v[2]
+        f.closureTabs[i]=b
+    end
+    -- What the amount is, and what a click opens, at the foot of the archives.
+    f.footnote=text(list,26,436,612,28,11,t.inkMuted,
+        L("Le montant indiqué est la prime annoncée.").." "..L("Un clic ouvre le contrat, le portrait la fiche du joueur."))
+    UI.journalFont(f.footnote,"GameFontHighlight",11,true)
+    f.footnote:SetJustifyH("CENTER")
+    GL.Safe(f.footnote.SetWordWrap,f.footnote,true)
+    -- The guild journal's fleurons, beside the title and the page count of the archives.
+    f.fleurons={}
+    for i,art in ipairs({"GuildLogFleuronLeft","GuildLogFleuronRight","GuildLogFleuronLeft","GuildLogFleuronRight"}) do
+        local fl=list:CreateTexture(nil,"ARTWORK")
+        fl:SetTexture(GL.Art and GL.Art[art])
+        fl:SetSize(105,13)
+        fl:Hide()
+        f.fleurons[i]=fl
+    end
     -- The board (owner's kit, 28/11): dark wood over the whole page, the iron posts on it, the
     -- title between its two gold strokes. Shown with the bounties to hunt only.
     f.board=list:CreateTexture(nil,"BACKGROUND",nil,-2)
@@ -1747,7 +1932,7 @@ local function build()
         f.offset=math.max(0,f.offset+n)
         refresh()
     end
-    local function step() return f.tab=="active" and not f.creating and CARDS or pageSize end
+    local function step() return f.creating and pageSize or f.tab=="active" and CARDS or historySize end
     f.prev=button(list,"‹",214,464,48,function() shift(-step()) end,true)
     f.next=button(list,"›",402,464,48,function() shift(step()) end,true)
     f.page=text(list,262,470,140,18,12,t.inkMuted)
@@ -1799,6 +1984,7 @@ local function build()
     f.roles={}
     local roles=group("role",L("Mon rôle"),{{"all",L("Tous les rôles")},{"hunted",L("Chasseur")},{"issued",L("Commanditaire")}},172,true)
     f.roles.all,f.roles.hunted,f.roles.issued=roles.choices[1],roles.choices[2],roles.choices[3]
+    f.filterPayments=group("filterKey",L("Règlement"),filterLists.history,254,true)
     f.filters.clear=UI.button(f.filters,L("Effacer"),143,-248,65,function()
         f.role,f.kind,f.group,f.filterKey,f.offset,f.selected=  "all","all","all","all",0,nil
         f.search:SetText("")

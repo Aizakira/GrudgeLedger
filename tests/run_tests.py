@@ -93,6 +93,11 @@ for name, expected_width, expected_height, transparent in (
     *((f"Primes/ClouSimple{side}.tga", 64, 64, True) for side in ("Face", "Gauche", "Droite")),
     ("Primes/PapierOrcGrand.tga", 512, 1024, True), ("Primes/PapierHumainLarge.tga", 1024, 512, True),
     ("Primes/PapierTaurenLarge.tga", 1024, 512, True),
+    # The bounty history's paper strips, ink stamps and currency pieces (owner's kit, 29/11).
+    *((f"PrimesHistorique/Papier{i}.tga", 1024, 128, True) for i in (1, 2)),
+    ("PrimesHistorique/TamponCadre.tga", 256, 64, True),
+    *((f"PrimesHistorique/{name}.tga", 64, 64, True) for name in (
+        "Coche", "Sablier", "Croix", "PieceOr", "PieceArgent", "PieceCuivre")),
     *((f"Letters{name}.tga", 512, 256, True) for name in ("Hurlevent", "Chanteguerre", "Kaldorei", "Gnomeregan", "Karazhan", "Amani")),
     # The guild's enemies as wanted posters (owner's kit, 27/11; tools/import_wanted_kit.py).
     ("AvisRecherche/ToileAlliance.tga", 1024, 512, False), ("AvisRecherche/ToileHorde.tga", 1024, 512, False),

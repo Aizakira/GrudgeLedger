@@ -451,21 +451,34 @@ function QA.capture(name)
             end
             return GL.OpenBounties(target.guid,"view")
         end
-        if name=="bounty-history-list" then
-            -- The history as a list: the contract above, then two more ended ones (example names): one
-            -- withdrawn, one won without gold.
+        if name=="bounty-history-list" or name=="bounty-history-filters" then
+            -- Real engine records: withdrawn, won without gold, expired silver, and a mixed-currency
+            -- bounty funded by another member. Its winner must still see the outstanding payment.
             if not QA.historyMore then
                 QA.historyMore=true
-                for i,v in ipairs({{"Ulfgar","Pierrefendue",450000},{"Sorgha","Lamesourde",0}}) do
+                local stamp=qaClock
+                for i,v in ipairs({{"Ulfgar","Pierrefendue",450000,"withdrawn"},{"Sorgha","Lamesourde",0,"done"},
+                    {"Ben","Tas",100,"expired"},{"Arc","Ouille",10101,"incoming"}}) do
+                    qaClock=v[4]=="expired" and stamp-8*86400 or stamp
                     local id=GL.IdentityFromName(v[1],v[2],"Player-1-QAHIST"..i)
                     id.faction,id.race,id.class,id.level="Horde","Orc","WARRIOR",57
                     GL.Remember(id)
-                    local order=assert(GL.Bounties.Post(id.guid,id.fullName,v[3],{quota=1,group="solo",split="winner",souvenir="none",note=""}))
-                    if i==1 then GL.Bounties.Withdraw(order) else GL.Bounties.Kill(id.guid) end
+                    local amount=v[4]=="incoming" and 0 or v[3]
+                    local order=assert(GL.Bounties.Post(id.guid,id.fullName,amount,{quota=1,group="solo",split="winner",souvenir="none",note=""}))
+                    if v[4]=="incoming" then
+                        local player=mock.units.player.guid
+                        mock.units.player.guid=records[4].guid
+                        assert(GL.Bounties.Pledge(order,v[3]))
+                        mock.units.player.guid=player
+                    end
+                    if v[4]=="withdrawn" then GL.Bounties.Withdraw(order) elseif v[4]~="expired" then GL.Bounties.Kill(id.guid) end
                 end
+                qaClock=stamp
             end
             local f=GL.OpenBounties()
             f.historyTab.scripts.OnClick(f.historyTab,"LeftButton")
+            -- The history's filters: its payment views joined them when the tabs came (29/11).
+            if name=="bounty-history-filters" then f.openFilters.scripts.OnClick(f.openFilters,"LeftButton") end
             return f
         end
         -- The board's papers follow the faction (owner, 28/11): the Horde's view, then the Alliance back.

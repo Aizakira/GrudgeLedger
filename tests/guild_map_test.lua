@@ -313,9 +313,9 @@ b.GL.BountyPaymentsCheck(false)
 a.GL.BountyPaymentsCheck(false)
 local toastB = assert(b.env.GrudgeLedgerNearbyAlert, "B is told")
 assert(toastB:IsShown() and toastB.title:GetText() == "Prime à régler" and toastB.name:GetText() == "Rich Target", toastB.title:GetText())
-assert(toastB.note:GetText():find("5 PO", 1, true) and #b.sounds > soundsB, toastB.note:GetText())
+assert(toastB.note:GetText():find("5 po", 1, true) and #b.sounds > soundsB, toastB.note:GetText())
 local toastA = a.env.GrudgeLedgerNearbyAlert
-assert(toastA:IsShown() and toastA.title:GetText() == "Prime remportée" and toastA.note:GetText():find("5 PO", 1, true), toastA.title:GetText())
+assert(toastA:IsShown() and toastA.title:GetText() == "Prime remportée" and toastA.note:GetText():find("5 po", 1, true), toastA.title:GetText())
 local before = #b.m.messages
 -- 0.60.1: a banner on another subject waits while the first is on screen, then takes its place.
 b.GL.ShowStoryBanner("test:wait", "friend", "En attente", "File", "Une seconde bannière.", nil, nil, nil)

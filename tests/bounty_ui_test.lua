@@ -56,10 +56,10 @@ end
 -- Journal's three controls above it. A click on a line opens the contract.
 -- The bounties to hunt are contracts (owner's kit, 28/11): three a page, the richest in the middle.
 -- The board (owner’s kit, 28/11 evening): the richest tall on the left, two wide on the right.
-assert(f.list:IsShown() and not f.detail:IsShown() and f.count==1 and f.cards[1]:IsShown() and f.cards[1].amount:GetText()=="Prime · 1 PO")
+assert(f.list:IsShown() and not f.detail:IsShown() and f.count==1 and f.cards[1]:IsShown() and f.cards[1].amount:GetText()=="Prime · 1 po")
 assert(not f.rows[1]:IsShown() and not f.cards[2]:IsShown() and f.cards[1].kicker:GetText()=="RECHERCHÉ" and f.board:IsShown())
 assert(f.cards[1].ribbon:IsShown() and not f.cards[1].open and f.cards[1].pins[1]:IsShown() and not f.viewCycle.paper)
-assert(f.tally[1].label:GetText()=="Primes ouvertes" and f.tally[1].value:GetText()=="1" and f.tally[2].value:GetText()=="1 PO")
+assert(f.tally[1].label:GetText()=="Primes ouvertes" and f.tally[1].value:GetText()=="1" and f.tally[2].value:GetText()=="1 po")
 -- Long translations must fit the key figures' existing label column.
 do
     local label = f.tally[1].label
@@ -69,6 +69,13 @@ do
     assert(label:GetStringWidth() <= label:GetWidth() - 2, "the Spanish bounty label fits its column")
     label:SetText(previous)
     label.GetStringWidth = nil
+    local value = f.tally[3].value
+    previous = value:GetText()
+    function value:GetStringWidth() return #self:GetText() * self.font[2] * 0.5 end
+    value:SetText("13 po 1 pa 1 pc")
+    assert(value:GetStringWidth() <= value:GetWidth() - 2, "fractional currency fits the key figures' value column")
+    value:SetText(previous)
+    value.GetStringWidth = nil
 end
 assert(f.viewCycle:GetText()=="En cours · 1" and f.openFilters:GetText()=="Filtres" and f.heading:GetText()=="Primes de la guilde")
 assert(f.cards[1].lines[1]:GetText()=="0/1 victoires" and f.cards[1].lines[2]:GetText()=="Groupe · parts égales", f.cards[1].lines[2]:GetText())
@@ -78,6 +85,14 @@ local function filter(group,i)
     click(f.filterGroups[group].choices[i])
 end
 local function view(key)
+    -- In the history the payment's views are in "Filtres": the tabs by closure took the list button's place.
+    if f.tab=="history" then
+        for i,entry in ipairs(f.filterPayments.entries) do
+            if entry[1]==key then filter(4,i) end
+        end
+        assert(f.filterKey==key and not f.viewCycle:IsShown(),key)
+        return
+    end
     for _=1,6 do
         if f.filterKey==key then return end
         click(f.viewCycle)
@@ -113,7 +128,7 @@ click(f.form.publish)
 local o=f.order
 assert(o and o.target==a.guid and o.quota==3 and o.group=="party" and o.split=="equal" and o.souvenir=="screenshot")
 -- The contract: the rules as four short lines, the price on the right.
-assert(f.detail:IsShown() and not f.list:IsShown() and f.detail.price:GetText()=="120 PO" and f.detail.rewardLabel:GetText()=="Récompense totale")
+assert(f.detail:IsShown() and not f.list:IsShown() and f.detail.price:GetText()=="120 po" and f.detail.rewardLabel:GetText()=="Récompense totale")
 assert(f.detail.keys.group:GetText()=="Groupe autorisé" and f.detail.keys.split:GetText()=="Parts égales" and f.detail.keys.souvenir:GetText()=="Capture d’écran")
 assert(f.detail.rules:GetText():find("même chasseur",1,true) and f.detail.rules:GetText():find("Capture",1,true))
 assert(o.pot[o.owner]==1200000 and o.note=="Screenshot for the guild.")
@@ -126,7 +141,7 @@ now=now+60; click(f.tools.renew); assert(f.order.expires>o.expires)
 -- Typing a search goes back to the list.
 f.search:SetText("BeTa"); assert(f.count==1 and f.order.target==b.guid and f.list:IsShown() and not f.detail:IsShown())
 click(f.cards[1])
-assert(f:IsShown() and f.order.target==b.guid and f.detail.dossier:IsVisible() and f.detail.price:GetText()=="1 PO")
+assert(f:IsShown() and f.order.target==b.guid and f.detail.dossier:IsVisible() and f.detail.price:GetText()=="1 po")
 click(f.detail.face)
 assert(not f:IsShown() and GrudgeLedgerPlayerDossier:IsShown())
 local dossier=GrudgeLedgerPlayerDossier
@@ -207,7 +222,8 @@ local completed=f.order.id
 assert(f.detail.stars:IsVisible())
 click(f.detail.back)
 -- The history as a register (owner, 29/11): when, who, your part, the payment on a tinted label, the gold.
-assert(f.list:IsShown() and f.rows[1].badge:IsShown() and f.rows[1].badgeWord:GetText()~="" and f.rows[1].amount:GetText()=="1 PO")
+assert(f.list:IsShown() and f.rows[1].badge:IsShown() and f.rows[1].badgeWord:GetText()~="" and f.rows[1].amount:GetText()=="1 po")
+assert(f.rows[1].badgeWord:GetText()=="Terminée" and f.rows[1].payment:GetText()=="À envoyer", "winning is not a received payment")
 assert(f.ledgerBand:IsShown() and f.rows[1].when:GetText():find("/",1,true) and not f.rows[1].sheet:IsShown() and f.rows[1].face:IsShown())
 -- "Mon rôle" lives in the panel of filters, shown in the history only.
 filter(3,2); assert(f.count==1 and f.openFilters:GetText()=="Filtres · 1")
@@ -217,6 +233,7 @@ assert(GL.Bounties.ConfirmPayment(f.order.id,"Player-77-Helper",5000))
 f:GetScript("OnUpdate")(f,0.016)
 assert(f.count==0 and not f.detail:IsShown())
 view("transit"); assert(f.order.state=="sent" and f.count==1)
+assert(f.rows[1].badgeWord:GetText()=="Terminée" and f.rows[1].payment:GetText()=="Courrier en transit", "sent mail is not paid yet")
 click(f.rows[1]); assert(f.detail.stars:IsVisible())
 click(f.detail.back)
 view("paid"); assert(f.count==0)
@@ -233,6 +250,7 @@ assert(f.detail.kicker:GetText():find("Payée",1,true) and not f.detail.stars:Is
 mock.units.player.guid=publisher
 GL.OpenBounties(b.guid,"view"); click(f.detail.back); filter(3,3); view("paid")
 assert(f.count==1 and f.order.id==completed and not f.detail.stars:IsShown())
+assert(f.rows[1].badgeWord:GetText()=="Terminée" and f.rows[1].payment:GetText()=="Payée", "received money settles the payment")
 for i=1,8 do
     local person=add("Test"..i); assert(GL.Bounties.Post(person.guid,person.fullName,0))
 end
@@ -248,6 +266,12 @@ for _=1,2 do click(f.prev) end; assert(f.offset==0)
 filter(1,2); assert(f.count==0, "the type filter keeps bounties in gold")
 filter(1,3); assert(f.count==8)
 click(f.filters.clear); click(f.filters.close)
+-- Choosing still shows six targets, independently of the four-row history and three-card board.
+click(f.new)
+f.search:SetText("Test")
+assert(f.choosing and f.count==8 and f.rows[6]:IsShown() and f.page:GetText()=="1–6 sur 8")
+assert(not f.rows[1].paper:IsShown() and not f.rows[1].when:IsShown(), "history decorations stay off target choices")
+click(f.activeTab)
 -- Expiry moves an issued order to history. Repost keeps rules and the issuer's own pledge only.
 local fresh=f.order
 assert(fresh and fresh.state=="open"); GL.OpenBounties(a.guid,"create")
@@ -279,6 +303,65 @@ assert(f.draft.group=="party" and f.draft.split=="equal" and f.draft.souvenir=="
 click(f.form.publish)
 assert(f.order.id~=old.id and f.order.state=="open" and f.order.pot[issuer]==1200000 and not f.order.pot["Player-77-Partner"])
 assert(GL.Bounties.History()[old.id].state=="expired" and GL.Bounties.Progress(f.order)==0)
+-- Four complete archive rows, then the fifth; stamps keep the engine's payment meaning and closure date.
+do
+    local B, expected = GL.Bounties, {}
+    local nativeDate = date
+    date = function(_, timestamp) return tostring(timestamp) end
+    for i, amount in ipairs({100,0,10101,10000,1}) do
+        local target = add("ArchiveCheck"..i)
+        local id = assert(B.Post(target.guid,target.fullName,amount,{quota=1,group="party",split="winner",souvenir="none",note=""}))
+        local created = now
+        now = now + (i==1 and 7*86400+1 or 60)
+        if i==2 then B.Kill(target.guid) elseif i>2 then assert(B.Withdraw(id)) end
+        local order = assert(B.History()[id])
+        local ended = i==1 and order.expires or now
+        if i>2 then
+            assert(order.endedAt==ended and order.endedAt~=created and order.endedAt~=order.expires,
+                "History must retain the withdrawal time separately from creation and expiry")
+        end
+        expected[id] = { status=i==1 and "Expirée" or i==2 and "Terminée" or "Annulée", ended=tostring(ended), amount=amount }
+    end
+    click(f.historyTab)
+    f.search:SetText("ArchiveCheck")
+    assert(f.count==5 and f.page:GetText()=="1–4 sur 5" and f.rows[4]:IsShown() and not f.rows[5]:IsShown())
+    local first = f.rows[1].entry.id
+    local seen = {}
+    for page=1,2 do
+        for _, row in ipairs(f.rows) do
+            if row:IsShown() then
+                local id = row.entry.id
+                local want = assert(expected[id])
+                assert(not seen[id], "turning the history page must not repeat a contract")
+                seen[id] = true
+                assert(row.paper:IsShown() and row.when:GetText()==want.ended and row.badgeWord:GetText()==want.status)
+                assert(not row.amount:GetText():find("|T",1,true), "currency textures must not replace the plain amount")
+                if want.amount==0 then assert(row.amount:GetText()=="Sans or" and not row.coin:IsShown()) end
+                if want.amount==10101 then assert(row.amount:GetText()=="1 po 1 pa 1 pc" and row.coin:IsShown()) end
+            end
+        end
+        if page==1 then
+            click(f.next)
+            assert(f.offset==4 and f.page:GetText()=="5–5 sur 5" and not f.rows[2]:IsShown() and not f.next:IsEnabled())
+        end
+    end
+    for id in pairs(expected) do assert(seen[id], "every archived contract remains reachable") end
+    click(f.prev)
+    assert(f.offset==0 and f.rows[1].entry.id==first and not f.prev:IsEnabled())
+    -- The tabs by closure (ChatGPT's mockup, 29/11), counted within the search; the archives on the left.
+    local tabs=f.closureTabs
+    assert(tabs[1]:GetText()=="Tous · 5" and tabs[2]:GetText()=="Terminées · 1" and tabs[3]:GetText()=="Expirées · 1"
+        and tabs[4]:GetText()=="Annulées · 3" and not f.viewCycle:IsShown() and f.footnote:IsShown())
+    click(tabs[3]); assert(f.count==1 and f.rows[1].badgeWord:GetText()=="Expirée")
+    click(tabs[4]); assert(f.count==3 and f.rows[1].badgeWord:GetText()=="Annulée")
+    click(tabs[1]); assert(f.count==5)
+    assert(f.keyHeading:GetText()=="Archives" and f.tally[1].label:GetText()=="Contrats" and f.tally[6]:IsShown())
+    click(f.rows[1]); click(f.detail.back)
+    assert(f.rows[1].chevron:IsShown() and not f.rows[2].chevron:IsShown(), "the contract last opened keeps its mark")
+    click(f.activeTab)
+    assert(f.keyHeading:GetText()=="Chiffres clés" and not f.tally[5]:IsShown() and not tabs[1]:IsShown())
+    date = nativeDate
+end
 print("PASS bounty UI: create, target and dossier return, rules, contribution, search, paging, update, hunt finished, history, payout states and guild change")
 
 -- Owner report (0.47.0): "Créer la prime" did nothing and only said "check the contract". A
