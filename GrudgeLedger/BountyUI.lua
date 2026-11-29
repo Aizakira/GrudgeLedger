@@ -3,7 +3,7 @@
 -- the list, a bounty or the creation on the right.
 local GL = GrudgeLedger
 local UI, B = GL.UITheme, GL.Bounties
-local f, refresh, startForm, selectOrder
+local f, refresh, startForm, selectOrder, paintPreview
 local t = UI.theme
 local media="Interface\\AddOns\\GrudgeLedger\\Media\\"
 local pageSize = 6
@@ -272,6 +272,14 @@ local function setTarget(record)
 end
 -- The form shows only what the chosen kind needs: no gold for a wanted notice, no split without a
 -- group. The rules sum up in one line.
+-- Whether the amounts typed can be posted: 1 to 1 000 gold for a bounty, 1 to 99 victories.
+local function formReady()
+    local quota=tonumber(f.form.quota:GetText() or "")
+    if not quota or quota<1 or quota>99 or quota~=math.floor(quota) then return false end
+    if f.draft.kind~="gold" then return true end
+    local amount=copper(f.form.gold:GetText() or "")
+    return amount~=nil and amount>0 and amount<=1000*10000
+end
 local function syncOptions()
     local gold=f.draft.kind=="gold"
     if f.draft.group=="solo" or not gold then f.draft.split="winner" end
@@ -281,14 +289,20 @@ local function syncOptions()
     visible(f.form.goldLabel,gold)
     visible(f.form.gold,gold)
     local split=gold and f.draft.group=="party"
-    visible(f.form.splitLabel,split)
+    -- Always there, usable for a group hunt in gold only: no hole in the form (design critique, 29/11).
     for _, pair in ipairs(f.form.options) do
-        if pair.key=="split" then visible(pair.control,split) end
+        if pair.key=="split" then
+            visible(pair.control,true)
+            pair.control:SetEnabled(split)
+        end
     end
-    f.form.equal:SetEnabled(split)
+    f.form.rewardStep:SetText(gold and L("Récompense et victoires") or L("Victoires"))
     f.form.rules:SetText(huntRules(f.draft.group,f.draft.split).." "..L("Souvenir facultatif."))
     f.form.publish:SetText(gold and L("Publier la prime") or L("Publier l’avis"))
-    f.form.publish:SetEnabled(f.target~=nil)
+    f.form.publish:SetEnabled(f.target~=nil and formReady())
+    -- The gold and its unit only for a bounty in gold; the preview follows every choice.
+    visible(f.form.goldLabel,gold)
+    if paintPreview then paintPreview() end
 end
 startForm = function(record, origin)
     f.editing, f.origin, f.tab, f.repostFrom, f.viewing, f.creating = nil, origin, "active", nil, nil, true
@@ -347,6 +361,8 @@ local function publish()
 end
 -- The creation page: first what you publish (a free wanted notice or a bounty in gold), then the
 -- target, then only the choices that kind needs.
+-- A new bounty (owner, 29/11): six numbered steps on the left, and on the right, on a piece of the
+-- board, the poster exactly as the guild will see it, drawn again at every change.
 local function makeForm(host)
     local form=CreateFrame("Frame",nil,host)
     f.form=form
@@ -354,27 +370,24 @@ local function makeForm(host)
     form.options={}
     form.heading=text(form,26,18,600,30,21,nil,L("Nouvelle prime"))
     UI.journalFont(form.heading,"GameFontNormalLarge",21)
-    text(form,26,48,600,20,13,t.inkMuted,L("Choisissez ce que vous publiez à la guilde."))
-    form.free=button(form,L("Avis de recherche · gratuit"),26,80,300,function()
-        f.draft.kind="free"
-        syncOptions()
-    end,true)
-    form.gift=button(form,L("Prime en or"),338,80,300,function()
-        f.draft.kind="gold"
-        syncOptions()
-    end,true)
-    text(form,26,132,110,22,14,nil,L("Cible"))
-    form.target=text(form,140,128,360,26,17,t.ink)
-    GL.Safe(form.target.SetWordWrap,form.target,false)
-    form.change=button(form,"",510,126,128,function()
-        f.choosing=true
-        resetList()
-        refresh()
-    end,true)
-    form.goldLabel=text(form,26,174,110,22,14,nil,L("Or (PO)"))
-    form.gold=input(form,140,168,160,12,true)
-    text(form,338,174,130,22,14,nil,L("Victoires"))
-    form.quota=input(form,478,168,160,2,true)
+    text(form,26,48,600,20,13,t.inkMuted,L("Échéance 7 jours · jusqu’à 1 000 PO · une prime par cible."))
+    -- A step's heading: its number in a small red seal, its words in ink.
+    local function step(n,y,words)
+        local seal=form:CreateTexture(nil,"ARTWORK")
+        seal:SetTexture(GL.Art and GL.Art.GuildLabel)
+        seal:SetTexCoord(2/128,126/128,2/32,30/32)
+        seal:SetVertexColor(.55,.07,.06,1)
+        seal:SetPoint("TOPLEFT",26,-y)
+        seal:SetSize(20,17)
+        local number=text(form,26,y,20,17,11,{1,.94,.82},tostring(n))
+        UI.journalFont(number,"GameFontNormalLarge",11)
+        number:SetJustifyH("CENTER")
+        GL.Safe(number.SetJustifyV,number,"MIDDLE")
+        local label=text(form,52,y,294,18,13,t.ink,words)
+        UI.journalFont(label,"GameFontNormalLarge",13)
+        UI.oneLine(label)
+        return label
+    end
     local function choice(key, value, label, x, y, w)
         local c=button(form,label,x,y,w,function()
             f.draft[key]=value
@@ -383,24 +396,56 @@ local function makeForm(host)
         form.options[#form.options+1]={key=key,value=value,control=c}
         return c
     end
-    text(form,26,216,110,22,14,nil,L("Chasse"))
-    choice("group","solo",L("Hors groupe"),140,210,244)
-    choice("group","party",L("Groupe autorisé"),394,210,244)
-    form.splitLabel=text(form,26,256,110,22,14,nil,L("Partage"))
-    choice("split","winner",L("Au vainqueur"),140,250,244)
-    form.equal=choice("split","equal",L("Parts égales"),394,250,244)
+    step(1,80,L("Ce que vous publiez"))
+    form.free=button(form,L("Avis de recherche · gratuit"),26,100,158,function()
+        f.draft.kind="free"
+        syncOptions()
+    end,true)
+    form.gift=button(form,L("Prime en or"),190,100,156,function()
+        f.draft.kind="gold"
+        syncOptions()
+    end,true)
+    step(2,138,L("La cible"))
+    form.target=text(form,26,160,236,24,16,t.ink)
+    UI.journalFont(form.target,"GameFontNormalLarge",16)
+    GL.Safe(form.target.SetWordWrap,form.target,false)
+    UI.oneLine(form.target)
+    form.change=button(form,"",268,158,78,function()
+        f.choosing=true
+        resetList()
+        refresh()
+    end,true)
+    form.rewardStep=step(3,196,L("Récompense et victoires"))
+    form.goldLabel=text(form,124,222,40,20,13,t.inkMuted,L("PO"))
+    form.gold=input(form,26,216,94,12,true)
+    form.quota=input(form,190,216,48,2,true)
+    form.quotaLabel=text(form,244,222,102,20,13,t.inkMuted,L("victoires"))
+    UI.oneLine(form.quotaLabel)
+    step(4,254,L("La chasse"))
+    choice("group","solo",L("Hors groupe"),26,274,158)
+    choice("group","party",L("Groupe autorisé"),190,274,156)
+    form.splitLabel=form:CreateTexture(nil,"ARTWORK")
+    choice("split","winner",L("Au vainqueur"),26,304,158)
+    form.equal=choice("split","equal",L("Parts égales"),190,304,156)
     tip(form.equal,L("Entre le vainqueur et les membres de guilde de son groupe présents à proximité de la dernière victoire."))
-    text(form,26,296,110,22,14,nil,L("Souvenir"))
-    choice("souvenir","none",souvenirs.none,140,290,160)
-    choice("souvenir","screenshot",L("Capture"),310,290,160)
-    choice("souvenir","video",L("Vidéo"),480,290,158)
-    text(form,26,336,300,22,14,nil,L("Consigne · facultative"))
-    form.budget=text(form,410,336,228,22,12,t.inkMuted)
+    step(5,342,L("Souvenir demandé"))
+    choice("souvenir","none",souvenirs.none,26,362,104)
+    choice("souvenir","screenshot",L("Capture"),134,362,104)
+    choice("souvenir","video",L("Vidéo"),242,362,104)
+    step(6,400,L("Consigne · facultative"))
+    form.budget=text(form,196,400,150,18,11,t.inkMuted)
     form.budget:SetJustifyH("RIGHT")
-    form.note=input(form,26,360,612,100,true)
-    form.note:SetScript("OnTextChanged",function(self) showNoteBudget(self,form.budget) end)
-    form.rules=text(form,26,398,612,40,12,t.inkMuted)
-    form.cancel=button(form,L("Annuler"),26,462,160,cancelForm,true)
+    form.note=input(form,26,420,320,100,true)
+    GL.Safe(form.note.SetMaxBytes,form.note,101)
+    form.note:SetScript("OnTextChanged",function(self)
+        showNoteBudget(self,form.budget)
+        if paintPreview then paintPreview() end
+    end)
+    -- The rules in words, under the poster's preview.
+    form.rules=text(form,374,382,252,60,11,{.95,.86,.66})
+    GL.Safe(form.rules.SetWordWrap,form.rules,true)
+    GL.Safe(form.rules.SetJustifyV,form.rules,"TOP")
+    form.cancel=button(form,L("Annuler"),26,462,150,cancelForm,true)
     form.publish=button(form,L("Publier l’avis"),366,462,272,publish,true)
     UI.selectButton(form.publish,true)
     form:Hide()
@@ -668,9 +713,17 @@ local function filteredContacts(query)
         list[#list+1]=current
         seen[current.guid]=true
     end
+    local found={}
     for _,record in ipairs(GL.SearchPlayers({query=query,sort="name"})) do
-        if GL.BountyTargetEligible(record) and not seen[record.guid] then list[#list+1]=record end
+        if GL.BountyTargetEligible(record) and not seen[record.guid] then found[#found+1]=record end
     end
+    -- Those who killed you most first: the ones a bounty is for (design critique, 29/11).
+    local function deaths(r) return r.pvp and r.pvp.deaths or 0 end
+    table.sort(found,function(x,y)
+        if deaths(x)~=deaths(y) then return deaths(x)>deaths(y) end
+        return (x.fullName or "")<(y.fullName or "")
+    end)
+    for _,record in ipairs(found) do list[#list+1]=record end
     return list
 end
 local function currentOrders()
@@ -716,6 +769,20 @@ local function paintTally()
         cell.tab,cell.view=line[3],line[4]
         if (i==3 or i==4) and line[2]~="0" then cell.value:SetTextColor(.91,.77,.48) else cell.value:SetTextColor(unpack(t.paper)) end
     end
+end
+-- Where an ended bounty stands for you, as a colour: paid green, gold to receive, gold to send red,
+-- mail on its way blue, waiting ochre, ended without gold brown, withdrawn or expired grey.
+local SETTLED = { paid = { 0.26, 0.42, 0.22 }, incoming = { 0.70, 0.50, 0.08 }, due = { 0.70, 0.24, 0.12 },
+    transit = { 0.30, 0.36, 0.48 }, waiting = { 0.50, 0.44, 0.32 }, done = { 0.48, 0.34, 0.20 }, gone = { 0.33, 0.35, 0.38 } }
+local function settledOf(o, a)
+    if o.state == "withdrawn" or o.state == "expired" or o.state == "superseded" or o.supersededBy then return "gone" end
+    if not (o.winner or o.priorWinner) then return "waiting" end
+    if a.amount == 0 then return "done" end
+    if a.remaining == 0 then return "paid" end
+    if a.due > 0 then return "due" end
+    if a.incoming > 0 then return "incoming" end
+    if a.transit == a.remaining then return "transit" end
+    return "waiting"
 end
 local function kindOf(o)
     return total(o)>0 and "gold" or "free"
@@ -1068,7 +1135,8 @@ local function layCard(c, o, spot, faction, first)
         lay(c, c.owner, rx, bottom - ownerH, rw, ownerH)
     end
     local pot = total(o)
-    c.amount:SetText(gold and L("Prime · %s"):format(money(pot)) or L("Avis sans or"))
+    -- A bounty in gold whose amount is still to type, in the new bounty's preview.
+    c.amount:SetText(gold and L("Prime · %s"):format(money(pot)) or o.goldToCome and L("Prime · %s"):format("?") or L("Avis sans or"))
     GL.Safe(c.cartouche.SetDesaturated, c.cartouche, not gold)
     GL.PaintBookPortrait(c.face, contact(o.target) or { guid = o.target, fullName = o.name })
     for i, line in ipairs(cardLines(o)) do c.lines[i]:SetText(line) end
@@ -1106,6 +1174,70 @@ local function paintCards(list)
             c:Hide()
         end
     end
+end
+-- The new bounty's preview: a piece of the board and the poster on it, as the guild will see it.
+local function makePreview(form)
+    local board=CreateFrame("Frame",nil,form)
+    board:SetPoint("TOPLEFT",362,-78)
+    board:SetSize(276,374)
+    board.wood=board:CreateTexture(nil,"BACKGROUND")
+    board.wood:SetAllPoints()
+    board.wood:SetTexture(BOARD.."Bois")
+    board.wood:SetTexCoord(.2,.6,.1,.9)
+    board.edge=board:CreateTexture(nil,"BACKGROUND",nil,-1)
+    board.edge:SetPoint("TOPLEFT",-1,1)
+    board.edge:SetPoint("BOTTOMRIGHT",1,-1)
+    board.edge:SetColorTexture(.31,.20,.10,1)
+    board.wood:SetDrawLayer("BACKGROUND",1)
+    board.title=text(board,0,8,276,20,14,{.98,.90,.70},L("Aperçu sur le tableau"))
+    UI.journalFont(board.title,"GameFontNormalLarge",14)
+    board.title:SetJustifyH("CENTER")
+    UI.oneLine(board.title)
+    board.hint=text(board,10,30,256,16,11,{.85,.76,.58},L("Ainsi la verront les membres de la guilde."))
+    board.hint:SetJustifyH("CENTER")
+    UI.oneLine(board.hint)
+    board.card=makeCard(CreateFrame("Frame",nil,board))
+    -- Only a look: a click on the preview does nothing.
+    board.card:SetScript("OnClick",nil)
+    board.card.face:SetScript("OnClick",nil)
+    board.card.sheet:Hide()
+    -- Where it will go: the richest of a page shows tall, on the left.
+    board.place=text(board,14,300,248,60,11,{.80,.70,.52},L("Sur le tableau, la prime la plus riche de chaque page s’affiche en grand, à gauche."))
+    GL.Safe(board.place.SetWordWrap,board.place,true)
+    GL.Safe(board.place.SetJustifyV,board.place,"TOP")
+    form.preview=board
+    -- The gold and the victories show on the poster as they are typed.
+    for _,field in ipairs({form.gold,form.quota}) do
+        field:SetScript("OnTextChanged",function()
+            if paintPreview then paintPreview() end
+            if f.target then f.form.publish:SetEnabled(formReady()) end
+        end)
+    end
+    -- The rules in words, under the poster, on the board itself (a text of the form would lie under the wood).
+    form.rules:Hide()
+    form.rules=text(board,14,226,248,62,12,{.95,.86,.66})
+    GL.Safe(form.rules.SetWordWrap,form.rules,true)
+    GL.Safe(form.rules.SetJustifyV,form.rules,"TOP")
+end
+paintPreview=function()
+    local form=f and f.form
+    local board=form and form.preview
+    if not board or not f.draft then return end
+    local me=mine()
+    local gold=f.draft.kind=="gold" and copper(form.gold:GetText() or "") or 0
+    local o={ id="preview", target=f.target and f.target.guid or "", name=f.target and (f.target.fullName or f.target.name) or L("Aucune cible choisie"),
+        owner=me, pot=gold>0 and { [me or "me"]=gold } or {}, quota=tonumber(form.quota:GetText()) or 1, group=f.draft.group,
+        goldToCome=f.draft.kind=="gold" and gold==0,
+        split=f.draft.split, souvenir=f.draft.souvenir, expires=GL.Now()+7*86400, note=form.note:GetText() }
+    local faction=GL.Clean(GL.Safe(UnitFactionGroup,"player"),"string")=="Horde" and "Horde" or "Alliance"
+    local c=board.card
+    layCard(c,o,{ w=330, turn=-1.2 },faction,false)
+    c:SetScale(.82)
+    c:ClearAllPoints()
+    c:SetPoint("TOP",board,"TOP",0,-72)
+    GL.Safe(c.SetFrameLevel,c,(GL.Safe(board.GetFrameLevel,board) or 1)+3)
+    c.sheet:Hide()
+    c:Show()
 end
 refresh=function()
     if not f or not f:IsShown() then return end
@@ -1240,7 +1372,7 @@ refresh=function()
     UI.selectButton(f.new,creating)
     f.heading:SetText(choosing and L("Choisir la cible") or f.tab=="history" and L("Historique") or L("Primes de la guilde"))
     f.lead:SetText(choosing and L("Les adversaires de votre carnet. Un clic choisit la cible.")
-        or f.tab=="history" and L("Les primes terminées qui vous concernent, et leur règlement.")
+        or f.tab=="history" and L("Un clic ouvre le contrat, le portrait la fiche du joueur.")
         or L("Cliquez sur un contrat pour l’ouvrir, sur un portrait pour la fiche du joueur."))
     visible(f.viewCycle,not choosing)
     visible(f.openFilters,not choosing)
@@ -1259,15 +1391,41 @@ refresh=function()
             c:Hide()
         end
     end
+    local ledger=listing and not cards and not choosing and f.tab=="history"
+    visible(f.ledgerBand,ledger)
+    for _,h in ipairs(f.ledgerHeads) do visible(h,ledger) end
     for i,row in ipairs(f.rows) do
         local e=listing and not cards and list[i+f.offset]
         row.entry=e or nil
         visible(row,e~=nil and e~=false)
+        -- The register sits under its heads; the other lists start higher.
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT",26,-((ledger and 126 or 108)+(i-1)*56))
+        row.raceIcon:ClearAllPoints()
+        row.raceIcon:SetPoint("TOPLEFT",ledger and 78 or 2,-7)
+        row.classIcon:ClearAllPoints()
+        row.classIcon:SetPoint("TOPLEFT",ledger and 104 or 28,-33)
+        row.face:ClearAllPoints()
+        row.face:SetPoint("TOPLEFT",row.raceIcon,"TOPLEFT",-1,1)
+        for _,piece in ipairs({row.title,row.meta}) do
+            piece:ClearAllPoints()
+            piece:SetPoint("TOPLEFT",ledger and 126 or 54,piece==row.title and -7 or -29)
+            piece:SetWidth(ledger and 186 or (piece==row.title and 300 or 320))
+        end
+        -- Right-aligned at the row's end in the register and in the list of targets (clear of the label).
+        local wide=ledger or choosing
+        row.amount:ClearAllPoints()
+        row.amount:SetPoint("TOPLEFT",wide and 470 or 380,wide and (choosing and -19 or -15) or -14)
+        row.amount:SetWidth(wide and 138 or 126)
+        visible(row.when,ledger)
+        visible(row.badge,ledger)
+        visible(row.badgeWord,ledger)
+        visible(row.face,ledger)
         if e then
             local a=not choosing and f.tab=="history" and account(e,mine())
             local gold=a and a.remaining>0
-            visible(row.stars,gold)
-            visible(row.gold,gold)
+            visible(row.stars,gold and not ledger)
+            visible(row.gold,gold and not ledger)
             local id=choosing and e.guid or e.target
             local r=choosing and e or contact(id) or {guid=id,fullName=e.name}
             GL.PaintBookPortrait(row,r)
@@ -1275,17 +1433,67 @@ refresh=function()
             local _,class,_,level=targetInfo(r)
             if choosing then
                 row.meta:SetText((level and (L("Niv. ")..level.." · ") or "")..UI.plain(class))
-                row.amount:SetText("")
+                -- What you lived with them, and whether the guild already hunts them: a target with a
+                -- bounty open cannot be chosen again (it was refused only at "Publier").
+                local pvp=r.pvp or {}
+                local deaths,kills=pvp.deaths or 0,pvp.kills or 0
+                row.amount:SetText((deaths==1 and L("%d mort") or L("%d morts")):format(deaths).." · "
+                    ..(kills==1 and L("%d victoire") or L("%d victoires")):format(kills))
+                row.amount:SetTextColor(unpack(t.inkMuted))
+                UI.journalFont(row.amount,"GameFontHighlight",12)
+                local open=B.OpenFor(id)~=nil
+                row.open=open
+                visible(row.badge,open)
+                visible(row.badgeWord,open)
+                if open then
+                    row.badgeWord:SetText(L("Prime ouverte"))
+                    row.badge:ClearAllPoints()
+                    row.badge:SetPoint("LEFT",row,"TOPLEFT",318,-27)
+                    row.badge:SetSize(112,22)
+                    row.badge:SetVertexColor(.62,.16,.12)
+                    row.badgeWord:ClearAllPoints()
+                    row.badgeWord:SetPoint("CENTER",row.badge,"CENTER",0,0)
+                    row.badgeWord:SetSize(102,20)
+                end
+                row:SetEnabled(not open)
+                row:SetAlpha(open and .55 or 1)
             elseif a then
-                row.meta:SetText(a.role.." · "..a.status)
+                -- The register: when it ended, who, your part, where the payment stands, the gold.
+                local final=e.winner or e.priorWinner
+                -- A bounty withdrawn or expired ended when it did, never on its deadline still to come.
+                local ended=final and final.time or e.endedAt or (e.expires and e.expires<=GL.Now() and e.expires) or e.at
+                row.when:SetText(ended and GL.Safe(date,"%d/%m/%y",ended) or "—")
+                row.meta:SetText(a.role)
+                local state=settledOf(e,a)
+                row.badgeWord:SetWidth(300)
+                row.badgeWord:SetText(a.status or "")
+                local bw=math.min(146,math.floor((GL.Safe(row.badgeWord.GetStringWidth,row.badgeWord) or 80)+22))
+                row.badge:ClearAllPoints()
+                row.badge:SetPoint("LEFT",row,"TOPLEFT",318,-27)
+                row.badge:SetSize(bw,22)
+                row.badge:SetVertexColor(unpack(SETTLED[state]))
+                row.badgeWord:ClearAllPoints()
+                row.badgeWord:SetPoint("CENTER",row.badge,"CENTER",0,0)
+                row.badgeWord:SetSize(bw-10,20)
                 row.amount:SetText(total(e)>0 and money(total(e)) or L("Avis"))
+                row.amount:SetTextColor(unpack((state=="gone" or state=="done") and t.inkMuted or t.ink))
+                UI.journalFont(row.amount,"GameFontHighlight",17)
             else
                 local parts={L("%d/%d victoires"):format(B.Progress(e),e.quota or 1),groupNames[e.group] or groupNames.party,
                     L("échéance %s"):format(GL.Safe(date,"%d/%m",e.expires) or "—")}
                 row.meta:SetText(table.concat(parts," · "))
                 row.amount:SetText(total(e)>0 and money(total(e)) or L("Avis"))
             end
-            visible(row.sheet,not choosing)
+            -- In the register, the portrait opens the sheet; the button stays for the other lists.
+            visible(row.sheet,not choosing and not ledger)
+            if not ledger and not choosing then
+                row.amount:SetTextColor(unpack(t.red))
+                UI.journalFont(row.amount,"GameFontHighlight",17)
+            end
+            if not choosing then
+                row:SetEnabled(true)
+                row:SetAlpha(1)
+            end
             visible(row.selected,choosing and f.target and f.target.guid==id)
         end
     end
@@ -1439,6 +1647,23 @@ local function build()
         GL.Safe(row.meta.SetWordWrap,row.meta,false)
         row.amount=text(row,380,14,126,24,17,t.red)
         row.amount:SetJustifyH("RIGHT")
+        -- The history's own pieces (owner, 29/11: a register like the guild's journal): when it
+        -- ended, the state of payment on a tinted label, the portrait that opens the sheet.
+        row.when=text(row,0,18,72,18,11,t.inkMuted)
+        row.badge=row:CreateTexture(nil,"ARTWORK")
+        row.badge:SetTexture(GL.Art and GL.Art.GuildLabel)
+        row.badge:SetTexCoord(2/128,126/128,2/32,30/32)
+        row.badgeWord=text(row,0,0,140,20,11,{1,.94,.82})
+        UI.journalFont(row.badgeWord,"GameFontNormalLarge",11)
+        row.badgeWord:SetJustifyH("CENTER")
+        GL.Safe(row.badgeWord.SetJustifyV,row.badgeWord,"MIDDLE")
+        UI.oneLine(row.badgeWord)
+        row.face=CreateFrame("Button",nil,row)
+        row.face:SetSize(42,42)
+        row.face:SetScript("OnClick",function()
+            local e=row.entry
+            if e and e.target then showDossier(e.target,e.name) end
+        end)
         row.sheet=button(row,L("Fiche"),516,13,96,function()
             local e=row.entry
             if e then showDossier(e.target,e.name) end
@@ -1446,6 +1671,7 @@ local function build()
         row:SetScript("OnClick",function(self)
             if not self.entry then return end
             if f.creating then
+                if self.open then return end
                 setTarget(self.entry)
                 f.choosing=nil
                 syncOptions()
@@ -1456,6 +1682,19 @@ local function build()
             end
         end)
         f.rows[i]=row
+    end
+    -- The history's register (owner, 29/11): its column heads over a ruled band, like the guild's journal.
+    f.ledgerBand=list:CreateTexture(nil,"BORDER")
+    f.ledgerBand:SetPoint("TOPLEFT",26,-104)
+    f.ledgerBand:SetSize(612,20)
+    f.ledgerBand:SetColorTexture(.44,.28,.13,.16)
+    f.ledgerHeads={}
+    for i,head in ipairs({{L("Clôture"),2,72},{L("Cible et rôle"),76,230},{L("Règlement"),318,150},{L("Prime"),470,140}}) do
+        local h=text(list,26+head[2],107,head[3],16,12,t.inkMuted,head[1])
+        UI.journalFont(h,"GameFontNormalLarge",12)
+        if i==4 then h:SetJustifyH("RIGHT") end
+        UI.oneLine(h)
+        f.ledgerHeads[i]=h
     end
     f.empty=text(list,26,124,612,60,14,t.inkMuted)
     -- The board (owner's kit, 28/11): dark wood over the whole page, the iron posts on it, the
@@ -1555,6 +1794,7 @@ local function build()
     f.filters.close=UI.button(f.filters,L("Fermer"),211,-248,65,function() f.filters:Hide() end,nil,true)
     f.filters:Hide()
     makeForm(host)
+    makePreview(f.form)
     makeDetail(host)
     f.feedback=text(f,252,649,640,21,12,t.ink)
     f.search:SetScript("OnTextChanged",function(self)

@@ -435,6 +435,9 @@ function QA.capture(name)
     if name:find("^dossier%-") or name:find("^bounty%-") then
         local guid=dossierExample()
         mock.units.player.guild="Les Veilleurs de l'Aube"
+        -- The player's own faction back first: the Horde's view leaves the player in the Horde, and the
+        -- example targets of the Horde would then be allies, refused.
+        if GL.qaFaction then UnitFactionGroup = GL.qaFaction end
         if name=="bounty-target" then return GL.OpenBounties(nil,"create") end
         if name=="bounty-history" then
             local target=records[3]
@@ -447,6 +450,23 @@ function QA.capture(name)
                 GL.Bounties.Kill(target.guid)
             end
             return GL.OpenBounties(target.guid,"view")
+        end
+        if name=="bounty-history-list" then
+            -- The history as a list: the contract above, then two more ended ones (example names): one
+            -- withdrawn, one won without gold.
+            if not QA.historyMore then
+                QA.historyMore=true
+                for i,v in ipairs({{"Ulfgar","Pierrefendue",450000},{"Sorgha","Lamesourde",0}}) do
+                    local id=GL.IdentityFromName(v[1],v[2],"Player-1-QAHIST"..i)
+                    id.faction,id.race,id.class,id.level="Horde","Orc","WARRIOR",57
+                    GL.Remember(id)
+                    local order=assert(GL.Bounties.Post(id.guid,id.fullName,v[3],{quota=1,group="solo",split="winner",souvenir="none",note=""}))
+                    if i==1 then GL.Bounties.Withdraw(order) else GL.Bounties.Kill(id.guid) end
+                end
+            end
+            local f=GL.OpenBounties()
+            f.historyTab.scripts.OnClick(f.historyTab,"LeftButton")
+            return f
         end
         -- The board's papers follow the faction (owner, 28/11): the Horde's view, then the Alliance back.
         GL.qaFaction = GL.qaFaction or UnitFactionGroup

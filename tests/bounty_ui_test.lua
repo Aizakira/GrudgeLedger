@@ -94,10 +94,12 @@ assert(f.count==1 and f.rows[1].raceIcon and not f.target)
 click(f.rows[1])
 assert(not GrudgeLedgerPlayerDossier and f.form:IsVisible() and not f.list:IsShown())
 assert(f.target.guid==a.guid and f.form.quota:GetText()=="1" and f.form.target:GetText()=="Alpha Example")
--- A free wanted notice is the first choice: no gold, no split. The bounty in gold shows them.
-assert(f.draft.kind=="free" and not f.form.gold:IsShown() and not f.form.equal:IsShown() and f.form.publish:GetText()=="Publier l’avis")
+-- A free wanted notice is the first choice: no gold, the split shown but not usable (design
+-- critique, 29/11: no hole in the form). The bounty in gold shows the gold; a group hunt the split.
+assert(f.draft.kind=="free" and not f.form.gold:IsShown() and f.form.equal:IsShown() and not f.form.equal:IsEnabled())
+assert(f.form.publish:GetText()=="Publier l’avis" and f.form.rewardStep:GetText()=="Victoires")
 click(f.form.gift)
-assert(f.form.gold:IsShown() and f.form.publish:GetText()=="Publier la prime" and not f.form.equal:IsShown())
+assert(f.form.gold:IsShown() and f.form.publish:GetText()=="Publier la prime" and not f.form.equal:IsEnabled())
 f.form.gold:SetText("120"); f.form.quota:SetText("3"); f.form.note:SetText("Screenshot for the guild.")
 for _,pair in ipairs(f.form.options) do
     if pair.value=="party" or pair.value=="equal" or pair.value=="screenshot" then click(pair.control) end
@@ -148,11 +150,17 @@ assert(not f.detail:IsShown())
 click(f.new)
 f.search:SetText("Alpha")
 assert(f.count==1)
-click(f.rows[1]); assert(f.target.guid==a.guid)
+-- A target the guild already hunts is shown, marked, and cannot be chosen again (design critique, 29/11).
+assert(f.rows[1].open and not f.rows[1]:IsEnabled() and f.rows[1].badgeWord:GetText()=="Prime ouverte")
+assert(f.rows[1].amount:GetText():find("morts",1,true))
+-- From its contract, the same target can be chosen: "Publier" waits for a valid amount, and the
+-- engine still refuses a second bounty.
+GL.OpenBounties(a.guid,"create"); assert(f.target.guid==a.guid)
 click(f.form.gift)
-f.form.gold:SetText("1"); f.form.quota:SetText("100"); click(f.form.publish)
-assert(f.form:IsShown() and f.feedback:GetText():find("99",1,true))
-f.form.quota:SetText("1"); click(f.form.publish)
+assert(not f.form.publish:IsEnabled(), "no gold typed yet")
+f.form.gold:SetText("1"); f.form.quota:SetText("100")
+assert(not f.form.publish:IsEnabled(), "100 victories are too many")
+f.form.quota:SetText("1"); assert(f.form.publish:IsEnabled()); click(f.form.publish)
 assert(f.form:IsShown() and f.feedback:GetText():find("déjà",1,true))
 click(f.form.cancel)
 GL.OpenBounties(a.guid,"view"); click(f.tools.withdraw); click(f.editor.cancel)
@@ -197,7 +205,9 @@ assert(f.detail.people[2].guid=="Player-77-Helper" and f.detail.payment:GetText(
 local completed=f.order.id
 assert(f.detail.stars:IsVisible())
 click(f.detail.back)
-assert(f.list:IsShown() and f.rows[1].gold:IsShown() and f.rows[1].amount:GetText()=="1 PO")
+-- The history as a register (owner, 29/11): when, who, your part, the payment on a tinted label, the gold.
+assert(f.list:IsShown() and f.rows[1].badge:IsShown() and f.rows[1].badgeWord:GetText()~="" and f.rows[1].amount:GetText()=="1 PO")
+assert(f.ledgerBand:IsShown() and f.rows[1].when:GetText():find("/",1,true) and not f.rows[1].sheet:IsShown() and f.rows[1].face:IsShown())
 -- "Mon rôle" lives in the panel of filters, shown in the history only.
 filter(3,2); assert(f.count==1 and f.openFilters:GetText()=="Filtres · 1")
 filter(3,3); assert(f.count==2)
