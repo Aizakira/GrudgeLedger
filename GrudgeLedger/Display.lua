@@ -1037,8 +1037,8 @@ GL.On("GUILD_SIGHTING", guildSighting)
 -- are invented and nothing is written: not the journal, not the guild, not the bounties. The alerts
 -- about a player use the preview's frame (the same frame, never checked against the journal); the
 -- banners, the real one.
-D.TestKinds = { "ennemi", "mefiance", "ami", "prime", "tueur", "reperage", "aide", "signal", "revanche", "groupe",
-    "gagnee", "regler" }
+D.TestKinds = { "ennemi", "mefiance", "ami", "prime", "tueur", "reperage", "aide", "signal", "revanche", "compte",
+    "groupe", "gagnee", "paiement", "regler" }
 local ENEMY, FRIEND, MEMBER = "Bastian Griseforge", "Célestine Longuebrise", "Thalya"
 local function sides()
     local mine = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string") == "Horde" and "Horde" or "Alliance"
@@ -1096,6 +1096,19 @@ local tests = {
     revanche = function()
         banner("test:revenge", "enemy", L("Revanche"), ENEMY, L("Dette de %d ramenée à %d."):format(3, 2), nil, nil, nil, nil, select(2, sides()))
         return "story"
+    end,
+    -- A debt wiped out: "Compte réglé" (owner, 29/11: every notification has its test).
+    compte = function()
+        banner("test:settled", "friend", L("Compte réglé"), ENEMY, L("Sa dette de %d est effacée."):format(3), nil, nil, nil, nil,
+            select(2, sides()))
+        return "story"
+    end,
+    -- Gold sent to you for a bounty: the mail waits at the mailbox.
+    paiement = function()
+        banner("test:sent", "friend", L("Paiement envoyé"), ENEMY,
+            L("De l’or vous a été envoyé pour la prime sur %s. Le courrier vous attend à la boîte aux lettres."):format(ENEMY),
+            L("Clic : la prime  •  clic droit : fermer"), nil, "wanted", nil, select(2, sides()))
+        return "bounty"
     end,
     groupe = function()
         banner("test:group", "friend", L("Bon groupe"), FRIEND, L("%d min en groupe avec vous."):format(42),

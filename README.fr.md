@@ -367,7 +367,7 @@ Quelques commandes facultatives, également utilisables dans une macro :
 /gl test ennemi
 ```
 
-`/gl test` affiche chaque alerte telle qu'en jeu, avec son son, sur des joueurs inventés : rien n'est enregistré. `/gl test` seul liste les douze alertes, `/gl test tout` les enchaîne toutes les 9 secondes.
+`/gl test` affiche chaque alerte telle qu'en jeu, avec son son, sur des joueurs inventés : rien n'est enregistré. `/gl test` seul liste les quatorze alertes, `/gl test tout` les enchaîne toutes les 9 secondes.
 
 Les actions concernent le joueur ciblé. Le [guide complet](GrudgeLedger/README.txt) détaille les classements, les corrections et les sauvegardes.
 

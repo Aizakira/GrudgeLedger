@@ -642,7 +642,7 @@ COMMANDES (FACULTATIVES, UTILISABLES DANS UNE MACRO)
 /gl reperage                active barres de noms, icônes et couleurs, hors combat
 /gl debug                   ouvre le diagnostic copiable (également dans Réglages)
 /gl test ennemi             affiche une alerte telle qu'en jeu, avec son son (joueurs inventés,
-                            rien n'est enregistré) ; /gl test liste les douze, /gl test tout les enchaîne
+                            rien n'est enregistré) ; /gl test liste les quatorze, /gl test tout les enchaîne
 /grudges                    alias de /gl
 
 CODE ET DONNÉES SÉPARÉS

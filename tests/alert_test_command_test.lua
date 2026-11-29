@@ -18,8 +18,8 @@ local expected = {
     { "ami", false, "Ami à proximité", 2 }, { "prime", false, "Cible de prime à proximité", 3 },
     { "tueur", true, "Tueur de guilde", 5 }, { "reperage", false, "Repéré par la guilde · Ennemi", 1 },
     { "aide", false, "Appel à l’aide de Thalya", 1 }, { "signal", false, "Signal indirect · Ennemi", 4 },
-    { "revanche", true, "Revanche", 6 }, { "groupe", true, "Bon groupe", nil },
-    { "gagnee", true, "Prime remportée", 3 }, { "regler", true, "Prime à régler", 3 },
+    { "revanche", true, "Revanche", 6 }, { "compte", true, "Compte réglé", 6 }, { "groupe", true, "Bon groupe", nil },
+    { "gagnee", true, "Prime remportée", 3 }, { "paiement", true, "Paiement envoyé", 3 }, { "regler", true, "Prime à régler", 3 },
 }
 assert(#expected == #GL.Display.TestKinds, "one test per alert")
 for i, case in ipairs(expected) do
