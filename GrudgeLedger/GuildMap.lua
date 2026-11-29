@@ -303,6 +303,9 @@ function M.Fight(kind, target, name)
     GL.Transport.Send(s, message(me, text))
     return true
 end
+-- A death whose killing blow is unknown (Tracker.lua): the guild's journal only, under the attacker
+-- who hurt you most (owner, 29/11).
+GL.On("GUILD_DEATH", function(target, name) M.Fight("d", target, name) end)
 -- A guild message about fights. The sender is a member of the roster, checked by the caller.
 -- A fight heard from its own author is trusted as theirs. A fight passed on by another member
 -- ("relay") is guild testimony, like every relay: it fills the map of a member who was away, and

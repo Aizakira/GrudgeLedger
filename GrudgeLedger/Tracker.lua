@@ -1014,6 +1014,27 @@ local function resolveDeath(flush)
         local recorded = GL.RecordPvP(identity, "death", "confirmed", evidence, death.id, combatSnapshot(death.fight, identity, viaPet),
             combatReport(death.fight, identity.guid or identity.key, death.recap), confirmed == true)
         if recorded and confirmed then GL.Emit("BOUNTY_DEATH",identity.guid,identity.fullName) end
+        if recorded then death.recorded = true end
+        end
+    end
+    -- Without a known killing blow the death still reaches the guild's journal (owner, 29/11: "les
+    -- derniers trucs qui m'ont tué" were missing), under the attacker who hurt you most. Never the
+    -- bounties: a notice or a claim on a guess would accuse the wrong player. A killing blow known
+    -- a moment later (just below) goes instead, once.
+    if not lethal and death.recorded then
+        local best, most, latest
+        for _, identity in pairs(participants) do
+            local enemy = death.fight.enemies[identity.key]
+            local hurt, at = enemy and enemy.damage or 0, enemy and enemy.damageAt or 0
+            if identity.guid and (not best or hurt > most or hurt == most and (at > latest or at == latest and identity.guid < best.guid)) then
+                best, most, latest = identity, hurt, at
+            end
+        end
+        if best then
+            local function share()
+                if not death.killerKnown then GL.Emit("GUILD_DEATH", best.guid, best.fullName) end
+            end
+            if C_Timer and type(C_Timer.After) == "function" then C_Timer.After(2.5, share) else share() end
         end
     end
 end
@@ -1025,7 +1046,10 @@ function T.OnDeath(confirmed, viaPet)
             local recorded = GL.RecordPvP(confirmed, "death", "confirmed", viaPet and "Le familier de ce joueur vous a porté le coup fatal." or "Dégâts létaux explicitement attribués à ce joueur.",
                 resolvedDeath.id, combatSnapshot(resolvedDeath.fight, confirmed, viaPet),
                 combatReport(resolvedDeath.fight, confirmed.guid or confirmed.key, resolvedDeath.recap), true)
-            if recorded then GL.Emit("BOUNTY_DEATH",confirmed.guid,confirmed.fullName) end
+            if recorded then
+                resolvedDeath.killerKnown = true
+                GL.Emit("BOUNTY_DEATH",confirmed.guid,confirmed.fullName)
+            end
         end
         return
     end
@@ -1188,6 +1212,10 @@ function T.OnCombatLog(...)
             end
             local enemy = f.enemies[identity.key] or { identity = identity }
             enemy.damageAt = GL.Now()
+            -- How much each one hurt you: without a known killing blow, the guild's journal names the
+            -- one who hurt you most (owner, 29/11).
+            local hurt = GL.Clean(args[sub == "SWING_DAMAGE" and 12 or 15], "number")
+            if hurt and hurt > 0 and hurt < math.huge then enemy.damage = (enemy.damage or 0) + hurt end
             f.enemies[identity.key] = enemy
         end
         -- ponytail: once incoming damage is logged, use its explicit source for this
