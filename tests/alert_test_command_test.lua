@@ -34,6 +34,27 @@ for i, case in ipairs(expected) do
     else assert(#sounds == heard, case[1] .. ": no sound, as in play") end
     assert(printed[#printed]:find(case[1], 1, true), case[1] .. ": told in the chat")
 end
+-- The frame of the player's faction (ChatGPT's kit v1, 29/11): the enemy's the other side's, the
+-- friend's yours; your deaths and the bounty on the line under the guild.
+local mine = UnitFactionGroup("player") == "Horde" and "Horde" or "Alliance"
+local other = mine == "Horde" and "Alliance" or "Horde"
+SlashCmdList.GRUDGELEDGER("test ennemi")
+local alertFrame = GrudgeLedgerAlertPreview
+assert(alertFrame.dressed == other and alertFrame.art:IsShown() and alertFrame.summary:GetText():find("Vos morts : 3", 1, true))
+assert(alertFrame.guild:IsShown() and alertFrame.guild:GetText() == "<Les Crocs du Couchant>" and alertFrame.name:GetText() == "Bastian Griseforge")
+SlashCmdList.GRUDGELEDGER("test ami")
+assert(GrudgeLedgerAlertPreview.dressed == mine)
+SlashCmdList.GRUDGELEDGER("test prime")
+assert(GrudgeLedgerAlertPreview.summary:GetText():find("Prime active : 50 po", 1, true), GrudgeLedgerAlertPreview.summary:GetText())
+SlashCmdList.GRUDGELEDGER("test gagnee")
+assert(GrudgeLedgerNearbyAlert.dressed == other and GrudgeLedgerNearbyAlert:GetHeight() == 104)
+-- A banner about gold with no player, and the settings' preview: the plain frame.
+GrudgeLedgerNearbyAlert:Hide()
+GL.ShowStoryBanner("bounty:received", "friend", "Paiement envoyé", "Primes", "Une note.")
+assert(GrudgeLedgerNearbyAlert:IsShown() and not GrudgeLedgerNearbyAlert.dressed and GrudgeLedgerNearbyAlert:GetHeight() == 112)
+GrudgeLedgerNearbyAlert:Hide()
+GrudgeLedgerAlertPreview:Hide()
+assert(GL.Display.PreviewAlert("enemy") and not GrudgeLedgerAlertPreview.dressed and not GrudgeLedgerAlertPreview.art:IsShown())
 -- The bounty's alert says what the guild offers; the killer's "Rechercher" posts nothing.
 SlashCmdList.GRUDGELEDGER("test prime")
 assert(GrudgeLedgerAlertPreview.note:GetText():find("50 po", 1, true), GrudgeLedgerAlertPreview.note:GetText())

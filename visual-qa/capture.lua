@@ -955,6 +955,14 @@ function QA.capture(name)
         mock.units.target = { name = "Alexandrine", surname = "de-la-Vallée-des-Brumes-Éternelles", guid = "Player-1-qa-long", guild = guild }
         GL.Display.OnEvent(nil, "PLAYER_TARGET_CHANGED")
         return GrudgeLedgerNearbyAlert
+    elseif name == "alert-frame-enemy" or name == "alert-frame-friend" then
+        -- The frames by faction (ChatGPT's kit v1, 29/11), through /gl test: the enemy's the other
+        -- side's, the friend's yours.
+        SlashCmdList.GRUDGELEDGER(name == "alert-frame-enemy" and "test prime" or "test ami")
+        return GrudgeLedgerAlertPreview
+    elseif name == "alert-frame-killer" then
+        SlashCmdList.GRUDGELEDGER("test tueur")
+        return GrudgeLedgerNearbyAlert
     end
 end
 function QA.snapshot(root)

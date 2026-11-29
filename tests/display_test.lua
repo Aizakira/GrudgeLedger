@@ -180,8 +180,12 @@ assert(marker.anchor[2] == font and marker.ignoreParentAlpha and marker.ignorePa
 local toast = assert(GrudgeLedgerNearbyAlert)
 assert(toast.shown and toast.name.text == "Alex One" and toast.note.text == "Super donjon ensemble")
 assert(toast.icon.texture:find("RelationFriend") and toast.icon.vertex[1] == 1 and toast.icon.vertex[2] == 1 and toast.icon.vertex[3] == 1)
-assert(toast.width == 416 and toast.height == 112 and toast.clipsChildren)
-for _, text in ipairs({ toast.title, toast.name, toast.note, toast.hint }) do
+-- A player whose faction is known wears its frame (ChatGPT's kit v1, 29/11): 416 x 104, the guild and
+-- the summary on lines of their own, the note and the clicks in the tooltip; otherwise the plain one.
+local dressed = toast.dressed ~= nil
+assert(toast.width == 416 and toast.height == (dressed and 104 or 112) and toast.clipsChildren)
+assert(not dressed or (toast.art.shown and toast.art.texture:find("Alerte", 1, true) and toast.summary.shown and not toast.note.shown))
+for _, text in ipairs(dressed and { toast.title, toast.name, toast.guild, toast.summary } or { toast.title, toast.name, toast.note, toast.hint }) do
     assert(text.anchor[2] + text.width <= toast.width - 12)
     assert(-text.anchor[3] + text.height <= toast.height - 3)
     assert(text.justifyV == "TOP" and text.nonSpaceWrap and text.maxLines <= 2)

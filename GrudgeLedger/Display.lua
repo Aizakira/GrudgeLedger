@@ -19,6 +19,7 @@ local toast, previewToast, elapsed = nil, nil, 0
 local alert
 local guildKiller
 local lastSound
+local toastHover
 local function alertSetting(relation) return relation == "friend" and "friendAlerts" or "enemyAlerts" end
 
 local function activeBounty(identity)
@@ -127,11 +128,16 @@ local function alertTitle(record, relation)
     return L("%s à proximité"):format(L(styles[relation].label))
 end
 
-local function refreshToastText(frame, record)
+-- The note as written, kept for the faction's frame (its summary line and its tooltip).
+local function noteOf(frame, text)
+    frame.noteText = text
+    frame.note:SetText(text)
+end
+local function fillToastText(frame, record)
     if frame.banner then
         frame.title:SetText(frame.banner.title)
         frame.name:SetText(frame.banner.name)
-        frame.note:SetText(frame.banner.note)
+        noteOf(frame, frame.banner.note)
         return
     end
     if frame.sighting then
@@ -141,7 +147,7 @@ local function refreshToastText(frame, record)
             or L("Repéré par la guilde · %s"):format(sight.bounty and L("Prime") or L(styles[frame.relation].label)))
         frame.name:SetText(record and (record.fullName or record.name) or sight.name ~= "" and sight.name or L("Joueur connu"))
         local who = L("Vu par %s · %s"):format(sight.member or L("Membre de guilde"), sight.zone ~= "" and sight.zone or L("lieu inconnu"))
-        frame.note:SetText(who .. "\n" .. (age < 5 and L("à l'instant") or L("il y a %d s"):format(age))
+        noteOf(frame, who .. "\n" .. (age < 5 and L("à l'instant") or L("il y a %d s"):format(age))
             .. (frame.sameZone and (" · " .. L("dans votre zone")) or ""))
         return
     end
@@ -150,7 +156,7 @@ local function refreshToastText(frame, record)
         local title = L("Signal indirect · %s")
         frame.title:SetText(title:format(L(styles[frame.relation].label)))
         frame.name:SetText(record.fullName or record.name)
-        frame.note:SetText(age == 0 and L("%s · à l’instant\nDistance inconnue"):format(L(frame.signal))
+        noteOf(frame, age == 0 and L("%s · à l’instant\nDistance inconnue"):format(L(frame.signal))
             or L("%s · il y a %d s\nDistance inconnue"):format(L(frame.signal), age))
         return
     end
@@ -169,7 +175,111 @@ local function refreshToastText(frame, record)
         price = (pot > 0 and L("Récompense : %s"):format(GL.BountyMoney(pot)) or L("Avis de recherche, sans or"))
             .. (issuer and (" · " .. L("demandé par %s"):format(issuer)) or "") .. "\n"
     end
-    frame.note:SetText(price .. (note and note ~= "" and note:gsub("|", "||") or recordNote(record) or hint))
+    noteOf(frame, price .. (note and note ~= "" and note:gsub("|", "||") or recordNote(record) or hint))
+end
+local ART = "Interface\\AddOns\\GrudgeLedger\\Media\\Alerte\\"
+local FRAMES = { Alliance = "CadreAlliance", Horde = "CadreHorde" }
+local MASKS = { Alliance = "MasqueAlliance", Horde = "MasqueHorde" }
+local function shown(region, on) if region then if on then region:Show() else region:Hide() end end end
+local function flat(text) return (((type(text) == "string" and text or ""):gsub("\n", " · "))) end
+-- The medallion's face: the game's own portrait when the player is in sight (already round), the
+-- one kept in your book, or the addon's; a square one stays inside the ring where there is no mask.
+local function paintFace(frame, record, faction)
+    local face, guid = frame.portrait, record and GL.Clean(record.guid, "string")
+    local unit = frame.unit
+    if unit and (not guid or GL.Safe(UnitGUID, unit) ~= guid) then unit = nil end
+    if frame.portraitMask then
+        GL.Safe(frame.portraitMask.SetTexture, frame.portraitMask, ART .. MASKS[faction], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    end
+    face:ClearAllPoints()
+    face:SetPoint("CENTER", frame, "TOPLEFT", 70, -45)
+    GL.Safe(face.SetTexCoord, face, 0, 1, 0, 1)
+    if unit and SetPortraitTexture and pcall(SetPortraitTexture, face, unit) then
+        face:SetSize(68, 68)
+        return
+    end
+    local native = guid and guid:match("^Player%-%d+%-%x+$")
+        and ((type(GrudgeLedgerNativePortraits) == "table" and GrudgeLedgerNativePortraits[guid] == true)
+        or (type(GrudgeLedgerPortraitIndex) == "table" and GrudgeLedgerPortraitIndex[guid] == "native"))
+    face:SetTexture(native and ("Interface\\AddOns\\GrudgeLedgerPortraits\\" .. guid .. "-native") or GL.icon)
+    local side = frame.portraitMask and 68 or 46
+    face:SetSize(side, side)
+end
+-- The line under the guild: your deaths against this player and the bounty open on them (the
+-- kit's rule: nothing shown that is not known); otherwise what the alert says, on one line.
+local function summaryOf(frame, record, note)
+    if frame.banner or frame.sighting or frame.signal or not record then return flat(note) end
+    local parts = {}
+    local deaths = type(record.pvp) == "table" and GL.Clean(record.pvp.deaths, "number") or 0
+    if deaths > 0 then parts[#parts + 1] = L("Vos morts : %d"):format(deaths) end
+    local bounty = frame.bounty or activeBounty(record)
+    if bounty then
+        local pot = GL.BountyTotal and GL.BountyTotal(bounty) or 0
+        parts[#parts + 1] = "|cffe7ba60" .. (pot > 0 and GL.BountyMoney and L("Prime active : %s"):format(GL.BountyMoney(pot))
+            or L("Avis de recherche, sans or")) .. "|r"
+    end
+    if #parts == 0 then return flat(note) end
+    return table.concat(parts, "   ")
+end
+-- The alert in the frame of its player's faction, or in its plain frame when the faction is not
+-- known (a banner about gold, a player not seen yet): the neutral frame is still to come.
+local function dress(frame, record)
+    record = record or (frame.key and GL.Get(frame.key)) or nil
+    local faction = GL.Clean(record and record.faction, "string") or (frame.banner and frame.banner.faction)
+    if not FRAMES[faction] then faction = nil end
+    local plain = faction == nil
+    frame.dressed = faction
+    for _, piece in ipairs({ frame.border, frame.bg, frame.leather, frame.stripe, frame.iconBacking, frame.icon, frame.divider,
+        frame.hint, frame.note }) do shown(piece, plain) end
+    shown(frame.art, not plain)
+    shown(frame.portrait, not plain)
+    shown(frame.summary, not plain)
+    frame:SetHeight(plain and 112 or 104)
+    frame.title:ClearAllPoints()
+    frame.title:SetPoint("TOPLEFT", plain and 76 or 115, plain and -9 or -19)
+    frame.title:SetSize(plain and 324 or 264, plain and 18 or 14)
+    frame.name:ClearAllPoints()
+    frame.name:SetPoint("TOPLEFT", plain and 76 or 115, plain and -33 or -32)
+    frame.name:SetSize(plain and 324 or 264, plain and 21 or 19)
+    local acting = frame.action and frame.action:IsShown()
+    if frame.action then
+        frame.action:ClearAllPoints()
+        frame.action:SetPoint("TOPLEFT", plain and 294 or 290, plain and -90 or -61)
+        frame.action:SetWidth(plain and 106 or 90)
+    end
+    if plain then
+        shown(frame.guild, false)
+        frame.name:SetTextColor(0.91, 0.86, 0.74)
+        return
+    end
+    frame.art:SetTexture(ART .. FRAMES[faction])
+    frame.name:SetTextColor(0.953, 0.875, 0.698)
+    if frame.banner then frame.name:SetText(frame.banner.name or "")
+    elseif record and (record.fullName or record.name) then frame.name:SetText(record.fullName or record.name) end
+    local guild = record and GL.Clean(record.guild, "string")
+    frame.guild:SetText(guild and guild ~= "" and ("<" .. guild .. ">") or "")
+    shown(frame.guild, guild ~= nil and guild ~= "")
+    local note = frame.noteText
+    frame.fullNote = note
+    frame.summary:SetText(summaryOf(frame, record, note))
+    frame.summary:SetWidth(acting and 170 or 264)
+    paintFace(frame, record, faction)
+end
+local function refreshToastText(frame, record)
+    fillToastText(frame, record)
+    dress(frame, record)
+end
+-- Under the pointer: the warmer edge, and in the faction's frame the whole note and the clicks.
+toastHover = function(frame, on, owner)
+    if on then frame.border:SetColorTexture(0.68, 0.51, 0.28, 1)
+    else frame.border:SetColorTexture(frame.accent[1], frame.accent[2], frame.accent[3], 1) end
+    if not frame.dressed or not GameTooltip or not GameTooltip.SetOwner then return end
+    if not on then GameTooltip:Hide() return end
+    GameTooltip:SetOwner(owner or frame, "ANCHOR_TOP")
+    GameTooltip:SetText(frame.name:GetText() or "")
+    if frame.fullNote and frame.fullNote ~= "" then GameTooltip:AddLine(frame.fullNote, 0.85, 0.78, 0.62, true) end
+    GameTooltip:AddLine(frame.hint:GetText() or "", 0.65, 0.59, 0.48, true)
+    GameTooltip:Show()
 end
 
 local function validateToast()
@@ -357,8 +467,8 @@ local function updateMarker(entry, reuseObservation)
 end
 
 local function makeToast(preview)
-    if preview and previewToast then return previewToast end
-    if not preview and toast then return toast end
+    if preview and previewToast then previewToast.unit = nil return previewToast end
+    if not preview and toast then toast.unit = nil return toast end
     local frame = CreateFrame("Button", preview and "GrudgeLedgerAlertPreview" or "GrudgeLedgerNearbyAlert", UIParent)
     frame:SetSize(416, 112)
     if ChatFrame1 then
@@ -381,6 +491,7 @@ local function makeToast(preview)
     frame.bg:SetPoint("BOTTOMRIGHT", -1, 1)
     frame.bg:SetColorTexture(0.055, 0.043, 0.042, 0.98)
     local leather = frame:CreateTexture(nil, "BORDER")
+    frame.leather = leather
     leather:SetAllPoints()
     leather:SetTexture("Interface\\AddOns\\GrudgeLedger\\Media\\JournalDialog")
     frame.stripe = frame:CreateTexture(nil, "ARTWORK")
@@ -427,9 +538,30 @@ local function makeToast(preview)
         frame.action:SetHeight(20)
         frame.action:Hide()
     end
+    -- The frame of the player's faction (ChatGPT's kit v1, 29/11): the portrait under the art, a
+    -- mask where the game has one, the guild and the summary on lines of their own.
+    frame.portrait = frame:CreateTexture(nil, "BORDER", nil, 2)
+    frame.portrait:Hide()
+    if frame.CreateMaskTexture and frame.portrait.AddMaskTexture then
+        local ok, mask = pcall(frame.CreateMaskTexture, frame)
+        if ok and mask then
+            mask:SetPoint("TOPLEFT", 36, -11)
+            mask:SetSize(68, 68)
+            frame.portrait:AddMaskTexture(mask)
+            frame.portraitMask = mask
+        end
+    end
+    frame.art = frame:CreateTexture(nil, "ARTWORK", nil, 1)
+    frame.art:SetPoint("TOPLEFT", 0, 0)
+    frame.art:SetSize(416, 104)
+    frame.art:Hide()
+    frame.guild = textLine("GameFontHighlightSmall", 115, 50, 264, 13, 1, 0.78, 0.68, 0.51)
+    frame.summary = textLine("GameFontHighlightSmall", 115, 63, 264, 13, 1, 0.78, 0.68, 0.51)
+    frame.guild:Hide()
+    frame.summary:Hide()
     frame.accent = { 0.48, 0.35, 0.18 }
-    frame:SetScript("OnEnter", function(self) self.border:SetColorTexture(0.68, 0.51, 0.28, 1) end)
-    frame:SetScript("OnLeave", function(self) self.border:SetColorTexture(self.accent[1], self.accent[2], self.accent[3], 1) end)
+    frame:SetScript("OnEnter", function(self) toastHover(self, true) end)
+    frame:SetScript("OnLeave", function(self) toastHover(self, false) end)
     frame:SetScript("OnClick", function(self, button)
         local key = self.key
         self:Hide()
@@ -499,11 +631,8 @@ local function targetButton(over)
     b:SetAttribute("type1", "macro")
     -- Shift-click opens the sheet: no secure action then.
     b:SetAttribute("shift-type1", "")
-    b:SetScript("OnEnter", function() if b.over then b.over.border:SetColorTexture(0.68, 0.51, 0.28, 1) end end)
-    b:SetScript("OnLeave", function()
-        local f = b.over
-        if f then f.border:SetColorTexture(f.accent[1], f.accent[2], f.accent[3], 1) end
-    end)
+    b:SetScript("OnEnter", function() if b.over then toastHover(b.over, true, b) end end)
+    b:SetScript("OnLeave", function() if b.over then toastHover(b.over, false, b) end end)
     b:SetScript("PostClick", function(self, button)
         local f = self.over
         if not f then return end
@@ -540,6 +669,9 @@ local function armTarget(frame)
     b:SetAttribute("macrotext1", "/targetexact " .. name)
     frame.plainHint = frame.hint:GetText()
     frame.hint:SetText(CLICK_HINT)
+    if frame.action and frame.action:IsShown() then
+        GL.Safe(frame.action.SetFrameLevel, frame.action, (GL.Safe(b.GetFrameLevel, b) or 1) + 2)
+    end
     b:Show()
 end
 -- The game locks secure buttons in combat: the alert goes back to its plain click just before.
@@ -595,6 +727,8 @@ function D.PreviewAlert(relation)
     frame.name:SetText(relation == "friend" and "Célestine Longuebrise" or "Bastian Griseforge")
     frame.note:SetText(L("Exemple affiché depuis les réglages."))
     frame.hint:SetText(L("Cliquer pour fermer"))
+    frame.key, frame.banner = nil, nil
+    dress(frame)
     frame.expires = GL.Now() + 6
     frame:Show()
     local sound = alertSound(relation)
@@ -661,6 +795,7 @@ alert = function(identity, unit)
     frame.key, frame.relation, frame.source, frame.expires = record.key, relation, source, now + 6
     frame.signal, frame.signalAt, frame.sighting, frame.banner = nil, nil, nil, nil
     frame.bounty, frame.bountyIdentity = bounty, bounty and identity or nil
+    frame.unit = unit
     frame.guildKey, frame.guildBurst = guildKey, burst
     frame.hint:SetText(L(bounty and "Clic : prime  •  clic droit : fermer" or "Clic : fiche  •  clic droit : fermer"))
     styleToast(frame, style, bounty and "wanted" or nil)
@@ -742,11 +877,11 @@ local watchAlerts = {}
 -- nearby alert at once (a revenge is told when it happens), and a banner on the same subject is
 -- updated in place.
 local waitingBanners = {}
-local function banner(key, relation, title, name, note, hint, onClick, accent, action)
+local function banner(key, relation, title, name, note, hint, onClick, accent, action, faction)
     if GL.IsPvPInstance() then return end
     if toast and toast:IsShown() and toast.banner and toast.key ~= key and GL.Now() < (toast.expires or 0) then
         if #waitingBanners < 5 then
-            waitingBanners[#waitingBanners + 1] = { key, relation, title, name, note, hint, onClick, accent, action }
+            waitingBanners[#waitingBanners + 1] = { key, relation, title, name, note, hint, onClick, accent, action, faction }
         end
         return toast
     end
@@ -755,7 +890,7 @@ local function banner(key, relation, title, name, note, hint, onClick, accent, a
     frame.key, frame.relation, frame.source, frame.expires = key, relation, "banner", GL.Now() + 8
     frame.guildKey, frame.guildBurst, frame.signal, frame.signalAt, frame.sighting = nil, nil, nil, nil, nil
     frame.bounty, frame.bountyIdentity = nil, nil
-    frame.banner = { title = title, name = name, note = note, onClick = onClick, action = action }
+    frame.banner = { title = title, name = name, note = note, onClick = onClick, action = action, faction = faction }
     frame.targetName, frame.targetGUID = nil, nil
     frame.hint:SetText(hint or L("Clic : fiche  •  clic droit : fermer"))
     styleToast(frame, styles[relation], accent)
@@ -818,7 +953,7 @@ guildKiller = function(identity, record)
     } or nil
     local frame = banner(identity.key, "enemy", L("Tueur de guilde"), who, note, L("Clic : fiche  •  clic droit : fermer"), function()
         if GL.OpenPlayerDossier then GL.OpenPlayerDossier(identity.guid, nil, who) end
-    end, "killer", action)
+    end, "killer", action, GL.Clean(identity.faction, "string"))
     if not frame then return true end
     if frame.key == identity.key then
         frame.targetName, frame.targetGUID = who, identity.guid
@@ -837,7 +972,7 @@ GL.On("COMPANION_SUGGESTION", function(identity, seconds)
         L("%d min en groupe avec vous."):format(math.floor((seconds or 0) / 60)),
         L("Clic : l’ajouter en ami  •  clic droit : fermer"), function()
             GL.AdjustReputation(identity, 1, "Groupe apprécié", "manual")
-        end)
+        end, nil, nil, GL.Clean(identity.faction, "string"))
 end)
 
 local function guildSighting(target, sight, sameZone)
@@ -905,9 +1040,15 @@ GL.On("GUILD_SIGHTING", guildSighting)
 D.TestKinds = { "ennemi", "mefiance", "ami", "prime", "tueur", "reperage", "aide", "signal", "revanche", "groupe",
     "gagnee", "regler" }
 local ENEMY, FRIEND, MEMBER = "Bastian Griseforge", "Célestine Longuebrise", "Thalya"
+local function sides()
+    local mine = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string") == "Horde" and "Horde" or "Alliance"
+    return mine, mine == "Horde" and "Alliance" or "Horde"
+end
 local function example(relation)
+    local mine, other = sides()
     local record = { key = "test:" .. relation, fullName = relation == "friend" and FRIEND or ENEMY, guild = "Les Crocs du Couchant",
-        reaction = relation, reactionSource = "manual", lastZone = GL.Clean(GL.Safe(GetRealZoneText), "string") }
+        reaction = relation, reactionSource = "manual", lastZone = GL.Clean(GL.Safe(GetRealZoneText), "string"),
+        faction = relation == "friend" and mine or other, pvp = relation ~= "friend" and { deaths = 3 } or nil }
     if relation ~= "friend" then record.notes = { { text = L("Exemple : m’a attaqué pendant que je pêchais.") } } end
     return record
 end
@@ -949,27 +1090,27 @@ local tests = {
     tueur = function()
         local note = L("A tué %s %s."):format(MEMBER, since(GL.Now() - 420)) .. " " .. L("%d morts dans la guilde."):format(3)
         banner("test:killer", "enemy", L("Tueur de guilde"), ENEMY, note, L("Clic : fiche  •  clic droit : fermer"), nil, "killer",
-            { label = L("Rechercher"), run = function() GL.Print(L("Test : aucun avis de recherche publié.")) end })
+            { label = L("Rechercher"), run = function() GL.Print(L("Test : aucun avis de recherche publié.")) end }, select(2, sides()))
         return "killer"
     end,
     revanche = function()
-        banner("test:revenge", "enemy", L("Revanche"), ENEMY, L("Dette de %d ramenée à %d."):format(3, 2))
+        banner("test:revenge", "enemy", L("Revanche"), ENEMY, L("Dette de %d ramenée à %d."):format(3, 2), nil, nil, nil, nil, select(2, sides()))
         return "story"
     end,
     groupe = function()
         banner("test:group", "friend", L("Bon groupe"), FRIEND, L("%d min en groupe avec vous."):format(42),
-            L("Clic : l’ajouter en ami  •  clic droit : fermer"))
+            L("Clic : l’ajouter en ami  •  clic droit : fermer"), nil, nil, nil, (sides()))
     end,
     gagnee = function()
         banner("test:won", "friend", L("Prime remportée"), ENEMY,
             L("La guilde vous doit %s. Le courrier arrivera dans votre boîte aux lettres."):format(gold(500000)),
-            L("Clic : la prime  •  clic droit : fermer"), nil, "wanted")
+            L("Clic : la prime  •  clic droit : fermer"), nil, "wanted", nil, select(2, sides()))
         return "bounty"
     end,
     regler = function()
         banner("test:due", "warning", L("Prime à régler"), ENEMY,
             L("%s a remporté la prime. Vous lui devez %s : une boîte aux lettres prépare le courrier."):format(MEMBER, gold(500000)),
-            L("Clic : la prime  •  clic droit : fermer"), nil, "wanted")
+            L("Clic : la prime  •  clic droit : fermer"), nil, "wanted", nil, select(2, sides()))
         return "bounty"
     end,
 }
@@ -1182,7 +1323,7 @@ eventFrame:SetScript("OnUpdate", function(_, delta)
     if toast and toast:IsShown() and GL.Now() >= toast.expires then toast:Hide() end
     if #waitingBanners > 0 and not (toast and toast:IsShown()) then
         local next = table.remove(waitingBanners, 1)
-        banner(unpack(next, 1, 9))
+        banner(unpack(next, 1, 10))
     end
     if previewToast and previewToast:IsShown() and GL.Now() >= previewToast.expires then previewToast:Hide() end
 end)

@@ -99,6 +99,9 @@ for name, expected_width, expected_height, transparent in (
     *((f"PrimesHistorique/{name}.tga", 64, 64, True) for name in (
         "Coche", "Sablier", "Croix", "PieceOr", "PieceArgent", "PieceCuivre",
         "CocheClaire", "SablierClaire", "CroixClaire")),
+    # The proximity alert's frames by faction (ChatGPT's kit v1, 29/11; tools/import_alert_kit.py).
+    ("Alerte/CadreAlliance.tga", 1024, 256, True), ("Alerte/CadreHorde.tga", 1024, 256, True),
+    ("Alerte/MasqueAlliance.tga", 256, 256, True), ("Alerte/MasqueHorde.tga", 256, 256, True),
     # The archives on one sheet (ChatGPT's kit v2, 29/11; tools/import_bounty_history_kit_v2.py).
     *((f"PrimesHistorique/{name}.tga", w, h, True) for name, w, h in (
         ("OngletRepos", 512, 64), ("OngletChoisi", 512, 64), ("OngletSouligne", 256, 16), ("ChampRecherche", 1024, 64),
