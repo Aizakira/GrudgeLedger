@@ -97,7 +97,8 @@ for name, expected_width, expected_height, transparent in (
     *((f"PrimesHistorique/Papier{i}.tga", 1024, 128, True) for i in (1, 2)),
     ("PrimesHistorique/TamponCadre.tga", 256, 64, True),
     *((f"PrimesHistorique/{name}.tga", 64, 64, True) for name in (
-        "Coche", "Sablier", "Croix", "PieceOr", "PieceArgent", "PieceCuivre")),
+        "Coche", "Sablier", "Croix", "PieceOr", "PieceArgent", "PieceCuivre",
+        "CocheClaire", "SablierClaire", "CroixClaire")),
     *((f"Letters{name}.tga", 512, 256, True) for name in ("Hurlevent", "Chanteguerre", "Kaldorei", "Gnomeregan", "Karazhan", "Amani")),
     # The guild's enemies as wanted posters (owner's kit, 27/11; tools/import_wanted_kit.py).
     ("AvisRecherche/ToileAlliance.tga", 1024, 512, False), ("AvisRecherche/ToileHorde.tga", 1024, 512, False),

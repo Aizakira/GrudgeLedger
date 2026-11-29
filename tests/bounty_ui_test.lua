@@ -355,9 +355,14 @@ do
     click(tabs[3]); assert(f.count==1 and f.rows[1].badgeWord:GetText()=="Expirée")
     click(tabs[4]); assert(f.count==3 and f.rows[1].badgeWord:GetText()=="Annulée")
     click(tabs[1]); assert(f.count==5)
-    assert(f.keyHeading:GetText()=="Archives" and f.tally[1].label:GetText()=="Contrats" and f.tally[6]:IsShown())
+    assert(f.keyHeading:GetText()=="Archives" and f.tally[1].label:GetText():find("contrats",1,true)
+        and f.tally[1].mark:IsShown() and f.tally[6]:IsShown() and not f.tally[6].mark:IsShown())
+    -- The tabs as in the mockup: the chosen one underlined, never filled; the date ends the role's line.
+    assert(tabs[1].underline:IsShown() and not tabs[2].underline:IsShown() and not f.rows[1].when:IsShown()
+        and f.rows[1].meta:GetText():find(" · ",1,true))
     click(f.rows[1]); click(f.detail.back)
     assert(f.rows[1].chevron:IsShown() and not f.rows[2].chevron:IsShown(), "the contract last opened keeps its mark")
+    assert(f.rows[1].edge:IsShown() and not f.rows[1].selected:IsShown(), "a warm paper and a gold edge, no square tint")
     click(f.activeTab)
     assert(f.keyHeading:GetText()=="Chiffres clés" and not f.tally[5]:IsShown() and not tabs[1]:IsShown())
     date = nativeDate

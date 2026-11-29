@@ -779,8 +779,11 @@ local function tally()
             count.all=count.all+1
             count[k]=(count[k] or 0)+1
         end
-        return {{L("Contrats"),tostring(count.all),"history","all","all"},{L("Terminées"),tostring(count.done),"history","all","done"},
-            {L("Expirées"),tostring(count.expired),"history","all","expired"},{L("Annulées"),tostring(count.withdrawn),"history","all","withdrawn"},
+        local function words(n,one,many) return (n==1 and L(one) or L(many)):format(n) end
+        return {{words(count.all,"%d contrat","%d contrats"),"","history","all","all",media.."RelationsCarte\\journal-guilde"},
+            {words(count.done,"%d terminé","%d terminés"),"","history","all","done",HISTORY.."CocheClaire"},
+            {words(count.expired,"%d expiré","%d expirés"),"","history","all","expired",HISTORY.."SablierClaire"},
+            {words(count.withdrawn,"%d annulé","%d annulés"),"","history","all","withdrawn",HISTORY.."CroixClaire"},
             owed[1],owed[2]}
     end
     return {{L("Primes ouvertes"),tostring(openCount),"active","all"},{L("Or en jeu"),inPlay>0 and money(inPlay) or "0","active","all"},
@@ -797,6 +800,13 @@ local function paintTally()
             cell.label:SetText(line[1])
             cell.value:SetText(line[2])
             cell.tab,cell.view,cell.closure=line[3],line[4],line[5]
+            -- A mark before the archives' counts (mockup, 29/11); the figures keep their column.
+            local mark=line[6]
+            visible(cell.mark,mark~=nil)
+            if mark then cell.mark:SetTexture(mark) end
+            cell.label:ClearAllPoints()
+            cell.label:SetPoint("TOPLEFT",mark and 22 or 0,-1)
+            cell.label:SetWidth(mark and 144 or 100)
             local gold=line[3]=="history" and (line[4]=="incoming" or line[4]=="due")
             if gold and line[2]~="0" then cell.value:SetTextColor(.91,.77,.48) else cell.value:SetTextColor(unpack(t.paper)) end
         end
@@ -1354,11 +1364,15 @@ refresh=function()
         local counts=f.closureCounts or {}
         for _,b in ipairs(f.closureTabs) do
             b:SetText(L("%s · %d"):format(b.word,counts[b.value] or 0))
-            UI.selectButton(b,f.closure==b.value)
+            UI.selectButton(b,false)
+            visible(b.underline,f.closure==b.value)
         end
     end
     visible(f.searchDark,onBoard)
-    for _,a in ipairs(f.arrows) do visible(a,onBoard) end
+    for i,a in ipairs(f.arrows) do
+        visible(a,onBoard or archives and i==2)
+        a:SetVertexColor(unpack(onBoard and {1,1,1} or {.36,.22,.11}))
+    end
     -- Dark controls on the wood, parchment ones on the paper pages.
     for _,b in ipairs({f.viewCycle,f.openFilters}) do
         b.paper=not onBoard
@@ -1410,7 +1424,7 @@ refresh=function()
         f.heading:SetHeight(32)
         f.heading:SetJustifyH("CENTER")
         f.heading:SetTextColor(unpack(t.ink))
-        UI.journalFont(f.heading,"GameFontNormalLarge",24)
+        UI.journalFont(f.heading,"GameFontNormalLarge",26)
         f.search:SetPoint("TOPLEFT",26,-50)
         f.search:SetWidth(444)
         f.openFilters:SetPoint("TOPLEFT",478,-50)
@@ -1484,9 +1498,16 @@ refresh=function()
         row:SetHeight(ledger and 70 or 54)
         row.paper:SetSize(628,74)
         row.ledger=ledger
+        -- The contract last opened: its paper warmer, a gold edge, the chevron (mockup, 29/11); no
+        -- square tint over the torn paper (owner's capture, 29/11).
         local mark=ledger and e and e.id==f.opened
+        row.mark=mark
         visible(row.chevron,mark)
-        visible(row.selected,mark)
+        visible(row.edge,mark)
+        row.paper:SetVertexColor(unpack(mark and {1,.93,.70} or {1,1,1}))
+        if ledger then row.selected:Hide() end
+        UI.journalFont(row.title,"GameFontNormalLarge",ledger and 17 or 15)
+        UI.journalFont(row.meta,"GameFontHighlight",ledger and 13 or 12)
         visible(row.paper,ledger)
         visible(row.line,not ledger)
         row.statusIcon:Hide()
@@ -1498,17 +1519,19 @@ refresh=function()
         row.badge:SetAlpha(1)
         row.badgeWord:SetTextColor(1,.94,.82)
         UI.journalFont(row.badgeWord,"GameFontNormalLarge",11)
-        row.hover:SetColorTexture(.57,.39,.18,ledger and .07 or .16)
+        row.hover:SetColorTexture(.57,.39,.18,ledger and 0 or .16)
         row.raceIcon:ClearAllPoints()
-        row.raceIcon:SetPoint("TOPLEFT",ledger and 70 or 2,ledger and -15 or -7)
+        row.raceIcon:SetPoint("TOPLEFT",ledger and 12 or 2,ledger and -11 or -7)
+        row.raceIcon:SetSize(ledger and 48 or 40,ledger and 48 or 40)
+        row.face:SetSize(ledger and 50 or 42,ledger and 50 or 42)
         row.classIcon:ClearAllPoints()
-        row.classIcon:SetPoint("TOPLEFT",ledger and 96 or 28,ledger and -41 or -33)
+        row.classIcon:SetPoint("TOPLEFT",ledger and 46 or 28,ledger and -45 or -33)
         row.face:ClearAllPoints()
         row.face:SetPoint("TOPLEFT",row.raceIcon,"TOPLEFT",-1,1)
         for _,piece in ipairs({row.title,row.meta}) do
             piece:ClearAllPoints()
-            piece:SetPoint("TOPLEFT",ledger and 118 or 54,ledger and (piece==row.title and -10 or -35) or (piece==row.title and -7 or -29))
-            piece:SetWidth(ledger and 196 or (piece==row.title and 300 or 320))
+            piece:SetPoint("TOPLEFT",ledger and 72 or 54,ledger and (piece==row.title and -11 or -37) or (piece==row.title and -7 or -29))
+            piece:SetWidth(ledger and 244 or (piece==row.title and 300 or 320))
         end
         -- Right-aligned at the row's end in the register and in the list of targets (clear of the label).
         local wide=ledger or choosing
@@ -1516,7 +1539,7 @@ refresh=function()
         -- The archives' amount ends where its coin starts, clear of the paper's curled corner.
         row.amount:SetPoint("TOPLEFT",ledger and 440 or wide and 470 or 380,ledger and -22 or choosing and -19 or -14)
         row.amount:SetWidth(ledger and 122 or wide and 138 or 126)
-        visible(row.when,ledger)
+        visible(row.when,false)
         visible(row.badge,ledger)
         visible(row.badgeWord,ledger)
         visible(row.face,ledger)
@@ -1562,7 +1585,7 @@ refresh=function()
                 -- A bounty withdrawn or expired ended when it did, never on its deadline still to come.
                 local ended=final and final.time or e.endedAt or (e.expires and e.expires<=GL.Now() and e.expires) or e.at
                 row.when:SetText(ended and GL.Safe(date,"%d/%m/%y",ended) or "—")
-                row.meta:SetText(a.role)
+                row.meta:SetText(a.role.." · "..row.when:GetText())
                 local state=settledOf(e,a)
                 local closed=e.supersededBy and "superseded" or e.state
                 local words={expired=L("Expirée"),withdrawn=L("Annulée"),superseded=L("Prime remplacée"),claimed=L("À confirmer")}
@@ -1574,6 +1597,7 @@ refresh=function()
                 row.badge:ClearAllPoints()
                 row.badge:SetPoint("TOPLEFT",322,-10)
                 row.badge:SetSize(136,30)
+                row.badge:SetVertexColor(unpack(completed and {.62,.76,.44} or {1,1,1}))
                 row.badge:SetAlpha(.65)
                 local symbol=completed and "Coche" or (closed=="expired" or closed=="claimed") and "Sablier" or "Croix"
                 row.statusIcon:SetTexture(HISTORY..symbol)
@@ -1687,6 +1711,11 @@ local function build()
         local cell=CreateFrame("Button",nil,f)
         cell:SetPoint("TOPLEFT",40,-320-(i-1)*22)
         cell:SetSize(166,20)
+        cell.mark=cell:CreateTexture(nil,"ARTWORK")
+        cell.mark:SetSize(15,15)
+        cell.mark:SetPoint("LEFT",2,0)
+        cell.mark:SetVertexColor(unpack(t.brass))
+        cell.mark:Hide()
         cell.label=UI.label(cell,"",nil,0,-1,100)
         cell.label:SetHeight(18)
         GL.Safe(cell.label.SetJustifyV,cell.label,"MIDDLE")
@@ -1824,10 +1853,24 @@ local function build()
         row.chevron=text(row,588,18,16,28,22,t.inkMuted,"›")
         row.chevron:SetJustifyH("CENTER")
         row.chevron:Hide()
-        row:HookScript("OnEnter",function(self) if self.ledger and self.entry then self.chevron:Show() end end)
-        row:HookScript("OnLeave",function(self)
-            if not (self.ledger and self.entry and self.entry.id==f.opened) then self.chevron:Hide() end
+        -- Under the pointer the paper warms instead of a square tint over its torn edges.
+        row:HookScript("OnEnter",function(self)
+            if not (self.ledger and self.entry) then return end
+            self.chevron:Show()
+            if not self.mark then self.paper:SetVertexColor(1,.96,.82) end
         end)
+        row:HookScript("OnLeave",function(self)
+            if not (self.ledger and self.entry) then return end
+            if not self.mark then
+                self.chevron:Hide()
+                self.paper:SetVertexColor(1,1,1)
+            end
+        end)
+        row.edge=row:CreateTexture(nil,"ARTWORK")
+        row.edge:SetPoint("TOPLEFT",-3,-6)
+        row.edge:SetSize(3,58)
+        row.edge:SetColorTexture(.78,.55,.18,.95)
+        row.edge:Hide()
         row.face=CreateFrame("Button",nil,row)
         row.face:SetSize(42,42)
         row.face:SetScript("OnClick",function()
@@ -1859,12 +1902,12 @@ local function build()
     f.ledgerBand:SetSize(612,20)
     f.ledgerBand:SetColorTexture(.44,.28,.13,.06)
     f.ledgerHeads={}
-    local heads={{L("Date"),4,62},{L("Cible et rôle"),70,248},{L("État du contrat"),322,136},{L("Prime annoncée"),440,144}}
+    local heads={{L("Cible et rôle"),10,300},{L("État du contrat"),322,136},{L("Prime annoncée"),440,144}}
     for i,head in ipairs(heads) do
-        local h=text(list,26+head[2],118,head[3],16,12,t.inkMuted,head[1])
-        UI.journalFont(h,"GameFontNormalLarge",12)
-        if i==3 then h:SetJustifyH("CENTER") end
-        if i==4 then h:SetJustifyH("RIGHT") end
+        local h=text(list,26+head[2],118,head[3],16,13,t.ink,head[1])
+        UI.journalFont(h,"GameFontNormalLarge",13)
+        if i==2 then h:SetJustifyH("CENTER") end
+        if i==3 then h:SetJustifyH("RIGHT") end
         UI.oneLine(h)
         f.ledgerHeads[i]=h
     end
@@ -1878,6 +1921,11 @@ local function build()
             refresh()
         end,true)
         b.value,b.word=v[1],v[2]
+        b.underline=b:CreateTexture(nil,"OVERLAY",nil,3)
+        b.underline:SetColorTexture(.60,.13,.09,1)
+        b.underline:SetPoint("BOTTOM",0,4)
+        b.underline:SetSize(118,3)
+        b.underline:Hide()
         f.closureTabs[i]=b
     end
     -- What the amount is, and what a click opens, at the foot of the archives.
