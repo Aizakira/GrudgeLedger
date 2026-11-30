@@ -91,5 +91,95 @@ function commands.images()
     GL.Print("Essai d'image compressée : les deux cadres doivent être identiques. Clic pour fermer.")
 end
 
+-- An animated portrait in the medallion (owner, 30/11)? The game cannot cut a 3D model round (masks
+-- only cut images), so the model sits behind the frame and the ring hides its corners: measured on
+-- the textures, 88 to 95 % of the corners outside the opening are covered, and a model's background
+-- is clear. Your target three times: today's still portrait, the model behind the enemy frame, the
+-- model behind the plain frame (the least covered ring). Follows the target; a click closes it.
+local ART = "Interface\\AddOns\\GrudgeLedger\\Media\\Alerte\\"
+local CROP = { 16 / 2048, 2032 / 2048, 40 / 512, 472 / 512 }
+local portraitTest
+local function medallionRow(parent, index, look, animated)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(560, 120)
+    row:SetPoint("TOPLEFT", 20, -36 - (index - 1) * 128)
+    local back = row:CreateTexture(nil, "BACKGROUND")
+    back:SetPoint("TOPLEFT", 21, -18)
+    back:SetSize(84, 84)
+    back:SetColorTexture(0.09, 0.063, 0.039, 1)
+    local mask = row.CreateMaskTexture and row:CreateMaskTexture()
+    if mask then
+        mask:SetTexture(ART .. "Masque" .. look, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetPoint("TOPLEFT", 21, -18)
+        mask:SetSize(84, 84)
+        back:AddMaskTexture(mask)
+    end
+    if animated then
+        -- The model is a frame: it draws over its parent's textures, so the frame's art goes in a
+        -- frame above it.
+        local model = CreateFrame("PlayerModel", nil, row)
+        model:SetPoint("TOPLEFT", 21, -18)
+        model:SetSize(84, 84)
+        model:SetFrameLevel(row:GetFrameLevel() + 1)
+        row.model = model
+    else
+        local face = row:CreateTexture(nil, "BORDER")
+        face:SetPoint("TOPLEFT", 21, -18)
+        face:SetSize(84, 84)
+        if mask then face:AddMaskTexture(mask) end
+        row.face = face
+    end
+    local top = CreateFrame("Frame", nil, row)
+    top:SetAllPoints()
+    top:SetFrameLevel(row:GetFrameLevel() + 2)
+    local art = top:CreateTexture(nil, "ARTWORK")
+    art:SetAllPoints()
+    art:SetTexture(ART .. "Cadre" .. look)
+    art:SetTexCoord(CROP[1], CROP[2], CROP[3], CROP[4])
+    local label = top:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("LEFT", 140, 0)
+    label:SetText(animated and ("Modèle 3D animé · cadre " .. look) or "Portrait fixe (aujourd'hui) · cadre " .. look)
+    return row
+end
+local function paintPortraits()
+    if not portraitTest then return end
+    local has = UnitExists("target")
+    for _, row in ipairs(portraitTest.rows) do
+        if row.model then
+            if has then
+                row.model:SetUnit("target")
+                if row.model.SetPortraitZoom then row.model:SetPortraitZoom(1) end
+                row.model:Show()
+            else row.model:Hide() end
+        elseif row.face then
+            if has and SetPortraitTexture then SetPortraitTexture(row.face, "target") else row.face:SetTexture(nil) end
+        end
+    end
+    portraitTest.hint:SetText(has and ("Cible : " .. (UnitName("target") or "?") .. " · clic pour fermer")
+        or "Ciblez un joueur (ou un PNJ) · clic pour fermer")
+end
+function commands.portrait()
+    if not portraitTest then
+        portraitTest = CreateFrame("Frame", "GrudgeLedgerDevPortraits", UIParent)
+        portraitTest:SetSize(600, 36 + 3 * 128 + 8)
+        portraitTest:SetPoint("CENTER")
+        portraitTest:SetFrameStrata("DIALOG")
+        portraitTest:EnableMouse(true)
+        local back = portraitTest:CreateTexture(nil, "BACKGROUND")
+        back:SetAllPoints()
+        back:SetColorTexture(0.05, 0.04, 0.03, 0.96)
+        portraitTest.hint = portraitTest:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        portraitTest.hint:SetPoint("TOPLEFT", 20, -12)
+        portraitTest.rows = { medallionRow(portraitTest, 1, "Ennemi", false), medallionRow(portraitTest, 2, "Ennemi", true),
+            medallionRow(portraitTest, 3, "Neutre", true) }
+        portraitTest:RegisterEvent("PLAYER_TARGET_CHANGED")
+        portraitTest:SetScript("OnEvent", paintPortraits)
+        portraitTest:SetScript("OnMouseUp", function(self) self:Hide() end)
+    end
+    portraitTest:Show()
+    paintPortraits()
+    GL.Print("Essai de portrait animé : comparez les trois médaillons, avec plusieurs races et des coiffures hautes.")
+end
+
 -- Listed under the public commands, on this client only.
-GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /glprobe")
+GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /glprobe")
