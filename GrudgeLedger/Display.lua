@@ -233,9 +233,25 @@ local function paintFace(frame, record, look, emblem)
         GL.Safe(frame.portraitMask.SetTexture, frame.portraitMask, ART .. "Masque" .. look, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     end
     GL.Safe(face.SetTexCoord, face, 0, 1, 0, 1)
-    if emblem then face:SetTexture(ART .. emblem) return end
-    local unit = frame.unit
+    local model = frame.model
+    local unit = not emblem and frame.unit or nil
     if unit and (not guid or GL.Safe(UnitGUID, unit) ~= guid) then unit = nil end
+    -- The player in sight: their model, alive and moving (owner, 30/11). The still image stays for
+    -- the others (seen by the guild, out of sight, an invented player). The alert is refreshed twice a
+    -- second: the model is set once per player, or its animation would start over each time.
+    if unit and model and model.SetUnit and GL.Safe(UnitIsVisible, unit) == true then
+        if model.guid == guid and model:IsShown() then face:Hide() return end
+        if pcall(model.SetUnit, model, unit) then
+            GL.Safe(model.SetPortraitZoom, model, 1)
+            model.guid = guid
+            model:Show()
+            face:Hide()
+            return
+        end
+    end
+    if model then model:Hide() model.guid = nil end
+    face:Show()
+    if emblem then face:SetTexture(ART .. emblem) return end
     if unit and SetPortraitTexture and pcall(SetPortraitTexture, face, unit) then return end
     local native = guid and guid:match("^Player%-%d+%-%x+$")
         and ((type(GrudgeLedgerNativePortraits) == "table" and GrudgeLedgerNativePortraits[guid] == true)
@@ -391,7 +407,6 @@ local function refreshToastText(frame, record)
 end
 -- Under the pointer: the whole note and what the clicks do. On the portrait, its target brackets.
 toastHover = function(frame, on, owner)
-    if frame.brackets then shown(frame.brackets, on and owner ~= nil and owner ~= frame) end
     if not GameTooltip or not GameTooltip.SetOwner then return end
     if not on then GameTooltip:Hide() return end
     GameTooltip:SetOwner(owner or frame, "ANCHOR_TOP")
@@ -603,6 +618,20 @@ local function makeToast(preview)
     frame:SetFrameStrata("DIALOG")
     GL.Safe(frame.SetClipsChildren, frame, true)
     frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    -- Three floors (owner, 30/11: an animated portrait). The portrait's dark ground and still image on
+    -- the alert itself; the player's 3D model in a frame above them (the game cannot cut a model round:
+    -- it sits behind the art and the ring hides its corners); the art, the words and the buttons in a
+    -- frame above the model. A frame always draws over its parent's own textures.
+    local level = GL.Safe(frame.GetFrameLevel, frame) or 1
+    frame.model = CreateFrame("PlayerModel", nil, frame)
+    frame.model:SetPoint("TOPLEFT", 21, -18)
+    frame.model:SetSize(84, 84)
+    GL.Safe(frame.model.SetFrameLevel, frame.model, level + 1)
+    frame.model:Hide()
+    frame.overlay = CreateFrame("Frame", nil, frame)
+    frame.overlay:SetPoint("TOPLEFT", 0, 0)
+    frame.overlay:SetSize(W, H)
+    GL.Safe(frame.overlay.SetFrameLevel, frame.overlay, level + 2)
     frame.border = frame:CreateTexture(nil, "BACKGROUND")
     frame.border:SetAllPoints()
     frame.border:SetColorTexture(0.48, 0.35, 0.18, 1)
@@ -626,7 +655,7 @@ local function makeToast(preview)
     frame.icon:SetSize(38, 38)
     frame.icon:SetPoint("TOPLEFT", 20, -36)
     local function textLine(font, x, y, width, height, lines, r, g, b)
-        local text = frame:CreateFontString(nil, "OVERLAY", font)
+        local text = frame.overlay:CreateFontString(nil, "OVERLAY", font)
         text:SetPoint("TOPLEFT", x, -y)
         text:SetSize(width, height)
         text:SetJustifyH("LEFT")
@@ -650,16 +679,16 @@ local function makeToast(preview)
     frame.hint:SetText(L("Clic : fiche  •  clic droit : fermer"))
     -- ChatGPT's kit v4 (29/11), placed on its manifest's rectangles (UI units from the top left):
     -- the portrait on a dark ground under the frame, cut by the frame's own mask.
-    local function art(layer, sub, x, y, w, h)
-        local t = frame:CreateTexture(nil, layer, nil, sub)
+    local function art(layer, sub, x, y, w, h, below)
+        local t = (below and frame or frame.overlay):CreateTexture(nil, layer, nil, sub)
         t:SetPoint("TOPLEFT", x, -y)
         t:SetSize(w, h)
         t:Hide()
         return t
     end
-    frame.portraitBack = art("BORDER", 1, 21, 18, 84, 84)
+    frame.portraitBack = art("BORDER", 1, 21, 18, 84, 84, true)
     frame.portraitBack:SetColorTexture(0.09, 0.063, 0.039, 1)
-    frame.portrait = art("BORDER", 2, 21, 18, 84, 84)
+    frame.portrait = art("BORDER", 2, 21, 18, 84, 84, true)
     if frame.CreateMaskTexture and frame.portrait.AddMaskTexture then
         local ok, mask = pcall(frame.CreateMaskTexture, frame)
         if ok and mask then
@@ -676,7 +705,7 @@ local function makeToast(preview)
     frame.rule:SetColorTexture(0.42, 0.29, 0.15, 0.55)
     frame.strip = {}
     for i = 1, 3 do
-        local piece = frame:CreateTexture(nil, "ARTWORK", nil, 3)
+        local piece = frame.overlay:CreateTexture(nil, "ARTWORK", nil, 3)
         piece:SetTexture(ART .. "BandeauMontant")
         piece:Hide()
         frame.strip[i] = piece
@@ -700,8 +729,6 @@ local function makeToast(preview)
     frame.insignia = art("OVERLAY", 2, 50, 93, 27, 27)
     frame.badge = art("OVERLAY", 3, 93, 4, 36, 36)
     frame.seal = art("OVERLAY", 3, 477, 17, 26, 26)
-    frame.brackets = art("OVERLAY", 4, 21, 18, 84, 84)
-    frame.brackets:SetTexture(ART .. "ReticuleCiblage")
     frame.guild = textLine("GameFontHighlightSmall", 135, 57, 309, 13, 1, 0.804, 0.741, 0.627)
     frame.context = textLine("GameFontHighlightSmall", 135, 70.5, 309, 13, 1, 0.824, 0.769, 0.675)
     frame.summary = textLine("GameFontHighlight", 135, 83.5, 309, 13, 1, 0.933, 0.851, 0.651)
@@ -728,7 +755,7 @@ local function makeToast(preview)
     -- The buttons of the kit, in three slices (caps of 48 px of 512): the sheet above, the alert's
     -- errand below ("Rechercher" on a guild killer, "Contrat" on a bounty), the cross at the corner.
     local function kitButton(y, onClick)
-        local b = CreateFrame("Button", nil, frame)
+        local b = CreateFrame("Button", nil, frame.overlay)
         b:SetPoint("TOPLEFT", 453, -y)
         b:SetSize(81, 24)
         b:RegisterForClicks("LeftButtonUp")
@@ -796,7 +823,7 @@ local function makeToast(preview)
         elseif banner and banner.onClick then banner.onClick()
         else GL.Print(L("Test : rien n’a été ouvert.")) end
     end)
-    frame.close = CreateFrame("Button", nil, frame)
+    frame.close = CreateFrame("Button", nil, frame.overlay)
     frame.close:SetPoint("TOPLEFT", 528, -17)
     frame.close:SetSize(18, 18)
     local cross = frame.close:CreateTexture(nil, "ARTWORK")

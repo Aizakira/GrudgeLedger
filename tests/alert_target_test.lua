@@ -13,6 +13,10 @@ InCombatLockdown = function() return lockdown end
 SetRaidTarget = function(unit, index) marked = { unit, index } end
 IsInGroup = function() return false end
 IsShiftKeyDown = function() return false end
+-- The player's model in the medallion (owner, 30/11), set once per player.
+local modelSets = 0
+function methods:SetUnit(unit) self.modelUnit = unit modelSets = modelSets + 1 end
+UnitIsVisible = function(unit) return unit == "target" end
 GrudgeLedgerDB = nil
 assert(loadfile(TEST_ROOT .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(TEST_ROOT .. "/Display.lua"))()
@@ -25,6 +29,9 @@ local button = assert(GrudgeLedgerAlertTarget, "the secure targeting button exis
 -- Kit v4 (owner, 29/11): the whole banner left of the buttons targets; Fiche and the cross stay apart.
 assert(button.width == 446 and button.height == 120 and alert.sheet and alert.sheet:IsShown(), tostring(button.width))
 assert(alert:IsShown() and button:IsShown(), "out of combat the alert can target")
+assert(alert.model:IsShown() and alert.model.modelUnit == "target" and not alert.portrait:IsShown(), "the player in sight moves")
+GL.Display.Refresh()
+assert(modelSets == 1, "the model is not set again at each refresh: " .. modelSets)
 assert(button.attributes.type1 == "macro" and button.attributes.macrotext1 == "/targetexact " .. enemy.fullName,
     tostring(button.attributes.macrotext1))
 assert(alert.hint:GetText():find("cibler", 1, true), "the hint says a click targets")

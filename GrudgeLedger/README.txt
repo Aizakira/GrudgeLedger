@@ -4,6 +4,8 @@ Une version publique sans outils de test. Les commandes qui servaient aux essais
 
 Victoires en groupe. Un joueur que vous avez frappé pendant qu’il se battait contre un membre de votre groupe compte comme votre victoire quand ce membre l’achève, même s’il ne vous a jamais visé. Le coup fatal du familier d’un membre du groupe compte aussi.
 
+Portrait animé. Quand le joueur est en vue, le médaillon de l’alerte montre son personnage qui bouge, et non plus une image fixe. Le carré qui apparaissait autour du portrait au survol a disparu.
+
 Alertes nettes en 4K. Les cadres des alertes, le bandeau du montant et les ornements gardent toute la résolution de leurs dessins.
 
 Version 0.63.0

@@ -956,12 +956,16 @@ function QA.capture(name)
         GL.Display.OnEvent(nil, "PLAYER_TARGET_CHANGED")
         return GrudgeLedgerNearbyAlert
     elseif name:match("^alert%-test%-") then
-        -- Every alert through /gl test, in the frame of its player's faction, its sign and its colour
-        -- (ChatGPT's kit v1 and the signs, 29/11).
+        -- Every alert as /gl test shows it (kit v4, 29/11). The command lives in the developers' addon
+        -- since 0.63.1: the capture calls the addon's test alert itself, and an alert that does not
+        -- show is an error, not a blank picture.
         if GrudgeLedgerNearbyAlert then GrudgeLedgerNearbyAlert:Hide() end
         if GrudgeLedgerAlertPreview then GrudgeLedgerAlertPreview:Hide() end
-        SlashCmdList.GRUDGELEDGER("test " .. name:match("^alert%-test%-(.+)$"))
-        return GrudgeLedgerNearbyAlert and GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert or GrudgeLedgerAlertPreview
+        assert(GL.Display.TestAlert(name:match("^alert%-test%-(.+)$")), name .. ": unknown test alert")
+        local shown = GrudgeLedgerNearbyAlert and GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert
+            or GrudgeLedgerAlertPreview and GrudgeLedgerAlertPreview:IsShown() and GrudgeLedgerAlertPreview
+        assert(shown, name .. ": no alert on screen")
+        return shown
     end
 end
 function QA.snapshot(root)
