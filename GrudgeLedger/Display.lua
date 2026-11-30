@@ -239,7 +239,10 @@ local function paintFace(frame, record, look, emblem)
     -- The player in sight: their model, alive and moving (owner, 30/11). The still image stays for
     -- the others (seen by the guild, out of sight, an invented player). The alert is refreshed twice a
     -- second: the model is set once per player, or its animation would start over each time.
-    if unit and model and model.SetUnit and GL.Safe(UnitIsVisible, unit) == true then
+    -- A name plate's player is in sight by definition: the game does not answer UnitIsVisible for
+    -- name plate tokens reliably (owner, 30/11: still faces on every name plate alert).
+    local inSight = unit and (unit:match("^nameplate%d+$") or GL.Safe(UnitIsVisible, unit) == true)
+    if inSight and model and model.SetUnit then
         if model.guid == guid and model:IsShown() then face:Hide() return end
         if pcall(model.SetUnit, model, unit) then
             GL.Safe(model.SetPortraitZoom, model, 1)

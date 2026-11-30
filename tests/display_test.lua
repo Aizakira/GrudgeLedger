@@ -68,6 +68,7 @@ function methods:SetIgnoreParentScale(value) self.ignoreParentScale = value end
 function methods:CreateTexture(name) return region("Texture", name, self) end
 function methods:CreateFontString(name) return region("FontString", name, self) end
 function methods:SetTexture(texture) self.texture = texture end
+function methods:SetUnit(unit) self.unitSet = unit end
 function methods:SetVertexColor(...) self.vertex = {...} end
 function methods:SetColorTexture(...) self.textureColor = {...} end
 function methods:SetText(text) self.text = text end
@@ -180,6 +181,9 @@ assert(marker.anchor[2] == font and marker.ignoreParentAlpha and marker.ignorePa
 local toast = assert(GrudgeLedgerNearbyAlert)
 assert(toast.shown and toast.name.text == "Alex One" and toast.note.text == "Super donjon ensemble")
 assert(toast.icon.texture:find("RelationFriend") and toast.icon.vertex[1] == 1 and toast.icon.vertex[2] == 1 and toast.icon.vertex[3] == 1)
+-- A name plate's player moves in the medallion, though the game says nothing of UnitIsVisible for
+-- name plates (owner, 30/11: still faces).
+assert(toast.model.shown and toast.model.unitSet == "nameplate1" and not toast.portrait.shown, "the name plate's player is animated")
 -- ChatGPT's kit v4 (29/11): every alert in its 560 x 120 banner, the frame of the player's relation,
 -- the note on its own line under the name (never replaced by the figures), the clicks in the tooltip.
 assert(toast.width == 560 and toast.height == 120 and toast.clipsChildren)
