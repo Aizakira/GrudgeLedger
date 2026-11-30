@@ -278,6 +278,31 @@ test("a groupmate's killing blow on a player you fought is your victory", functi
     assert(total("kills") == 1, "a groupmate's kill of a player you never fought is not yours")
     IsInGroup = nil
 end)
+-- Owner, 30/11: you struck a player busy with your groupmate (never your target, never on you), the
+-- groupmate finished them: no sheet at all. Your blows put the player in your fight.
+test("a groupmate's kill of a player you only struck is your victory", function()
+    start(opponent("decoy"))
+    unitData.target = nil
+    local e = opponent("busy") e.target = "party1"
+    cle("SPELL_DAMAGE", unitData.player, e, -1, 0, 64)
+    local mate = { guid = "Player-1-mate", name = "Compagnon", surname = "Groupe", isPlayer = true }
+    groupWith(mate)
+    cle("PARTY_KILL", mate, e)
+    local record = GL.Get("guid:" .. e.guid)
+    assert(record and record.pvp.kills == 1 and record.history[#record.history].combat.assist == "Compagnon")
+    IsInGroup = nil
+end)
+test("a groupmate's pet's killing blow counts as the groupmate's", function()
+    local e = start(opponent("pet-kill"))
+    cle("SPELL_DAMAGE", e, unitData.player, -1, 64)
+    local mate = { guid = "Player-1-hunter", name = "Chasseur", surname = "Groupe", isPlayer = true }
+    groupWith(mate)
+    unitData.partypet1 = { guid = "Pet-0-1-1-1-wolf", name = "Loup", surname = "Gris" }
+    cle("PARTY_KILL", unitData.partypet1, e)
+    local record = GL.Get("guid:" .. e.guid)
+    assert(record.pvp.kills == 1 and record.history[#record.history].combat.assist == "Chasseur")
+    unitData.partypet1, IsInGroup = nil, nil
+end)
 test("a groupmate's kill long after your fight ended is not yours (owner, 24/11)", function()
     local e = start(opponent("left-fight"))
     cle("SPELL_DAMAGE", e, unitData.player, -1, 64)

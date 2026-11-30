@@ -2,6 +2,8 @@ GRUDGE LEDGER · 0.63.1
 
 Une version publique sans outils de test. Les commandes qui servaient aux essais et aux mesures (/gl test, /gl apercu, /gl avis, /gl carte, /gl sonde, /glprobe) ne font plus partie de l’addon : elles passent dans un petit addon à part, réservé au développement.
 
+Victoires en groupe. Un joueur que vous avez frappé pendant qu’il se battait contre un membre de votre groupe compte comme votre victoire quand ce membre l’achève, même s’il ne vous a jamais visé. Le coup fatal du familier d’un membre du groupe compte aussi.
+
 Alertes nettes en 4K. Les cadres des alertes, le bandeau du montant et les ornements gardent toute la résolution de leurs dessins.
 
 Version 0.63.0

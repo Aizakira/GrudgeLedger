@@ -337,11 +337,14 @@ local function combatSnapshot(f, identity, viaPet, credit)
 end
 
 -- The name of a member of your party or raid, or nil.
+-- A groupmate's pet counts as the groupmate (owner, 30/11: a hunter's pet finished the player).
 local function groupmate(guid)
     if not GL.Safe(IsInGroup) then return nil end
     local prefix = GL.Safe(IsInRaid) and "raid" or "party"
     for i = 1, math.min(GL.Clean(GL.Safe(GetNumGroupMembers), "number") or 0, 40) do
-        if GL.Safe(UnitGUID, prefix .. i) == guid then return GL.Clean(GL.Safe(UnitName, prefix .. i), "string") or "?" end
+        if GL.Safe(UnitGUID, prefix .. i) == guid or GL.Safe(UnitGUID, prefix .. "pet" .. i) == guid then
+            return GL.Clean(GL.Safe(UnitName, prefix .. i), "string") or "?"
+        end
     end
     return nil
 end
@@ -411,16 +414,20 @@ local function killingBlow(src, dst, name, evidence, native)
     local me = playerGUID()
     if not me or dst == me then return end
     if src ~= me then
+        -- A groupmate's (or their pet's) killing blow on a player of YOUR fight is your victory too, even
+        -- just after your death. A contact two minutes earlier, far away, no longer is (owner, 24/11).
+        -- Your fight: the player hit you, or you hit them (owner, 30/11: you struck a player busy with
+        -- your groupmate, who finished them; the player had never been your target).
+        local session = combatSession()
+        local inFight = session and (session.enemies["guid:" .. dst] or (session.combatants and session.combatants[dst]))
+        local mate = groupmate(src)
+        if mate and inFight then
+            creditKill(identityForGUID(dst, name), "confirmed", "Coup fatal d’un membre de votre groupe.", native, mate)
+            return
+        end
         if src:match("^Player%-%w") then
-            local f, previous = combatSession(), recentCredits[dst]
+            local f, previous = session, recentCredits[dst]
             local enemy = f and f.enemies["guid:" .. dst]
-            -- A groupmate's killing blow on a player of YOUR fight is your victory too, even just after
-            -- your death. A contact two minutes earlier, far away, no longer is (owner, 24/11).
-            local mate = groupmate(src)
-            if mate and enemy then
-                creditKill(identityForGUID(dst, name), "confirmed", "Coup fatal d’un membre de votre groupe.", native, mate)
-                return
-            end
             if enemy then enemy.otherKiller = true end
             local age = previous and GL.Now() - previous.at
             -- A later fight against the same GUID need not concern the death we
