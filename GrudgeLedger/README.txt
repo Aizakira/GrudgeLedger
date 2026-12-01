@@ -1,4 +1,10 @@
-GRUDGE LEDGER · 0.63.1
+GRUDGE LEDGER · 0.64.0
+
+Vos amis, même hors de votre guilde. Ceux de votre liste d’amis qui ont l’addon reçoivent vos victoires, vos morts et vos appels à l’aide, et vous les leurs. Le livre Relations a une nouvelle page, le Journal des amis : leurs combats, avec les mêmes listes, recherche et filtres que le Journal de guilde, et le nombre de vos amis qui ont l’addon. Un joueur qui a tué un de vos amis déclenche l’alerte Tueur d’ami quand vous le croisez. Le bouton cor s’appelle maintenant Appel à l’aide : il prévient votre guilde et vos amis. Deux cases dans les réglages, page Relations et JcJ : partager avec mes amis, et leurs nouvelles dans la discussion.
+
+Chaque ami reçoit son propre message : le jeu ne permet pas d’écrire à plusieurs amis d’un coup en dehors de la guilde. Un ami hors ligne ne reçoit rien et ne rattrape rien. Les primes restent celles de la guilde.
+
+Version 0.63.1
 
 Une version publique sans outils de test. Les commandes qui servaient aux essais et aux mesures (/gl test, /gl apercu, /gl avis, /gl carte, /gl sonde, /glprobe) ne font plus partie de l’addon : elles passent dans un petit addon à part, réservé au développement.
 

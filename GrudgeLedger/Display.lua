@@ -222,7 +222,8 @@ local function kindOf(frame)
     if frame.banner then
         if frame.banner.kind then return frame.banner.kind end
         bannerKinds = bannerKinds or { [L("Revanche")] = "revenge", [L("Compte réglé")] = "settled", [L("Bon groupe")] = "group",
-            [L("Tueur de guilde")] = "killer", [L("Prime remportée")] = "gain", [L("Paiement envoyé")] = "paid", [L("Prime à régler")] = "due" }
+            [L("Tueur de guilde")] = "killer", [L("Tueur d’ami")] = "killer", [L("Prime remportée")] = "gain",
+            [L("Paiement envoyé")] = "paid", [L("Prime à régler")] = "due" }
         return bannerKinds[frame.banner.title] or "story"
     end
     if frame.sighting then return frame.sighting.help and "help" or "sighting" end
@@ -1225,6 +1226,9 @@ local function since(at)
 end
 guildKiller = function(identity, record)
     local killer = GL.GuildMap and identity.guid and GL.GuildMap.Killer(identity.guid)
+    -- A friend's killer (Friends.lua, 0.64.0): the same alert, its words say whose death it was.
+    local friend = not killer and GL.Friends and identity.guid and GL.Friends.Killer(identity.guid)
+    if friend then killer = friend end
     if not killer then return false end
     local settings = GL.Settings()
     if not settings.enemyAlerts then return false end
@@ -1234,9 +1238,12 @@ guildKiller = function(identity, record)
     if lastAlert[key] and now - lastAlert[key] < (settings.alertCooldown or 180) then return true end
     lastAlert[key] = now
     GL.Emit("THREAT_SEEN", identity, "enemy", false)
-    local victim = GL.Bounties and GL.Bounties.MemberName and GL.Bounties.MemberName(killer.actor) or L("un membre")
+    local victim = friend and (friend.label or L("un ami"))
+        or GL.Bounties and GL.Bounties.MemberName and GL.Bounties.MemberName(killer.actor) or L("un membre")
     local note = L("A tué %s %s."):format(victim, since(killer.time))
-    if killer.deaths > 1 then note = note .. " " .. L("%d morts dans la guilde."):format(killer.deaths) end
+    if killer.deaths > 1 then
+        note = note .. " " .. (friend and L("%d morts parmi vos amis.") or L("%d morts dans la guilde.")):format(killer.deaths)
+    end
     local who = identity.fullName or identity.name or killer.name or L("Joueur connu")
     -- "Rechercher": a wanted notice without gold, posted from the alert itself.
     local action = GL.Bounties and GL.Bounties.Post and {
@@ -1252,7 +1259,8 @@ guildKiller = function(identity, record)
             end
         end,
     } or nil
-    local frame = banner(identity.key, "enemy", L("Tueur de guilde"), who, note, L("Clic : fiche  •  clic droit : fermer"), function()
+    local title = friend and L("Tueur d’ami") or L("Tueur de guilde")
+    local frame = banner(identity.key, "enemy", title, who, note, L("Clic : fiche  •  clic droit : fermer"), function()
         if GL.OpenPlayerDossier then GL.OpenPlayerDossier(identity.guid, nil, who) end
     end, "killer", action, GL.Clean(identity.faction, "string"))
     if not frame then return true end

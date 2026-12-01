@@ -256,6 +256,40 @@ local function tick()
     drop(lane, item)
 end
 
+-- Friends (0.64.0, Friends.lua): one whisper to one friend at a time, on a prefix and a queue of
+-- their own, one a second. Forever refuses addon messages on custom channels: a friend outside the
+-- guild is only reached this way. The guild's lanes are never held up by it.
+local FRIEND_PREFIX = "GLAmis1"
+local WHISPER_MAX = 60
+local OFFLINE = 12
+local whispers, whisperTicker, whisperReceiver, whisperSent, whisperReady = {}, nil, nil, nil, false
+local function whisperTick()
+    local item = whispers[1]
+    if not item or messagingLocked() then return end
+    local ok, result = pcall(C_ChatInfo.SendAddonMessage, FRIEND_PREFIX, item.text, "WHISPER", item.to)
+    local outcome
+    if ok and WAIT[result] then
+        outcome = "wait"
+    else
+        table.remove(whispers, 1)
+        outcome = ok and (result == nil or result == true or result == SUCCESS) and "sent" or ok and result == OFFLINE and "offline" or "failed"
+    end
+    if whisperSent then pcall(whisperSent, item.to, outcome) end
+end
+function T.Whisper(to, text)
+    if not whisperReady or type(to) ~= "string" or to == "" or type(text) ~= "string" or #text > 250 then return false end
+    if #whispers >= WHISPER_MAX then table.remove(whispers, 1) end
+    whispers[#whispers + 1] = { to = to, text = text }
+    -- The clock starts with the first whisper: nothing runs for a player without friends.
+    if not whisperTicker then whisperTicker = C_Timer.NewTicker(1, whisperTick) end
+    return true
+end
+-- handler(text, sender) for each whisper heard; sent(to, "sent" | "wait" | "offline" | "failed").
+function T.OnWhisper(handler, sent)
+    whisperReceiver, whisperSent = handler, sent
+end
+function T.Whispers() return #whispers end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("CHAT_MSG_ADDON")
@@ -265,8 +299,14 @@ frame:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
     end
     if event == "PLAYER_LOGIN" then
         C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+        C_ChatInfo.RegisterAddonMessagePrefix(FRIEND_PREFIX)
+        whisperReady = true
         -- Two attempts per second; the game's own limit answers 3 when the prefix allowance is spent.
         C_Timer.NewTicker(0.5, tick)
+        return
+    end
+    if prefix == FRIEND_PREFIX then
+        if channel == "WHISPER" and whisperReceiver then whisperReceiver(text, sender) end
         return
     end
     if prefix ~= PREFIX or channel ~= "GUILD" or not receiver then

@@ -181,5 +181,27 @@ function commands.portrait()
     GL.Print("Essai de portrait animé : comparez les trois médaillons, avec plusieurs races et des coiffures hautes.")
 end
 
+-- Friends (0.64.0): what the whispers did, and who of your friends answered. To measure in game
+-- with a friend who runs the addon: "/gl amisonde salut" greets every connected friend now.
+function commands.amisonde(reason)
+    local F = GL.Friends
+    if not F then return end
+    if lower(reason) == "salut" then F.GreetAll() end
+    local s = F.Stats()
+    GL.Print(("Amis : %d avec l'addon, %d en ligne. Chuchotements envoyés %d, en attente du jeu %d, absents %d, refusés %d, en file %d. "
+        .. "Messages lus %d, d'inconnus ignorés %d."):format(s.with, s.online, s.sent, s.waited, s.offline, s.failed, s.queued, s.heard, s.refused))
+    local heard = GL.db and GL.db.friends and GL.db.friends.heard or {}
+    local api = C_FriendList
+    for i = 1, math.min(tonumber(api and GL.Safe(api.GetNumFriends)) or 0, 50) do
+        local info = GL.Safe(api.GetFriendInfoByIndex, i)
+        local name = type(info) == "table" and GL.Clean(info.name, "string")
+        if name then
+            local seen = heard[F.KeyOf(name)]
+            GL.Print(("  %s : %s, %s"):format(name, info.connected and "en ligne" or "hors ligne",
+                type(seen) == "table" and ("addon " .. tostring(seen.version or "?")) or "addon pas entendu"))
+        end
+    end
+end
+
 -- Listed under the public commands, on this client only.
-GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /glprobe")
+GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /glprobe")

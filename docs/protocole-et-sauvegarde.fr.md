@@ -28,6 +28,8 @@ Depuis la 0.54.0, le carnet est tenu **par faction** : `players`, `aliases`, `gu
 | `armoryRequests` | Demandes d'import destinées au compagnon | `Core.lua` | Purgées après 7 jours |
 | `mapHideGuild` | Filtre de la carte des combats (0.62.1) : `true` quand vous n'y voulez que vos combats. Ne change rien au partage, réglé dans Réglages, Relations et JcJ | `Relations.lua` | Un booléen |
 | `guildLogSeenAt` | Date du combat le plus récent vu dans le Journal de guilde à votre dernière visite (0.62.1) : le fanion marque ceux arrivés après | `Relations.lua` | Un nombre |
+| `friendsLogSeenAt` | Même chose pour le Journal des amis (0.64.0) | `Relations.lua` | Un nombre |
+| `friends` | Amis (0.64.0). `heard` : par ami (`nom-royaume` en minuscules), la date du dernier message reçu de son addon et sa version ; un ami entendu il y a moins de 60 jours et encore dans votre liste compte comme ayant l'addon. `log` : leurs victoires et morts reçues (`actor`, `label`, `time`, `kind`, `target`, `name`, `mapID`, `zone`, `id`) | `Friends.lua` | `log` : 38 jours, 500 lignes |
 | `detectionLog` | Dernières décisions de détection et d'alerte | `Core.lua` | 200 entrées |
 | `battlegroundArchive` | Fiches retirées par le nettoyage des champs de bataille | `Core.lua` | — |
 | `battlegroundCleanupVersion` | Marqueur de la migration 2 | `Core.lua` | — |
@@ -226,6 +228,21 @@ Ces deux champs sont facultatifs : un client 0.13.0 les ignore, et une réceptio
 | Primes ouvertes par commanditaire | 10 |
 | Durée d'une prime | 7 jours, prolongeable jusqu'à 31 |
 | Montant d'une cagnotte | 1 000 pièces d'or |
+
+### Messages entre amis (0.64.0)
+
+Préfixe `GLAmis1`, canal `WHISPER` seulement, un ami à la fois (`Transport.lua`, `T.Whisper`, une file à part, un message par seconde). Forever refuse les messages d'add-on sur les canaux personnalisés depuis son lancement (constat d'Overlord) : rien ne touche plusieurs amis d'un coup. Pas de relais ni de rattrapage.
+
+| Forme | Sens |
+| --- | --- |
+| `H;1;version` | Salutation, envoyée à chaque ami connecté à votre connexion et à la sienne (une fois par demi-heure au plus) |
+| `R;1;version` | Réponse à une salutation |
+| `E;1;k\|d;date;GUID adverse;carte;nom adverse;zone` | Votre victoire (`k`) ou votre mort (`d`), confirmée |
+| `A;1;GUID adverse;carte;nom;zone` | Appel à l'aide (bouton cor), montré par l'alerte d'appel de la guilde |
+
+Règles : seul un joueur de votre liste d'amis est écouté ; seuls les amis qui ont répondu reçoivent vos nouvelles ; 25 amis au plus par nouvelle ; 12 messages par minute et par ami au plus à la lecture ; une date à plus de 10 min ou dans le futur est remplacée par l'heure d'arrivée ; un même fait reçu deux fois n'est gardé qu'une fois. Le message « Aucun joueur nommé … » du jeu est masqué pour un ami chuchoté depuis moins de 10 s. Réglages : `friendSharing` (envoyer et recevoir), `friendNews` (lignes dans la discussion).
+
+Compatibilité : une version antérieure n'écoute pas `GLAmis1` et ne répond pas aux salutations. Elle ne reçoit donc rien et ne compte pas parmi les amis équipés.
 
 ### Compatibilité
 

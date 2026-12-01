@@ -27,6 +27,8 @@ local defaults = {
     groupTracking = true, socialTracking = true, tradeTracking = false, minimapAngle = 225, readableFont = false,
     quickGestures = true, detectionLog = true, partyWarnings = false, tagReminders = true, chatBadges = false, compactTooltips = false,
     listSort = "recent", listDetail = "seen", readingScale = 1, compactMode = false, guideSeen = false,
+    -- Friends (0.64.0): your fights and calls for help told to your friends who run the addon, and theirs to you.
+    friendSharing = true, friendNews = true,
 }
 local listSorts = { recent = true, name = true, reputation = true, kills = true, deaths = true, encounters = true }
 local listDetails = { seen = true, identity = true, guild = true, pvp = true, notes = true }

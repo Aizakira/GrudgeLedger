@@ -788,6 +788,23 @@ function QA.capture(name)
             GL.qaFaction = GL.qaFaction or UnitFactionGroup
             UnitFactionGroup = name:find("%-horde") and function() return "Horde", "Horde" end or GL.qaFaction
         end
+        if page == "friends" and GL.Friends then
+            -- Synthetic friends' fights (invented names): thirteen friends with the addon, five online.
+            local at = GL.Now()
+            GL.Friends.Count = function() return 13, 5 end
+            GL.Friends.Points = function()
+                return {
+                    { actor = "bob-qa", label = "Célestine", friend = true, time = at - 900, mapID = 1, kind = "death",
+                        target = "Player-1-QA0000F1", name = "Krogan Sombrelame", zone = "Les Hinterlands" },
+                    { actor = "lea-qa", label = "Aubin", friend = true, time = at - 5000, mapID = 1, kind = "kill",
+                        target = "Player-1-QA0000F2", name = "Zulrak" },
+                    { actor = "bob-qa", label = "Célestine", friend = true, time = at - 40000, mapID = 1, kind = "kill",
+                        target = "Player-1-QA0000F1", name = "Krogan Sombrelame" },
+                    { actor = "max-qa", label = "Isabeau-Longuevigne", friend = true, time = at - 200000, mapID = 1, kind = "death",
+                        name = "Vexa la Très Longue Lame du Crépuscule Éternel" },
+                }
+            end
+        end
         if page == "members" and GL.GuildMap then
             -- Synthetic members (example names): you, two up to date (one an alt), one old, one unknown.
             local at = GL.Now()
