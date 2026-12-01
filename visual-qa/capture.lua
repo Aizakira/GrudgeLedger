@@ -228,7 +228,7 @@ for i, r in ipairs(records) do
 end
 local function hideWindows()
     if GrudgeLedgerGuildProfiles then GrudgeLedgerGuildProfiles:Hide() end
-    for _, name in ipairs({ "GrudgeLedgerWindow", "GrudgeLedgerJournal", "GrudgeLedgerStatistics", "GrudgeLedgerGuilds", "GrudgeLedgerNote", "GrudgeLedgerSettings", "GrudgeLedgerCorrections", "GrudgeLedgerDiagnostic", "GrudgeLedgerNearbyAlert", "GrudgeLedgerAlertPreview", "GrudgeLedgerGuide", "GrudgeLedgerBounties", "GrudgeLedgerPlayerDossier" }) do
+    for _, name in ipairs({ "GrudgeLedgerWindow", "GrudgeLedgerJournal", "GrudgeLedgerNote", "GrudgeLedgerSettings", "GrudgeLedgerCorrections", "GrudgeLedgerDiagnostic", "GrudgeLedgerNearbyAlert", "GrudgeLedgerAlertPreview", "GrudgeLedgerGuide", "GrudgeLedgerBounties", "GrudgeLedgerPlayerDossier" }) do
         if _G[name] then _G[name]:Hide() end
     end
 end
@@ -854,24 +854,6 @@ function QA.capture(name)
             return GrudgeLedgerGuild
         end
         return GrudgeLedgerRelations
-    elseif name:find("^statistics") or name:find("^guild%-") then
-        if name:find("%-small") then UIParent:SetSize(1024, 600) end
-        local guild = name:find("^guild") ~= nil
-        GL.ShowStatistics(guild and "guilds" or "players")
-        local f = GrudgeLedgerStatistics
-        f.category, f.choice, f.offset, f.faction, f.selected = 1, 1, 0, "all", nil
-        if name:find("%-friends") or name:find("%-group") then f.category = 2 end
-        if name:find("%-encounters") then f.choice = 2 end
-        if name:find("%-recent") then f.choice = 3 end
-        if name:find("%-group") then f.choice = 4 end
-        if name:find("%-combat") then f.category = guild and 2 or 3 end
-        if name:find("%-empty") then f.faction = "unknown" end
-        if name:find("%-horde") then f.faction = "Horde" end
-        GL.ShowStatistics(guild and "guilds" or "players")
-        if guild and f.rows[1].item then f.rows[1].scripts.OnClick(f.rows[1]) end
-        if name == "guild-exceptions" and f.guildDetail.exceptionButton:IsEnabled() then f.guildDetail.exceptionButton:Click() end
-        return f
-    elseif name == "guilds" then GL.ShowGuilds(record) return GrudgeLedgerGuilds
     elseif name == "note-edit" or name == "note-delete" then
         GL.EditNote(record, record.notes[1])
         if name == "note-delete" then GrudgeLedgerNote.remove.scripts.OnClick() end

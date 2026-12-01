@@ -99,11 +99,7 @@ local function onMenu(_, root, data)
         end
         root:CreateButton(L("Guilde : gérer / ajouter une note"), function()
             -- The guild's sheet (0.63.0): what the guild thinks of it, and your own opinion at its foot.
-            if GL.RelationsPages and GL.RelationsPages.OpenGuildSheet and captured and captured.guild then
-                GL.RelationsPages.OpenGuildSheet(captured.guild, captured.realm, captured.faction)
-            else
-                GL.ShowGuilds(captured)
-            end
+            GL.OpenGuildSheet(captured)
         end)
     end
 end

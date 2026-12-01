@@ -16,6 +16,12 @@ Guilde. Si « Afficher les membres hors ligne » est décoché dans la fenêtre 
 
 Sécurité de guilde, sans gêner personne. Un membre ne peut plus parler pour un autre dans l’avis de la guilde sur les autres guildes : votre addon rétablit votre ligne dès qu’elle a été contrefaite. Les fiches de guilde ne font plus envoyer un message à chaque membre pour chaque nouvelle fiche, une même demande répétée n’obtient plus qu’une réponse par minute, et le compte des soutiens d’une fiche ne se laisse plus gonfler. Un membre ne peut plus remplir les sauvegardes des autres avec ses avis (2 000 au plus) ni les faire ralentir par des messages coûteux.
 
+Primes : victoire tardive signalée. Si la victoire retenue pour une prime est arrivée longtemps après l’heure qu’elle annonce, alors que celle d’un autre chasseur était déjà là, le commanditaire et les payeurs qui l’ont vu en sont prévenus une fois dans la discussion. Rien n’est bloqué : une déconnexion l’explique souvent.
+
+Avis de guilde : une voix par membre entendu. La ligne d’un membre qui n’a jamais lancé l’addon garde ses combats dans le calcul, mais ne compte plus comme une voix pour ou contre : il n’aurait pas pu démentir une ligne inventée à son nom. Dès que son addon parle, sa voix compte.
+
+Une seule fiche de guilde. L’ancien formulaire Guildes a disparu : le bouton Guilde de la fiche d’un joueur, le menu Guilde : gérer / ajouter une note et la commande /gl guilde ouvrent la fiche de la guilde dans le livre, avec votre avis et votre note à son pied. Sans guilde ciblée, /gl guilde ouvre le livre Guilde. L’ancienne fenêtre des classements, déjà remplacée par le livre Relations, est retirée elle aussi.
+
 Plus léger en jeu. Moins de travail à chaque changement de vie en combat et en raid, à chaque joueur connu en vue, à chaque inspection.
 
 Traductions. En allemand et en portugais, dix-neuf textes restaient en anglais (le diagnostic, le radar, la sélection vide du journal) ; ils sont traduits. Les traductions que plus rien n’utilisait sont retirées.

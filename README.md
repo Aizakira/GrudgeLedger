@@ -362,6 +362,7 @@ For visible icons and colors, click **“Activer le repérage (icônes + couleur
 | `/gl - Unpleasant encounter` | Add a negative opinion and note |
 | `/gl note` | Open the note editor for your selected player |
 | `/gl guilde mefiance` | Mark the selected player's guild as caution |
+| `/gl guilde` | Open the selected player's guild sheet in the book (your opinion and note), or the guild's book |
 | `/gl settings` | Open settings |
 | `/gl reperage` | Enable nameplates, markers and colors outside combat |
 | `/gl debug` | Open a diagnostic report you can copy yourself |

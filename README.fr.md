@@ -360,6 +360,7 @@ Quelques commandes facultatives, également utilisables dans une macro :
 /gl - Mauvaise rencontre
 /gl note
 /gl guilde mefiance
+/gl guilde (fiche de la guilde de la cible dans le livre, ou le livre Guilde)
 /gl settings
 /gl reperage
 /gl debug
