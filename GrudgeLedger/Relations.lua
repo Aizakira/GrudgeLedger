@@ -2670,7 +2670,9 @@ local function buildGuildJournal(host, friends)
     page.header:SetPoint("TOPLEFT", X(26), -6)
     page.header:SetSize(S(540), 58)
     page.title = Panels.Text(page, X(26), -16, S(330), 24, true)
-    page.lead = Panels.Text(page, X(26), -47, S(540), 13, false, UI.theme.inkMuted)
+    -- Under the header's double rule (rows 103 and 109 of 128, so 53 to 56 units down; owner's report
+    -- 01/12: at 47 the rule struck the friends' count through), above the search at 72.
+    page.lead = Panels.Text(page, X(26), -58, S(540), 13, false, UI.theme.inkMuted)
     page.filter, page.offset = { view = "all", friends = page.friends }, 0
     -- The Journal's controls, in the same order: search, the lists, filters.
     page.search = CreateFrame("EditBox", nil, page)
