@@ -869,8 +869,10 @@ local RATIO = { PapierOrcGrand = 0.647, PapierHumainLarge = 1.734, PapierTaurenL
 local ZONE = { PapierOrcGrand = { 0.10, 0.08, 0.10, 0.08 }, PapierHumainLarge = { 0.07, 0.12, 0.07, 0.11 },
     PapierTaurenLarge = { 0.07, 0.12, 0.07, 0.11 } }
 -- The tall papers by faction: the enemies' families (gold "Prime", plain "Affiche"), and the board's.
+-- The Horde's orc and troll papers of the v8 collection come back here (owner, 01/12): the tribal
+-- ones of Ennemis de la guilde have no gold edition, and the Horde had three papers to the Alliance's six.
 local TALL = { Alliance = { "Humain", "ElfeNuit", "ElfeSang", "Aerien", "Roublard", "Demoniste" },
-    Horde = { "+PapierOrcGrand", "Tauren", "MortVivant" } }
+    Horde = { "+PapierOrcGrand", "Orc", "Troll", "Tauren", "MortVivant" } }
 local WIDE = { Alliance = "PapierHumainLarge", Horde = "PapierTaurenLarge" }
 local NAILS = { "ClouSimpleFace", "ClouSimpleGauche", "ClouSimpleDroite", "*ClouFace", "*ClouGauche", "*ClouDroite" }
 local splitShort = { winner = L("Groupe · au vainqueur"), equal = L("Groupe · parts égales") }
@@ -1039,6 +1041,8 @@ local DRAWN = {
     PrimeElfeSangGrande = 0.2, AfficheHumainGrande = -1.2, PrimeHumainGrande = -1.2, AfficheMortVivantGrande = -0.8,
     PrimeMortVivantGrande = -0.8, AfficheRoublardGrande = -0.2, PrimeRoublardGrande = -0.2, AfficheTaurenGrande = -0.6,
     PrimeTaurenGrande = -0.6, PapierOrcGrand = -0.2, PapierHumainLarge = -0.4, PapierTaurenLarge = -1.4,
+    -- Measured on the right edge of the silhouette (01/12), the edge that best gives the values above.
+    AfficheOrcGrande = -0.6, PrimeOrcGrande = -0.6, AfficheTrollGrande = -0.4, PrimeTrollGrande = -0.4,
 }
 -- Every piece of a poster is first laid out straight, written down here (its middle, its size),
 -- then the whole poster turns at once (owner, 28/11: "tu crées l'affiche, et ensuite tu fais une
