@@ -16,3 +16,4 @@ dossier `GrudgeLedger/`. Il reste dans le dépôt pour garder la trace de ce qu'
 - Polices Germania One et New Rocker (licence SIL OFL 1.1, fichiers `OFL-*.txt` à côté) :
   remplacées par Skranji Bold pour la Horde le 28/11. Si l'une revient dans l'add-on, remettre
   sa ligne dans `GrudgeLedger/CREDITS.txt`.
+- `tests/` : deux fichiers d'essai vidés (25/11), restés hors du dépôt dans `tests/` ; rangés ici le 01/12.
