@@ -36,7 +36,35 @@ for _, case in ipairs({ { "Locales.lua", "esES" }, { "Locales.lua", "enUS" }, { 
             local ok = pcall(string.format, (value:gsub("%%[%-%+ #0]*%d*%.?%d*[cdiouxX]", "%%d")
                 :gsub("%%[%-%+ #0]*%d*%.?%d*[eEfgG]", "%%f"):gsub("%%[%-%+ #0]*%d*%.?%d*[qs]", "%%s")), unpack(ONES))
             if not ok and codes(key) ~= "" then wrong[#wrong + 1] = locale .. ": unusable format: " .. value end
+            -- A key written with a backslash and an n never matches the code's new line (audit 01/12:
+            -- nineteen German and Portuguese strings stayed in English).
+            if key:find("\\n", 1, true) then wrong[#wrong + 1] = locale .. ": a backslash-n in the key: " .. key end
         end
+    end
+end
+-- The same key twice in one table: the later one silently wins (audit 01/12: "Fiche" was Profile,
+-- then Sheet, in the English table).
+for _, file in ipairs({ "Locales.lua", "Locales_deDE.lua", "Locales_ptBR.lua" }) do
+    local text = assert(io.open(TEST_WORK .. "/GrudgeLedger/" .. file, "rb")):read("*a")
+    local tables = 0
+    for block in (file == "Locales.lua" and text:gmatch("private%.translations = (%b{})") or function() return nil end) do
+        local seen, n = {}, 0
+        for key in block:gmatch('\n%s*%["(.-)"%]%s*=') do
+            if seen[key] then wrong[#wrong + 1] = file .. ": the same key twice: " .. key end
+            seen[key], n = true, n + 1
+        end
+        assert(n > 2000, file .. ": the keys were read: " .. n)
+        tables = tables + 1
+    end
+    if file ~= "Locales.lua" then
+        local seen, n = {}, 0
+        for key in text:gmatch('\nT%["(.-)"%]%s*=') do
+            if seen[key] then wrong[#wrong + 1] = file .. ": the same key twice: " .. key end
+            seen[key], n = true, n + 1
+        end
+        assert(n > 2000, file .. ": the keys were read: " .. n)
+    else
+        assert(tables == 2, "Spanish and English tables: " .. tables)
     end
 end
 -- The labels of the books' entries and of the Registre's sections go through a variable, out of

@@ -1658,7 +1658,8 @@ function GL.BuildHonorPage(host)
         refreshJournal()
     end, nil, true)
     f.lead = sheetText(f, 0, 47, 664, 13, false, theme.inkMuted)
-    f.lead:SetHeight(30) GL.Safe(f.lead.SetWordWrap, f.lead, true)
+    -- Two lines in large print and in German too (audit 01/12): the tabs start at 84.
+    f.lead:SetHeight(36) GL.Safe(f.lead.SetWordWrap, f.lead, true)
     f.tabs = {}
     for i, mode in ipairs(honorModes) do
         local key = mode[1]
@@ -3228,6 +3229,10 @@ local function buildLedger()
     f.detailSource = label(f, "", nil, 746, -206, 149)
     journalFont(f.detailSource, "GameFontHighlight", 13, true)
     f.detailSource:SetJustifyH("RIGHT") f.detailSource:SetHeight(39) f.detailSource:SetTextColor(unpack(theme.inkMuted))
+    -- One line that shrinks to its width (audit 01/12: "Automatische Meinung" wrapped in large print).
+    GL.Safe(f.detailSource.SetWordWrap, f.detailSource, false)
+    f.detailSource.fitWidth = 149
+    GL.UITheme.oneLine(f.detailSource)
     f.actions, f.reactions = {}, {}
     for _, option in ipairs({ { L("Ami"), "friend", 365, 116 }, { L("Méfiance"), "warning", 487, 136 },
         { L("Ennemi"), "enemy", 629, 128 }, { L("Automatique"), "neutral", 763, 132 } }) do
