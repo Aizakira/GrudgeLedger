@@ -487,6 +487,16 @@ end
 -- guild testimony: it serves a member who was away, and never brings back the lines of a member
 -- who asked to be forgotten. The guild trusts its members (owner's rule): the bounds of a line are
 -- the only guard.
+-- The members heard speaking for themselves, by any message of the addon (owner, 01/12). A member
+-- who never ran the addon cannot answer a line made up in its name: such a line keeps its fights,
+-- not its voice. Kept across sessions: a member's lines are said again only when they change.
+function V.Heard(s, sender)
+    if type(s) ~= "table" or not guid(sender) then return end
+    s.standingHeard = type(s.standingHeard) == "table" and s.standingHeard or {}
+    if s.standingHeard[sender] then return end
+    s.standingHeard[sender] = true
+    if type(s.standings) == "table" and s.standings[sender] then touch() end
+end
 local answering = {}
 function V.Receive(s, me, sender, raw, relay)
     if type(s) ~= "table" or not guid(sender) or sender == me or type(raw) ~= "string" then return false end
@@ -595,12 +605,14 @@ function V.Lines()
     local key = tostring(s) .. ":" .. version .. ":" .. math.floor(now / 900)
     if views.lines and views.lines.key == key then return views.lines.list end
     local M = GL.GuildMap
+    local heard = type(s.standingHeard) == "table" and s.standingHeard or {}
     for actor, theirs in pairs(s.standings) do
         if guid(actor) and type(theirs) == "table" and (actor == me or member(actor)) then
             for _, text in pairs(theirs) do
                 local p = read(text)
                 if p and not empty(p) then
                     p.actor, p.mine = actor, actor == me or nil
+                    p.heard = actor == me or heard[actor] == true
                     p.player = p.mark or (M and M.MarkOf and M.MarkOf(actor)) or actor
                     p.suffered, p.dealt = decay(p.suffered, p.at, now) / 100, decay(p.dealt, p.at, now) / 100
                     if now - p.at > K.window then
@@ -671,6 +683,7 @@ function V.Summary()
             end
             voice.groups = voice.groups + p.groups
             if p.mine then voice.mine = true end
+            if p.heard then voice.heard = true end
             if p.at > voice.at then voice.at, voice.friends, voice.grudges, voice.vote = p.at, p.friends, p.grudges, p.vote end
         end
     end
@@ -679,10 +692,14 @@ function V.Summary()
         g.members, g.touched, g.friends, g.grudges, g.pour, g.contre, g.suffered, g.dealt = 0, 0, 0, 0, 0, 0, 0, 0
         for _, voice in pairs(g.voices) do
             g.members = g.members + 1
-            g.friends, g.grudges = g.friends + voice.friends, g.grudges + voice.grudges
-            local side = voice.vote == "f" and "pour" or (voice.vote == "e" or voice.vote == "w") and "contre"
-                or voice.grudges > voice.friends and "contre" or voice.friends > voice.grudges and "pour"
-                or voice.grudges == 0 and voice.groups >= 2 and "pour" or nil
+            -- A player never heard speaking for itself: its fights count, it has no say ("sans avis").
+            local side
+            if voice.heard then
+                g.friends, g.grudges = g.friends + voice.friends, g.grudges + voice.grudges
+                side = voice.vote == "f" and "pour" or (voice.vote == "e" or voice.vote == "w") and "contre"
+                    or voice.grudges > voice.friends and "contre" or voice.friends > voice.grudges and "pour"
+                    or voice.grudges == 0 and voice.groups >= 2 and "pour" or nil
+            end
             if side then g[side] = g[side] + 1 end
             if voice.mine then g.mine = side or "none" end
         end

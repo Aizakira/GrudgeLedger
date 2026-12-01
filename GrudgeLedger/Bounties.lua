@@ -141,6 +141,7 @@ local function repairSpace(key, s)
         return true
     end)
     shape(key, s, "standingForgot", isNumber)
+    shape(key, s, "standingHeard", function(v) return v == true end)
     shape(key, s, "standings", function(lines)
         if not isTable(lines) then return false end
         for guild, text in pairs(lines) do if not isString(text) then lines[guild] = nil end end
@@ -554,7 +555,9 @@ local function remember(orders,me)
                 GL.Print(ML("Prime remplacée pour %s. Consultez le contrat retenu dans votre historique."):format(o.name))
             elseif w and not o.supersededBy and (not previous or not previous.winner) and GL.Print then
                 if me==o.owner then
-                    GL.Print(ML("Prime accomplie : %s."):format(o.name).." "..(o.state=="paid" and ML("Aucun versement en attente.") or ML("Consultez les parts dans Primes » Mon historique.")))
+                    local shares=o.state=="paid" and ML("Aucun versement en attente.")
+                        or ML("Consultez les parts dans Primes » Mon historique.")
+                    GL.Print(ML("Prime accomplie : %s."):format(o.name).." "..shares)
                 elseif w.actor==me then GL.Print(ML("Prime accomplie : %s."):format(o.name)) end
                 local late=o.backdated
                 if late and (me==o.owner or o.pot[me]) and w.actor~=me then
@@ -1116,6 +1119,9 @@ local function receive(msg,sender)
     if not budget or now-budget.at>=10 then budget={at=now,n=0,lastQ=budget and budget.lastQ}; budgets[sender]=budget end
     budget.n=budget.n+1
     if budget.n>45 then return end
+    -- A member who speaks for itself, whatever it says, has a voice in the guild's view of the other
+    -- guilds (GuildStandings.lua, owner 01/12).
+    if sender~=me and GL.GuildStandings and GL.GuildStandings.Heard then GL.GuildStandings.Heard(s,sender) end
     if msg:sub(1,2)=="J;" then
         -- S1 is the 0.12.0 dossier protocol. Members still on it are ignored on purpose.
         if msg:sub(3,5)=="S1;" then
