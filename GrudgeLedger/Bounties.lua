@@ -7,6 +7,7 @@ local function ownCharacter(id) return GL.OwnCharacter ~= nil and GL.OwnCharacte
 GL.Bounties = B
 local ML=GL.L or function(s) return s end
 local DAY, GOLD = 86400, 10000
+local BACKDATED = 300
 local roster,addresses={},{}
 -- Members connected now, from the guild roster: a connected member speaks for itself (audit 24/11).
 local online={}
@@ -403,6 +404,23 @@ local function view(s,archiving)
             o.endedAt,o.endedKey=math.max(e.time,o.winner.time),e.key
         end
     end
+    -- A winning claim heard here long after the moment it gives, when a rival's claim, dated after
+    -- it, had come first (owner, 01/12): the issuer and the payers are told, nothing is blocked.
+    -- A disconnection explains it as often as a lie. Only claims heard from their own hunter carry
+    -- the moment they arrived; the others never raise it.
+    for _,o in pairs(orders) do
+        local w=o.winner
+        local arrived=w and tonumber(heard[w.key])
+        if arrived and arrived-w.time>=BACKDATED then
+            for key,c in pairs(o.claims) do
+                local rival=tonumber(heard[key])
+                if key~=w.key and rival and rival<arrived and earlier(w,c) then
+                    o.backdated={rival=c.actor,late=arrived-w.time}
+                    break
+                end
+            end
+        end
+    end
     for _,e in ipairs(events) do
         local o=orders[e.order]
         if o and not o.archived and e.kind=="P" and e.time>=o.at and e.time<=o.expires and (not o.winner or e.time<=o.winner.time) then
@@ -538,6 +556,12 @@ local function remember(orders,me)
                 if me==o.owner then
                     GL.Print(ML("Prime accomplie : %s."):format(o.name).." "..(o.state=="paid" and ML("Aucun versement en attente.") or ML("Consultez les parts dans Primes » Mon historique.")))
                 elseif w.actor==me then GL.Print(ML("Prime accomplie : %s."):format(o.name)) end
+                local late=o.backdated
+                if late and (me==o.owner or o.pot[me]) and w.actor~=me then
+                    local someone=ML("un membre")
+                    GL.Print(ML("Prime %s : la victoire retenue, celle de %s, est arrivée %d min après l'heure qu'elle porte, quand celle de %s était déjà là. Une déconnexion l'explique souvent ; rien n'est bloqué.")
+                        :format(o.name,addresses[w.actor] or someone,math.floor(late.late/60),addresses[late.rival] or someone))
+                end
             end
         elseif history[id] and history[id].state=="superseded" then history[id]=nil end
     end
@@ -829,9 +853,10 @@ end
 -- A claim heard from its own hunter (or yours): only those may win. A relay may carry a claim in a
 -- member's name, backdated before the real one; the issuer's client would have crowned it, and the
 -- payers mailed the relayer (audit 24/11).
-local function direct(s,key)
+-- The value is the moment the claim arrived here (01/12; true before), for the backdated warning.
+local function direct(s,key,arrived)
     s.directClaims=type(s.directClaims)=="table" and s.directClaims or {}
-    s.directClaims[key]=true
+    if not s.directClaims[key] then s.directClaims[key]=arrived or true end
 end
 local function record(s,me,kind,order,value,detail,deferRefresh)
     if not s then return nil,"guild" end
@@ -841,7 +866,7 @@ local function record(s,me,kind,order,value,detail,deferRefresh)
     if not e then return nil,"invalid" end
     openTargets=nil
     s.seq=seq; s.events[e.key]=raw
-    if kind=="K" or kind=="H" then direct(s,e.key) end
+    if kind=="K" or kind=="H" then direct(s,e.key,e.time) end
     if s==scope() then
         schedule(s,raw)
         if kind~="D" and not deferRefresh then changed(s,me) end
@@ -1295,7 +1320,7 @@ local function receive(msg,sender)
         -- Told by another member: not counted in the author's share of the book (audit 24/11).
         s.relayed[e.key]=sender
     end
-    if (e.kind=="K" or e.kind=="H") and not relay then direct(s,e.key) end
+    if (e.kind=="K" or e.kind=="H") and not relay then direct(s,e.key,now) end
     -- The winner of your bounties is declared once a second at most (audit 01/12: each claim naming
     -- one of your orders, real or not, rebuilt the whole bounty view at once, 70 ms a message).
     if (e.kind=="K" or e.kind=="H") and e.order:match("^([^:]+)")==me then
