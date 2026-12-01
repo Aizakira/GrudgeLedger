@@ -9,6 +9,9 @@ local plates, recentCredits = {}, {}
 local petOwners, petSlots, nextPetSlot = {}, {}, 1
 local fight, lastFight
 local pendingDeath, resolvedDeath, lastDeathAt, lastRecapStamp
+-- When each unit's health was last looked at (UNIT_HEALTH, four times a second at most). Keyed by
+-- unit token: at most the tokens of the game, never players.
+local healthSeen = {}
 local duel, deathHandled, registered = false, false, false
 local duelPendingUntil
 local serial, honorBaseline, session = 0, nil, nil
@@ -408,7 +411,7 @@ end
 
 -- Forever exposes this native event independently of restricted combat-log access.
 -- https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitDocumentation.lua
-local function killingBlow(src, dst, name, evidence, native)
+local function killingBlow(src, dst, name, evidence, native, srcFlags)
     src, dst = GL.Clean(src, "string"), GL.Clean(dst, "string")
     if not src or not dst or not dst:match("^Player%-%w") or not enabled() then return end
     local me = playerGUID()
@@ -445,7 +448,11 @@ local function killingBlow(src, dst, name, evidence, native)
             -- the victory is yours, not a helping hand. Another player's pet does not count.
             local f = combatSession()
             local fought = f and (f.enemies["guid:" .. dst] or (f.combatants and f.combatants[dst]))
-            local monster = (src:match("^Creature%-") or src:match("^Vehicle%-")) and not petOwners[src]
+            -- A totem or a guardian of a player is not a monster (audit 01/12: a shaman's totem of
+            -- your faction finishing your opponent counted as your victory). The combat log says
+            -- who controls the source; the native event has no flags and keeps the rule as it was.
+            local playerControlled = srcFlags and hasFlag(srcFlags, COMBATLOG_OBJECT_CONTROL_PLAYER or 256)
+            local monster = (src:match("^Creature%-") or src:match("^Vehicle%-")) and not petOwners[src] and not playerControlled
             if not (fought and monster) then return end
             evidence = "Achevé par un monstre pendant votre combat : aucun autre joueur ne lui a porté le coup fatal."
         end
@@ -1018,10 +1025,15 @@ local function resolveDeath(flush)
             or "Participation à l’attaque ayant causé votre mort."
         local viaPet = confirmed and lethalPet or (petSources and petSources[identity.guid or identity.key])
             or (not rows and pet and death.at - pet.at <= 5)
-        local recorded = GL.RecordPvP(identity, "death", "confirmed", evidence, death.id, combatSnapshot(death.fight, identity, viaPet),
+        local recorded, event = GL.RecordPvP(identity, "death", "confirmed", evidence, death.id, combatSnapshot(death.fight, identity, viaPet),
             combatReport(death.fight, identity.guid or identity.key, death.recap), confirmed == true)
         if recorded and confirmed then GL.Emit("BOUNTY_DEATH",identity.guid,identity.fullName) end
         if recorded then death.recorded = true end
+        -- Shared for want of a killing blow: taken back if the game names the killer a moment later.
+        if recorded and event and not confirmed then
+            death.shared = death.shared or {}
+            death.shared[#death.shared + 1] = { key = recorded.key, who = identity.guid or identity.key, event = event }
+        end
         end
     end
     -- Without a known killing blow the death still reaches the guild's journal (owner, 29/11: "les
@@ -1056,6 +1068,14 @@ function T.OnDeath(confirmed, viaPet)
             if recorded then
                 resolvedDeath.killerKnown = true
                 GL.Emit("BOUNTY_DEATH",confirmed.guid,confirmed.fullName)
+                -- One death, one killer (audit 01/12): the others who shared it for want of a known
+                -- killing blow give it back and keep their aggression, as when the killer is known at once.
+                local killer = confirmed.guid or confirmed.key
+                for _, shared in ipairs(resolvedDeath.shared or {}) do
+                    if shared.who ~= killer and not shared.event.voided then
+                        GL.VoidPvP(shared.key, shared.event, true, "other-killer")
+                    end
+                end
             end
         end
         return
@@ -1180,7 +1200,7 @@ function T.OnCombatLog(...)
             if owner then rememberPet(dst, owner) end
         end
     elseif sub == "PARTY_KILL" then
-        killingBlow(src, dst, dstName, "Journal de combat : coup fatal personnel (PARTY_KILL).")
+        killingBlow(src, dst, dstName, "Journal de combat : coup fatal personnel (PARTY_KILL).", nil, srcFlags)
     elseif dst ~= me and hostileFlags(dstFlags) and (damageEvents[sub] or sub == "SPELL_INSTAKILL") then
         if src == me and fight and not deathHandled then
             observeOpponent(fight, dst, nil, true)
@@ -1193,7 +1213,7 @@ function T.OnCombatLog(...)
         local amount, excess = GL.Clean(args[amountAt], "number"), GL.Clean(args[amountAt + 1], "number")
         if sub == "SPELL_INSTAKILL" or (sub ~= "ENVIRONMENTAL_DAMAGE" and amount and excess
             and excess > 0 and excess <= amount and amount < math.huge) then
-            killingBlow(src, dst, dstName, "Le journal de combat vous attribue les dégâts mortels.")
+            killingBlow(src, dst, dstName, "Le journal de combat vous attribue les dégâts mortels.", nil, srcFlags)
         end
     -- Only health-damage payloads contain overkill. LEECH/DRAIN use powerType in
     -- that position, and durability damage is not damage to the player either.
@@ -1497,6 +1517,18 @@ function T.HandleEvent(event, ...)
         end
     elseif event == "UNIT_TARGET" or event == "UNIT_FLAGS" or event == "UNIT_HEALTH" or event == "UNIT_NAME_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
         arg = GL.Clean(arg, "string")
+        if event == "UNIT_HEALTH" then
+            -- Health changes many times a second in a fight (audit 01/12: a full look at each one, for
+            -- every unit, raid members included). Groupmates are no opponents and the group scan sees
+            -- them; any other unit, and your own health, are looked at four times a second at most.
+            if not arg or arg:match("^party%d") or arg:match("^raid%d") then return end
+            local clock = GL.Clean(GL.Safe(GetTime), "number")
+            if clock then
+                local last = healthSeen[arg]
+                if last and clock >= last and clock - last < 0.25 then return end
+                healthSeen[arg] = clock
+            end
+        end
         if event == "UNIT_HEALTH" and arg == "player" then T.Poll() else T.Observe(arg) end
     elseif event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then
         if not openingFeed then observePlayerCast(event, ...) end

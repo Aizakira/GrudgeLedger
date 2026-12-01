@@ -350,6 +350,15 @@ test("a monster finishing a player you fought is your victory, not a helping han
     cle("SPELL_DAMAGE", unitData.player, e2, -1, 0, 64)
     cle("SPELL_DAMAGE", otherPet, e2, 50, 0, 64)
     assert(total("kills") == 1, "another player's pet is not a monster")
+    -- Audit 01/12: a totem of a player of your faction (a creature the combat log says a player
+    -- controls) is not a monster either.
+    local e3 = opponent("totem-finish")
+    unitData.nameplate2 = e3
+    T.HandleEvent("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    cle("SPELL_DAMAGE", unitData.player, e3, -1, 0, 64)
+    local totem = { guid = "Creature-0-1-1-1-5925-0000CC", name = "Totem", surname = "de magma" }
+    cle("SPELL_DAMAGE", totem, e3, 50, 0x0100 + 0x0010, 64)
+    assert(total("kills") == 1, "a player's totem is not a monster")
 end)
 
 test("confirmed kill requires personal source and player victim", function()
@@ -2083,6 +2092,26 @@ test("a killing blow known a moment after the death goes instead, once", functio
     cle("SPELL_DAMAGE", light, unitData.player, 50, 64)
     for _, fn in ipairs(later) do fn() end
     assert(#guild == 0 and #bounty == 1 and bounty[1] == light.guid, ("%d %d"):format(#guild, #bounty))
+    C_Timer = nil
+end)
+-- Audit 01/12: the death shared for want of a killing blow is taken back from the others when the
+-- game names the killer a moment later: one death, one killer, whatever the order of the events.
+test("a killing blow learned late takes the shared death back from the others", function()
+    local later = {}
+    C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+    local light, heavy = opponent("late-light", "Alex", "Leger"), opponent("late-heavy", "Alex", "Lourd")
+    start(light)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", light, unitData.player, -1, 64)
+    unitData.player.dead = true T.HandleEvent("PLAYER_DEAD")
+    assert(total("deaths") == 2, "shared while the killer is unknown")
+    now = now + 1
+    T.HandleEvent("PARTY_KILL", light.guid, unitData.player.guid)
+    for _, fn in ipairs(later) do fn() end
+    local h, l = GL.Get("guid:" .. heavy.guid), GL.Get("guid:" .. light.guid)
+    assert(total("deaths") == 1 and h.pvp.deaths == 0 and l.pvp.deaths == 1 and h.pvp.aggressions == 1,
+        ("%d %d %d"):format(total("deaths"), h.pvp.deaths, l.pvp.deaths))
+    unitData.player.dead = nil
     C_Timer = nil
 end)
 

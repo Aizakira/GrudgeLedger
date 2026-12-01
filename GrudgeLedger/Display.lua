@@ -39,15 +39,28 @@ local function isGroupmate(record, unit)
     return false
 end
 
+-- A player only the guild judged is not in your book: the live identity is rebuilt at each look, so
+-- the presence is kept for the session, by GUID (audit 01/12: such a friend was a new encounter
+-- twice a second, the alert flickered and its sound played every two seconds).
+local opinionPresence = {}
 local function newFriendEncounter(record, unit)
     if not unit or (not unit:match("^nameplate%d+$") and GL.Safe(UnitIsVisible, unit) ~= true) then return false end
     local me = GL.Clean(GL.Safe(UnitGUID, "player"), "string")
     if not me then return false end
-    record.friendPresence = type(record.friendPresence) == "table" and record.friendPresence or {}
-    local previous = GL.Clean(record.friendPresence[me], "number")
+    local presence
+    if record.key and GL.Get(record.key) == record then
+        record.friendPresence = type(record.friendPresence) == "table" and record.friendPresence or {}
+        presence = record.friendPresence
+    else
+        local id = record.guid or record.key
+        if not id then return false end
+        opinionPresence[id] = opinionPresence[id] or {}
+        presence = opinionPresence[id]
+    end
+    local previous = GL.Clean(presence[me], "number")
     if previous and not (previous >= 0 and previous < math.huge) then previous = nil end
     local now = GL.Now()
-    record.friendPresence[me] = now
+    presence[me] = now
     -- Sliding absence, not time since the last popup. A 600-second gap is still
     -- the same encounter; UI reloads and other characters keep separate clocks.
     return not previous or now - previous > 600
@@ -435,7 +448,9 @@ local function validateToast()
         end
         return
     end
-    local record = GL.Get(toast.key) or toast.bountyIdentity
+    -- A player only the guild judged is not in your book: the alert keeps the identity it was made
+    -- from (audit 01/12: it was hidden at the next refresh, half a second later).
+    local record = GL.Get(toast.key) or toast.bountyIdentity or toast.opinionIdentity
     local bounty = toast.bounty and activeBounty(record)
     if not record or (toast.bounty and (not bounty or bounty.id ~= toast.bounty.id))
         or (not toast.bounty and (GL.Relation(record) ~= toast.relation or GL.RelationSource(record) ~= toast.source
@@ -1078,6 +1093,7 @@ alert = function(identity, unit)
     frame.person = GL.Relation(record)
     frame.signal, frame.signalAt, frame.sighting, frame.banner = nil, nil, nil, nil
     frame.bounty, frame.bountyIdentity = bounty, bounty and identity or nil
+    frame.opinionIdentity = not bounty and record == identity and not GL.Get(record.key) and identity or nil
     frame.unit = unit
     frame.guildKey, frame.guildBurst = guildKey, burst
     frame.hint:SetText(L(bounty and "Clic : prime  •  clic droit : fermer" or "Clic : fiche  •  clic droit : fermer"))
@@ -1611,7 +1627,7 @@ function D.OnEvent(_, event, unit, ...)
 end
 
 local eventFrame = CreateFrame("Frame", "GrudgeLedgerDisplayEvents")
-local listening = false
+local listening, lastPrune = false, nil
 local function syncSignals()
     local enabled = GL.Settings().indirectAlerts and GL.Settings().enemyAlerts
     if listening == enabled then return end
@@ -1634,6 +1650,21 @@ eventFrame:SetScript("OnUpdate", function(_, delta)
         banner(unpack(next, 1, 11))
     end
     if previewToast and previewToast:IsShown() and GL.Now() >= previewToast.expires then previewToast:Hide() end
+    -- Every five minutes, the cooldowns long past leave (audit 01/12: one entry per player met for
+    -- the whole session). The longest cooldown is the settings' alert cooldown; a friend's absence
+    -- counts after 600 seconds.
+    local now = GL.Now()
+    if not lastPrune or now - lastPrune >= 300 or now < lastPrune then
+        lastPrune = now
+        local keep = math.max(900, (GL.Settings().alertCooldown or 180) + 60)
+        for key, at in pairs(lastAlert) do if now - at > keep or now < at then lastAlert[key] = nil end end
+        for key, at in pairs(watchAlerts) do if now - at > 300 or now < at then watchAlerts[key] = nil end end
+        for id, seen in pairs(opinionPresence) do
+            local recent = false
+            for _, at in pairs(seen) do if now - at <= 900 then recent = true end end
+            if not recent then opinionPresence[id] = nil end
+        end
+    end
 end)
 for _, event in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
     "UPDATE_MOUSEOVER_UNIT", "MODIFIER_STATE_CHANGED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE" }) do

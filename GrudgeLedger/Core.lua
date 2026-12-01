@@ -690,7 +690,36 @@ function GL.Remember(identity, inspect)
     return record
 end
 
+-- A player in sight is written down once every five seconds, unless what the game shows of them
+-- changed (audit 01/12: every known player in sight was written down twice a second, 40 to 50 KB of
+-- garbage each time in a crowd). The encounter window is ten minutes: five seconds change nothing.
+local seenRecently, seenCount = {}, 0
+local function seenStamp(identity)
+    -- Your character too: another character of the account meeting the player is its own encounter.
+    return table.concat({ tostring(GL.Safe(UnitGUID, "player")), tostring(identity.key), tostring(identity.name),
+        tostring(identity.surname), tostring(identity.realm),
+        tostring(identity.guild), tostring(identity.guildRealm), tostring(identity.level), tostring(identity.faction),
+        tostring(identity.class), tostring(identity.raceName) }, "\1")
+end
 function GL.RecordSeen(identity, visible)
+    if GL.IsPvPInstance() then return nil end
+    local stamp = visible and type(identity) == "table" and identity.key and seenStamp(identity)
+    if stamp then
+        local at, now = seenRecently[stamp], GL.Now()
+        if at and now >= at and now - at < 5 then
+            local known = GL.Get(identity)
+            if known then return known end
+        end
+    end
+    local record = GL.RecordSeenNow(identity, visible)
+    if stamp and record then
+        if seenCount >= 512 then seenRecently, seenCount = {}, 0 end
+        if not seenRecently[stamp] then seenCount = seenCount + 1 end
+        seenRecently[stamp] = GL.Now()
+    end
+    return record
+end
+function GL.RecordSeenNow(identity, visible)
     if GL.IsPvPInstance() then return nil end
     local record = GL.Get(identity)
     local rule = GL.GetGuildRule(identity)
