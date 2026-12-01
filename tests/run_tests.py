@@ -10,9 +10,9 @@ from lupa.lua51 import LuaRuntime
 
 addon = work / "GrudgeLedger"
 font_dir = addon / "Media" / "Fonts"
-# The media no code loads (audit 01/12), listed in tools/unused-media-0.63.1.txt for the owner to
-# remove: checked while they are there, skipped once they are gone.
-RETIRED = {line.strip() for line in (work / "tools" / "unused-media-0.63.1.txt").read_text(encoding="utf-8").splitlines() if line.strip()}
+# The media no code loads (audit 01/12), kept in reserve/ (owner, 01/12), listed in reserve/retires-0.63.1.txt:
+# checked if one comes back to Media, skipped while it is in the reserve.
+RETIRED = {line.strip() for line in (work / "reserve" / "retires-0.63.1.txt").read_text(encoding="utf-8").splitlines() if line.strip()}
 def retired(path):
     return path.relative_to(work).as_posix() in RETIRED and not path.exists()
 assert "SIL OPEN FONT LICENSE" in (font_dir / "OFL.txt").read_text(encoding="utf-8")
