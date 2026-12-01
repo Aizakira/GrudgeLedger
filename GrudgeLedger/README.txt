@@ -8,6 +8,18 @@ Portrait animé. Quand le joueur est en vue, le médaillon de l’alerte montre 
 
 Alertes nettes en 4K. Les cadres des alertes, le bandeau du montant et les ornements gardent toute la résolution de leurs dessins.
 
+Une mort, un tueur. Quand le jeu ne nomme le coup fatal qu’un instant après votre mort, les autres attaquants, qui la partageaient faute de mieux, la rendent et gardent leur agression. Le totem ou le gardien d’un joueur qui achève votre adversaire n’est plus pris pour un monstre.
+
+Joueurs jugés par la guilde. L’alerte d’un ennemi que seuls vos collègues ont jugé reste ses six secondes au lieu de disparaître aussitôt ; celle d’un ami de vos collègues ne clignote plus et ne sonne qu’une fois.
+
+Guilde. Si « Afficher les membres hors ligne » est décoché dans la fenêtre de guilde, les membres hors ligne ne sont plus pris pour des membres partis : leurs combats restent sur la carte et dans l’alerte Tueur de guilde.
+
+Sécurité de guilde, sans gêner personne. Un membre ne peut plus parler pour un autre dans l’avis de la guilde sur les autres guildes : votre addon rétablit votre ligne dès qu’elle a été contrefaite. Les fiches de guilde ne font plus envoyer un message à chaque membre pour chaque nouvelle fiche, une même demande répétée n’obtient plus qu’une réponse par minute, et le compte des soutiens d’une fiche ne se laisse plus gonfler. Un membre ne peut plus remplir les sauvegardes des autres avec ses avis (2 000 au plus) ni les faire ralentir par des messages coûteux.
+
+Plus léger en jeu. Moins de travail à chaque changement de vie en combat et en raid, à chaque joueur connu en vue, à chaque inspection.
+
+Traductions. En allemand et en portugais, dix-neuf textes restaient en anglais (le diagnostic, le radar, la sélection vide du journal) ; ils sont traduits. Les traductions que plus rien n’utilisait sont retirées.
+
 Version 0.63.0
 
 Alertes refaites. Chaque alerte tient dans une bannière illustrée, plus large. Le cadre dit d’un coup d’œil ce que le joueur est pour vous : ami, méfiance, ennemi, inconnu, ou un message de la guilde. Le signe de la relation est celui des barres de nom (cœur vert, œil orange, cœur brisé rouge), un petit écusson donne sa faction, un sceau l’événement (prime, revanche, compte réglé, bon groupe, appel à l’aide), une bourse ou un parchemin la prime, un bandeau doré le montant. Le Tueur de guilde prend le cadre ennemi, même si vous ne le connaissez pas. Votre note sur le joueur reste affichée sous son nom, à côté de vos morts face à lui. Un clic sur la bannière sélectionne le joueur dans le monde (hors combat). Le bouton Fiche ouvre son dossier, un second bouton fait l’action de l’alerte (Contrat, Rechercher, Ajouter en ami, À recevoir, À régler), la croix ferme. Les alertes d’or montrent leur emblème et la somme.

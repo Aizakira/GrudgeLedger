@@ -10,6 +10,11 @@ from lupa.lua51 import LuaRuntime
 
 addon = work / "GrudgeLedger"
 font_dir = addon / "Media" / "Fonts"
+# The media no code loads (audit 01/12), listed in tools/unused-media-0.63.1.txt for the owner to
+# remove: checked while they are there, skipped once they are gone.
+RETIRED = {line.strip() for line in (work / "tools" / "unused-media-0.63.1.txt").read_text(encoding="utf-8").splitlines() if line.strip()}
+def retired(path):
+    return path.relative_to(work).as_posix() in RETIRED and not path.exists()
 assert "SIL OPEN FONT LICENSE" in (font_dir / "OFL.txt").read_text(encoding="utf-8")
 # Unmodified static fonts and their upstream OFL, pinned in CREDITS.txt.
 for filename, digest in {
@@ -27,6 +32,7 @@ for filename, digest in {
     "OFL-NewRocker.txt": "3b9f1bbe33dc7c6f93cf5e010b3de066efb635c0c7f34281790e7c9f61207b43",
     "OFL-CinzelDecorative.txt": "1e5d6660366ddcfca4f2fc10e2acfba9fa4d97d40aec80d7dbfd41d730a420ae",
 }.items():
+    if retired(font_dir / filename): continue
     assert sha256((font_dir / filename).read_bytes()).hexdigest() == digest, filename
 # Owner report (0.29.0): "→" showed as an empty box in game, the bundled font has no such glyph.
 # Every non-ASCII character written in the addon must exist in the three bundled faces.
@@ -136,6 +142,7 @@ for name, expected_width, expected_height, transparent in (
         ("Tampon", 256, 64), ("Cartouche", 256, 32), ("SeparateurEncre", 256, 16), ("SeparateurOr", 256, 16),
         ("IconeMembres", 64, 64), ("IconeCrane", 64, 64), ("IconeLieu", 64, 64), ("ClouFace", 64, 64), ("ClouGauche", 64, 64), ("ClouDroite", 64, 64))),
 ):
+    if retired(addon / "Media" / name): continue
     texture = (addon / "Media" / name).read_bytes()
     width = int.from_bytes(texture[12:14], "little")
     height = int.from_bytes(texture[14:16], "little")
