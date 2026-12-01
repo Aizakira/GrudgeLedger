@@ -757,19 +757,23 @@ local function mergeScore(s,actor,target,wins,losses)
     end
     if not s.scores[target] then
         if scoreTargets.n>=MAX_SCORE_TARGETS then
-            -- Full: a target your book does not know, with the fewest fights, makes room. Made-up
-            -- targets could otherwise fill the table for good (audit 24/11).
-            local weakest,least
+            -- Full: the targets your book does not know, with the fewest fights, make room. Made-up
+            -- targets could otherwise fill the table for good (audit 24/11). A tenth of the table
+            -- at once (audit 01/12): one scan of every score for each new target cost 14 ms a message.
+            local weak={}
             for other,byActor in pairs(s.scores) do
                 if not (GL.Get and GL.Get("guid:"..other)) then
                     local total=0
                     for _,pair in pairs(byActor) do total=total+(pair[1] or 0)+(pair[2] or 0) end
-                    if not least or total<least then weakest,least=other,total end
+                    weak[#weak+1]={other,total}
                 end
             end
-            if not weakest then return end
-            s.scores[weakest]=nil
-            scoreTargets.n=scoreTargets.n-1
+            if #weak==0 then return end
+            table.sort(weak,function(a,b) return a[2]<b[2] or a[2]==b[2] and a[1]<b[1] end)
+            for i=1,math.min(#weak,math.max(1,math.floor(MAX_SCORE_TARGETS/10))) do
+                s.scores[weak[i][1]]=nil
+                scoreTargets.n=scoreTargets.n-1
+            end
         end
         scoreTargets.n=scoreTargets.n+1
     end
@@ -963,6 +967,7 @@ end
 -- The issuer confirms the first complete claim. Claim times are declared by the hunter: without a
 -- clock everyone trusts, a rule on lateness blocked honest wins made while the issuer was away
 -- (reviews 0.58.6 and 0.58.7). The guild is a circle of trust.
+local finalizing
 local function finalize(s,me)
     local heard=type(s.directClaims)=="table" and s.directClaims or {}
     for key in pairs(heard) do if not s.events[key] then heard[key]=nil end end
@@ -1100,7 +1105,10 @@ local function receive(msg,sender)
     end
     if msg=="Q" then
         if sender==me then return end
-        if budget.lastQ and now-budget.lastQ<10 then return end
+        -- The same member is answered once a minute (audit 01/12: one member repeating Q every ten
+        -- seconds kept every member resending its events and relays). Not longer: a member who comes
+        -- back after a disconnection must hear the payments made while away.
+        if budget.lastQ and now>=budget.lastQ and now-budget.lastQ<60 then return end
         budget.lastQ=now
         if GL.GuildProfiles then GL.GuildProfiles.CatchUp(s,me) end
         -- Your own events leave once every thirty seconds at most, whoever asks: two logins close
@@ -1288,7 +1296,19 @@ local function receive(msg,sender)
         s.relayed[e.key]=sender
     end
     if (e.kind=="K" or e.kind=="H") and not relay then direct(s,e.key) end
-    if (e.kind=="K" or e.kind=="H") and e.order:match("^([^:]+)")==me then finalize(s,me) end
+    -- The winner of your bounties is declared once a second at most (audit 01/12: each claim naming
+    -- one of your orders, real or not, rebuilt the whole bounty view at once, 70 ms a message).
+    if (e.kind=="K" or e.kind=="H") and e.order:match("^([^:]+)")==me then
+        if C_Timer and C_Timer.After then
+            if not finalizing then
+                finalizing=true
+                C_Timer.After(1,function()
+                    finalizing=nil
+                    if B.GuildScope()==s then finalize(s,me) end
+                end)
+            end
+        else finalize(s,me) end
+    end
     if e.kind~="D" then changed(s,me) end
 end
 local frame=CreateFrame("Frame")
@@ -1302,8 +1322,20 @@ local function realmSuffix()
     return realm~="" and realm or nil
 end
 local function refreshRoster()
+    local before=addresses
     roster,addresses,online={},{},{}
     if not GetNumGuildMembers or not GetGuildRosterInfo then return end
+    -- With "Show offline members" unticked in the guild window, the game lists only the members
+    -- online (audit 01/12): the members already known stay members, away, instead of leaving the
+    -- guild, its map and its killer alert. The player's setting is never changed.
+    local partial=GetGuildRosterShowOffline and GL.Safe(GetGuildRosterShowOffline)==false
+    if partial then
+        for id,name in pairs(before or {}) do
+            roster[name],addresses[id]=id,name
+            local realm=not name:find("-") and realmSuffix()
+            if realm then roster[name.."-"..realm]=id end
+        end
+    end
     for i=1,GetNumGuildMembers() do
         local name,_,_,_,_,_,_,_,connected,_,_,_,_,_,_,_,id=GetGuildRosterInfo(i)
         name,id=GL.Clean(name,"string"),GL.Clean(id,"string")

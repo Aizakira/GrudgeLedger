@@ -126,33 +126,42 @@ local function keep(s, me, actor, text)
     if not p then return false end
     s.standings = type(s.standings) == "table" and s.standings or {}
     local theirs = s.standings[actor]
+    -- A line's date is its first field: read alone, it costs nothing (audit 01/12: a full read of
+    -- every stored line for each new member's line cost 50 ms a message).
+    local function dated(text) return tonumber(type(text) == "string" and text:match("^(%d+);") or nil) or 0 end
     if type(theirs) ~= "table" then
-        -- A full table drops the member whose latest line is the oldest, never you.
-        local count, oldest, oldestAt = 0, nil, nil
-        for other, lines in pairs(s.standings) do
-            count = count + 1
-            local latest = 0
-            for _, known in pairs(type(lines) == "table" and lines or {}) do
-                local q = read(known)
-                if q and q.at > latest then latest = q.at end
+        -- A full table drops the member whose latest line is the oldest, never you. Counted first:
+        -- the lines are only scanned when the table is full.
+        local count = 0
+        for _ in pairs(s.standings) do count = count + 1 end
+        if count >= K.members then
+            local oldest, oldestAt
+            for other, lines in pairs(s.standings) do
+                local latest = 0
+                for _, known in pairs(type(lines) == "table" and lines or {}) do
+                    local at = dated(known)
+                    if at > latest then latest = at end
+                end
+                if other ~= me and (not oldestAt or latest < oldestAt) then oldest, oldestAt = other, latest end
             end
-            if other ~= me and (not oldestAt or latest < oldestAt) then oldest, oldestAt = other, latest end
+            if oldest then s.standings[oldest] = nil end
         end
-        if count >= K.members and oldest then s.standings[oldest] = nil end
         theirs = {}
         s.standings[actor] = theirs
     end
     local known = read(theirs[p.key])
     if known and known.at >= p.at then return false end
     if not theirs[p.key] then
-        local count, oldest, oldestAt = 0, nil, nil
-        for key, other in pairs(theirs) do
-            count = count + 1
-            local q = read(other)
-            local at = q and q.at or 0
-            if not oldestAt or at < oldestAt then oldest, oldestAt = key, at end
+        local count = 0
+        for _ in pairs(theirs) do count = count + 1 end
+        if count >= K.perMember then
+            local oldest, oldestAt
+            for key, other in pairs(theirs) do
+                local at = dated(other)
+                if not oldestAt or at < oldestAt then oldest, oldestAt = key, at end
+            end
+            if oldest then theirs[oldest] = nil end
         end
-        if count >= K.perMember and oldest then theirs[oldest] = nil end
     end
     theirs[p.key] = text
     touch()
@@ -478,6 +487,7 @@ end
 -- guild testimony: it serves a member who was away, and never brings back the lines of a member
 -- who asked to be forgotten. The guild trusts its members (owner's rule): the bounds of a line are
 -- the only guard.
+local answering = {}
 function V.Receive(s, me, sender, raw, relay)
     if type(s) ~= "table" or not guid(sender) or sender == me or type(raw) ~= "string" then return false end
     if raw == "GSX" then
@@ -495,10 +505,29 @@ function V.Receive(s, me, sender, raw, relay)
     local p = read(rest)
     if not p then return false end
     if actor == me then
-        -- Only you speak for yourself. An older line of yours passed on is answered with today's.
+        -- Only you speak for yourself. An older line of yours passed on is answered with today's. A
+        -- line in your name that is not yours (audit 01/12: a member could date a forged line a minute
+        -- ahead and speak for you) is answered with yours, dated after it, once that moment has come:
+        -- the latest said wins everywhere, and a line cannot be dated in the future.
         local mine = relay and type(s.standings) == "table" and type(s.standings[me]) == "table" and s.standings[me][p.key]
         local own = mine and read(mine)
-        if own and own.at > p.at then GL.Transport.Send(s, "GS;1;" .. me .. ";" .. mine) end
+        if own and own.at > p.at then GL.Transport.Send(s, "GS;1;" .. me .. ";" .. mine)
+        elseif own and mine ~= rest and not answering[p.key] then
+            local now = GL.Now()
+            local at = math.max(now, p.at + 1)
+            -- One answer per guild at a time: repeated forgeries do not make you speak more.
+            answering[p.key] = true
+            local function answer()
+                answering[p.key] = nil
+                if scope() ~= s or type(s.standings) ~= "table" or type(s.standings[me]) ~= "table"
+                    or s.standings[me][p.key] ~= mine then return end
+                local again = (mine:gsub("^%d+", tostring(at), 1))
+                s.standings[me][p.key] = again
+                touch()
+                GL.Transport.Send(s, "GS;1;" .. me .. ";" .. again)
+            end
+            if at <= now then answer() elseif C_Timer and C_Timer.After then C_Timer.After(at - now, answer) end
+        end
         return false
     end
     local forgot = type(s.standingForgot) == "table" and s.standingForgot[actor]

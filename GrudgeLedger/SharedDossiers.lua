@@ -159,11 +159,12 @@ end
 -- What the guild thinks of each player, from testimonies and from tags on guild cards.
 -- Total of -10 or less: enemy; below 0 or a bad tag: warning; +10 or more: friend.
 local badTags={ninja=true,boosted=true,leaver=true,toxic=true,griefing=true}
+local lastOpinions
 function S.RefreshOpinions()
     local s,me=B.GuildScope()
     local map={}
     if not s then
-        GL.SetGuildOpinions(map)
+        if lastOpinions~="" then lastOpinions="" GL.SetGuildOpinions(map) end
         return
     end
     local hidden=s.journal and s.journal.hidden or {}
@@ -188,9 +189,16 @@ function S.RefreshOpinions()
             end
         end
     end
-    for _,e in pairs(map) do
+    local parts={}
+    for guid,e in pairs(map) do
         e.relation=e.score<=-10 and "enemy" or (e.score<0 or e.tags>0) and "warning" or e.score>=10 and "friend" or "neutral"
+        parts[#parts+1]=table.concat({guid,e.relation,e.score,e.count,e.tags},":")
     end
+    -- Handed over only when it changed (audit 01/12): the journal's caches are rebuilt each time.
+    table.sort(parts)
+    local signature=tostring(s)..";"..table.concat(parts,";")
+    if signature==lastOpinions then return end
+    lastOpinions=signature
     GL.SetGuildOpinions(map)
 end
 -- Guild watch reports received this session (see further down); never saved.
@@ -836,8 +844,22 @@ function S.Refresh()
             end
         end
     end
-    for _,card in ipairs(GL.GuildProfiles.List()) do S.Request(card.target) end
-    for _,order in pairs(B.List()) do if order.state=="open" then S.Request(order.target) end end
+    -- Five players asked about a pass at most, those not asked for longest first (audit 01/12: 300
+    -- cards from one member made every member ask about all of them, every five minutes, and held
+    -- their own claims and payments behind). A player asked a moment ago is not asked again.
+    local due={}
+    local function consider(target)
+        if type(target)=="string" and not due[target] then
+            local last=requested[target]
+            if not last or GL.Now()-last>=REQUEST_INTERVAL then due[target]=last or 0 end
+        end
+    end
+    for _,card in ipairs(GL.GuildProfiles.List()) do consider(card.target) end
+    for _,order in pairs(B.List()) do if order.state=="open" then consider(order.target) end end
+    local order={}
+    for target,last in pairs(due) do order[#order+1]={target,last} end
+    table.sort(order,function(a,b) return a[2]<b[2] or a[2]==b[2] and a[1]<b[1] end)
+    for i=1,math.min(#order,5) do S.Request(order[i][1]) end
 end
 GL.On("CHANGED",function(record)
     local s=B.GuildScope(); reset(s)
@@ -856,7 +878,15 @@ GL.On("DOSSIER_INSPECTED",function(target,inspected)
 end)
 GL.On("GUILD_PROFILES",S.Refresh)
 GL.On("GUILD_PROFILES",S.RefreshOpinions)
-GL.On("DOSSIER_UPDATED",function() S.RefreshOpinions() end)
+-- An inspection tells DOSSIER_UPDATED up to once a second: the opinions are rebuilt once a second
+-- at most (audit 01/12: every inspection sorted every guild card and rebuilt the journal's caches).
+local opinionsQueued
+GL.On("DOSSIER_UPDATED",function()
+    if not (C_Timer and C_Timer.After) then S.RefreshOpinions() return end
+    if opinionsQueued then return end
+    opinionsQueued=true
+    C_Timer.After(1,function() opinionsQueued=false S.RefreshOpinions() end)
+end)
 GL.On("READY",function() S.RefreshOpinions() end)
 GL.On("BOUNTIES_CHANGED",S.Refresh)
 local frame=CreateFrame("Frame")

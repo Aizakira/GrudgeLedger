@@ -79,7 +79,7 @@ end
 local function sendTag(s,c,e)
     emit(s,table.concat({"T",c.owner,c.target,c.digest,e.seq,e.time,e.account,e.tag,e.on and "1" or "0"},";"))
 end
-local withdrawalTold={}
+local withdrawalTold,replayTold={},{}
 local function sendDelete(s,owner,target,secret)
     emit(s,table.concat({"D",owner,target,secret},";"))
 end
@@ -89,10 +89,19 @@ local function knownName(target)
     return r and type(r.fullName)=="string" and r.fullName or nil
 end
 local function sameName(a,b) return type(a)=="string" and type(b)=="string" and a:lower()==b:lower() end
+-- The accounts behind a card: each member's latest opinion names one (audit 01/12: the account is
+-- written by the sender, and one member's forty opinions named forty accounts and won the card).
 local function backers(c)
-    local seen,n={},0
+    local latest={}
     for _,e in pairs(c.opinions or {}) do
-        if e.account and not seen[e.account] then
+        if e.actor and e.account then
+            local known=latest[e.actor]
+            if not known or (tonumber(e.seq) or 0)>(tonumber(known.seq) or 0) then latest[e.actor]=e end
+        end
+    end
+    local seen,n={},0
+    for _,e in pairs(latest) do
+        if not seen[e.account] then
             seen[e.account]=true
             n=n+1
         end
@@ -182,6 +191,22 @@ end
 -- Bounds against a member who would fill every book of the guild (audit 24/11): far above what an
 -- honest member ever reaches, and counted per member so that nobody pushes the others' cards out.
 local CARDS_PER_MEMBER,CARDS_KEPT,OPINIONS_PER_ACTOR=300,3000,40
+-- And over all the cards (audit 01/12): forty a card on three thousand cards let one member write
+-- 120 000 opinions in every book. Counted once, then kept up as opinions come; recounted at the
+-- bound, once a minute at most.
+local OPINIONS_TOTAL=2000
+local totals=setmetatable({},{__mode="k"})
+local function opinionsOf(j,actor,exact)
+    local t=totals[j]
+    if not t or (exact and GL.Now()-(t.at or 0)>=60) then
+        t={at=GL.Now(),by={}}
+        for _,c in pairs(j.cards) do
+            for _,e in pairs(c.opinions or {}) do if e.actor then t.by[e.actor]=(t.by[e.actor] or 0)+1 end end
+        end
+        totals[j]=t
+    end
+    return t.by[actor] or 0,t
+end
 local function owned(map,owner)
     local mine,all=0,0
     for key in pairs(map) do
@@ -364,6 +389,14 @@ function G.Receive(s,me,sender,raw)
         end
         local c=j.cards[f[2]]
         if c then
+            -- Three times a minute at most for the same card and the same member (audit 01/12: twenty
+            -- questions made twenty answers). A member who logs in and then shows a hidden card asks
+            -- twice and is answered twice; another member asking is answered at once.
+            local ask,now=f[2].."@"..sender,GL.Now()
+            local told=replayTold[ask]
+            if not told or now<told.at or now-told.at>=60 then told={at=now,n=0} replayTold[ask]=told end
+            if told.n>=3 then return end
+            told.n=told.n+1
             if c.owner==me and c.name and j.secrets[c.key] then sendCreate(s,c) end
             for _,e in pairs(c.opinions) do if e.actor==me then sendTag(s,c,e) end end
         end
@@ -384,7 +417,14 @@ function G.Receive(s,me,sender,raw)
             return
         end
         if publish(s,sender,target,digest,at,account,name,B.MemberName(sender) or sender) then
-            if not j.hidden[target] then B.SendJournal(s,"V;"..key) end
+            -- A replay is asked only for a card whose early opinions were lost (audit 01/12: every new
+            -- card made every member ask, and 300 cards from one member held everyone's messages for
+            -- minutes). Opinions that come after the card arrive by themselves.
+            local p=early[s]
+            if p and p.lost and p.lost[key] then
+                p.lost[key]=nil
+                if not j.hidden[target] then B.SendJournal(s,"V;"..key) end
+            end
             changed()
         end
     elseif kind=="D" and #f==4 then
@@ -403,11 +443,24 @@ function G.Receive(s,me,sender,raw)
         local c=j.cards[key]
         if not c then
             local p=pending(s)
-            if p.n>=512 then return end
+            if p.n>=512 then
+                -- Lost here: the card, once it comes, asks for its opinions again.
+                p.lost=p.lost or {}
+                p.lost[key]=true
+                return
+            end
             c=p.cards[key] or {key=key,owner=owner,target=target,digest=digest,opinions={}}
             p.cards[key]=c
             if put(c,sender,B.MemberName(sender) or sender,seq,at,account,tag,flag=="1") then p.n=p.n+1 end
-        elseif put(c,sender,B.MemberName(sender) or sender,seq,at,account,tag,flag=="1") then changed() end
+        else
+            local n,t=opinionsOf(j,sender)
+            if n>=OPINIONS_TOTAL then n,t=opinionsOf(j,sender,true) end
+            if n>=OPINIONS_TOTAL then return end
+            if put(c,sender,B.MemberName(sender) or sender,seq,at,account,tag,flag=="1") then
+                t.by[sender]=(t.by[sender] or 0)+1
+                changed()
+            end
+        end
     end
 end
 function G.CatchUp(s,me,joining)

@@ -213,6 +213,19 @@ hear("R;GS;1;" .. me .. ";" .. said(now - 30 * DAY, "Les Corbeaux", { deaths = 9
 drain(10)
 assert(count("GS;1;" .. me .. ";") == 1 and count("R;GS;1;" .. me) == 0 and lineOf(me, "Les Corbeaux").deaths == 2,
     "nobody speaks for you")
+-- Audit 01/12: a line in your name dated a minute ahead, not yours. Once that minute has come, you
+-- say yours again, dated after it, once however many forgeries arrive: the latest said wins.
+sent, later = {}, {}
+local forged = said(now + 60, "Les Corbeaux", { deaths = 40, vote = "e" })
+hear("R;GS;1;" .. me .. ";" .. forged, "Ally-Realm")
+hear("R;GS;1;" .. me .. ";" .. forged, "Ally-Realm")
+assert(#later == 1 and count("GS;1;" .. me .. ";") == 0, "one answer, when the forged moment has come")
+now = now + 61
+later[1]()
+drain(5)
+local again = lineOf(me, "Les Corbeaux")
+assert(count("GS;1;" .. me .. ";") == 1 and again.deaths == 2 and again.at >= now - 6, "your own line, dated after the forgery: " .. count("GS;1;" .. me .. ";") .. " " .. tostring(again.deaths) .. " " .. tostring(again.at - now))
+later = {}
 
 -- 10. The boxes. Without the sharing of fights the line keeps the ties and the opinion only.
 sent = {}

@@ -262,8 +262,8 @@ b.GL.GuildMap.Announce(b.GL.Bounties.GuildScope())
 flush()
 local playersAfter, charactersAfter = fourth.GL.GuildMap.Players()
 assert(charactersAfter == charactersBefore and playersAfter == playersBefore - 1, playersAfter .. "/" .. charactersAfter)
--- The same question twice in a row is answered once.
-now = now + 60
+-- The same question twice in a row is answered once (a minute apart at most, audit 01/12).
+now = now + 61
 local scopeA = a.GL.Bounties.GuildScope()
 assert(A.Receive(scopeA, a.id, fourth.id, "MQ", false) == true)
 local askedAt = now

@@ -17,7 +17,7 @@ local KEEP = 38 * DAY -- like the other guild events
 local PER_MEMBER = 40 -- fights kept for one member, the latest
 local MEMBERS = 150 -- members kept at once
 local RELAYED = 120 -- fights of other members passed on to a member who asks
-local ASK_GAP = 30 -- seconds between two answers to the same member
+local ASK_GAP = 60 -- seconds between two answers to the same member (audit 01/12: was 30; a member back from a disconnection is answered)
 
 local function guid(text)
     return type(text) == "string" and #text <= 32 and text:match("^Player%-%w+%-%w+$") ~= nil
