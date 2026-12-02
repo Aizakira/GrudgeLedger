@@ -1,4 +1,8 @@
-GRUDGE LEDGER · 0.64.2
+GRUDGE LEDGER · 0.65.0
+
+Signaler un bug ou donner son avis. Le bouton « ! », à côté des réglages dans chaque livre (ou /gl bug), ouvre deux liens à copier : Ctrl+C, puis Ctrl+V dans votre navigateur. Pour un avis, une idée ou une question, la page CurseForge de l’addon. Pour un bug, GitHub, déjà sélectionné : la page de signalement s’ouvre remplie avec ce qu’il faut pour chercher (versions, écran, classe, niveau, zone, dernières erreurs) et aucun nom de joueur. Il ne reste qu’à écrire ce qui s’est passé. Un compte GitHub, gratuit, est nécessaire : le jeu n’autorise aucun addon à envoyer un message sur Internet ni à ouvrir votre navigateur.
+
+Version 0.64.2
 
 Cette version corrige ce qui ne fonctionnait pas, sans rien dire, dans les précédentes. Tout l’addon a été relu contre le vrai fonctionnement de Forever.
 
@@ -708,6 +712,7 @@ COMMANDES (FACULTATIVES, UTILISABLES DANS UNE MACRO)
 /gl guilde mefiance         classe la guilde du joueur ciblé
 /gl settings                ouvre les réglages
 /gl reperage                active barres de noms, icônes et couleurs, hors combat
+/gl bug                     prépare le lien pour signaler un bug (bouton « ! » des livres)
 /gl debug                   ouvre le diagnostic copiable (également dans Réglages)
 /grudges                    alias de /gl
 

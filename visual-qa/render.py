@@ -486,7 +486,7 @@ def new_runtime():
 
 def main():
     normal_lua = new_runtime()
-    views=["journal","journal-readable","journal-transparent","journal-no-paper","journal-no-book","journal-horde-friends","journal-empty","journal-small","journal-small-bottom","journal-readable-small-bottom","note","note-readable","settings","settings-readable","corrections","diagnostic","minimap","minimap-large","alert","alert-after-death","alert-long-guild"]
+    views=["journal","journal-readable","journal-transparent","journal-no-paper","journal-no-book","journal-horde-friends","journal-empty","journal-small","journal-small-bottom","journal-readable-small-bottom","note","note-readable","settings","settings-readable","corrections","diagnostic","bug-report","minimap","minimap-large","alert","alert-after-death","alert-long-guild"]
     views += ["note-edit", "note-delete", "honor", "honor-readable", "honor-small", "honor-empty", "honor-year",
               "chronicle", "chronicle-readable", "chronicle-small", "chronicle-empty", "chronicle-notes"]
     views += ["journal-history", "journal-notes", "journal-history-small", "journal-notes-readable-small",

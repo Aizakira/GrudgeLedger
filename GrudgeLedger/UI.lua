@@ -653,6 +653,17 @@ local function bookNavigation(f, selected)
     -- because the gear's frame fills more of its texture than the cross does; both then look the same size.
     f.settingsButton = UI.iconButton(f, "JournalSettings", L("Réglages et aide"), 880, -20, 30, showSettings)
     if selected == "settings" then f.settingsButton:LockHighlight() end
+    f.bugButton = button(f, "!", 847, -20, 30, function() GL.ShowBugReport() end)
+    f.bugButton:SetHeight(30)
+    journalFont(f.bugButton.caption, "GameFontNormalLarge", 19)
+    f.bugButton.caption:SetHeight(26)
+    f.bugButton.caption:SetTextColor(0.91, 0.77, 0.48)
+    f.bugButton:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(L("Signaler un bug ou donner son avis"))
+        GameTooltip:Show()
+    end)
+    f.bugButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 local function currentRecord() return selectedKey and GL.Get(selectedKey) end
@@ -1662,6 +1673,129 @@ inspectEvent = function(record, e)
     f:Show() f:Raise() refreshCorrections()
 end
 
+local function versionText(value)
+    value = GL.Clean(value)
+    if type(value) == "string" or type(value) == "number" then
+        value = tostring(value)
+        if #value <= 32 and value:match("^%d[%d%.]*$") then return value end
+    end
+end
+-- Only a Lua error (file, line, technical message) is shown as it is: it never holds a value.
+-- Any other note may name a player: it returns nothing, its text stays in /gl traces.
+local function anonymousError(entry)
+    if type(entry) ~= "table" or type(entry.text) ~= "string" then return end
+    local text = entry.text:gsub("%c+", " ")
+    return text:find("%.lua:%d+:") and (text:gsub("Player%-[%w%-]+", "Player-…")) or nil
+end
+
+-- 0.65.0: a bug reported in three gestures. The game lets no addon open a browser, write to the clipboard
+-- or reach the Internet: the player copies a link, already selected, and pastes it in their browser. The
+-- GitHub page opens filled in, and they write there. Nothing to type in game (0.37.0 asked it: nobody would).
+local ISSUES = "https://github.com/Aizakira/GrudgeLedger/issues/new?template=bug.md"
+-- Without the comments switched on by the project's author, CurseForge shows the addon's page instead.
+local FEEDBACK = "https://www.curseforge.com/wow/addons/grudge-ledger/comments"
+-- Measured on 02/12: signed out, GitHub's sign-in page keeps an address of 3,600 characters and loses one
+-- of 5,000 (it encodes it a second time).
+local LINK_LIMIT = 3600
+local function percent(text)
+    return (text:gsub("[^A-Za-z0-9%-%._~]", function(c) return ("%%%02X"):format(c:byte()) end))
+end
+function GL.BugReportLink()
+    local function word(value) return GL.Clean(value, "string") or "?" end
+    local function number(value) return math.floor(GL.Clean(value, "number") or 0) end
+    local client, build, _, interface = GL.Safe(GetBuildInfo)
+    local _, class = GL.Safe(UnitClass, "player")
+    local _, instance = GL.Safe(IsInInstance)
+    local width, height = GL.Safe(GetPhysicalScreenSize)
+    local sheets = 0
+    for _ in pairs(GL.db and GL.db.players or {}) do sheets = sheets + 1 end
+    -- In English whatever the game's language: these lines are for whoever fixes the bug.
+    local facts = {
+        ("Grudge Ledger %s"):format(versionText(GL.version) or "?"),
+        ("WoW %s.%s (%s) %s"):format(versionText(client) or "?", versionText(build) or "?", versionText(interface) or "?",
+            word(GL.Safe(GetLocale))),
+        ("Character: %s %d"):format(word(class), number((GL.Safe(UnitLevel, "player")))),
+        ("Where: %s, instance %s, group %d, combat %s"):format(GL.Where(), word(instance), number((GL.Safe(GetNumGroupMembers))),
+            GL.Safe(InCombatLockdown) == true and "yes" or "no"),
+        ("Screen: %dx%d, UI scale %.2f"):format(number(width), number(height),
+            GL.Clean(GL.Safe(UIParent.GetEffectiveScale, UIParent), "number") or 0),
+        ("Book: %d players"):format(sheets),
+    }
+    local function link()
+        local body = "### " .. L("Ce qui s’est passé") .. "\n\n\n\n### " .. L("Ce que vous attendiez") .. "\n\n\n\n---\n```\n"
+            .. table.concat(facts, "\n"):gsub("`", "'") .. "\n```\n"
+        return ISSUES .. "&title=" .. percent("Bug " .. (versionText(GL.version) or "") .. " : ") .. "&body=" .. percent(body)
+    end
+    local address = link()
+    local kept = GL.db and type(GL.db.errorLog) == "table" and GL.db.errorLog or {}
+    -- The latest errors first, as many as the address can hold.
+    for i = #kept, math.max(1, #kept - 9), -1 do
+        local text = anonymousError(kept[i])
+        if text then
+            facts[#facts + 1] = ("%s %s x%d %s"):format(date("%d/%m %H:%M", tonumber(kept[i].time) or 0),
+                tostring(kept[i].version or "?"), tonumber(kept[i].count) or 1, text)
+            local longer = link()
+            if #longer > LINK_LIMIT then break end
+            address = longer
+        end
+    end
+    return address
+end
+-- A link to read and copy. Clicked or focused, it is selected whole; a stray key does not break it.
+local function linkField(f, y)
+    local edit = CreateFrame("EditBox", nil, f)
+    edit:SetPoint("TOPLEFT", 22, y)
+    edit:SetSize(476, 30)
+    edit:SetAutoFocus(false)
+    styleInput(edit)
+    edit:HookScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    edit:HookScript("OnEditFocusLost", function(self) self:HighlightText(0, 0) end)
+    edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+    edit:SetScript("OnTextChanged", function(self, typed)
+        if not typed then return end
+        self:SetText(self.link)
+        self:HighlightText()
+    end)
+    edit:SetScript("OnEscapePressed", function() f:Hide() end)
+    -- Copied: the window leaves by itself, once the game has read the selection.
+    edit:SetScript("OnKeyDown", function(_, key)
+        if key ~= "C" or GL.Safe(IsControlKeyDown) ~= true or not C_Timer then return end
+        C_Timer.After(0.2, function()
+            if not f:IsShown() then return end
+            f:Hide()
+            GL.Print(L("Lien copié. Collez-le dans votre navigateur (Ctrl+V)."))
+        end)
+    end)
+    function edit:SetLink(link)
+        self.link = link
+        self:SetText(link)
+        GL.Safe(self.SetCursorPosition, self, 0)
+    end
+    return edit
+end
+function GL.ShowBugReport()
+    local f = _G.GrudgeLedgerBugReport
+    if not f then
+        f = window("GrudgeLedgerBugReport", L("Signaler un bug ou donner son avis"), 520, 296)
+        f.steps = label(f, L("Copiez un lien (Ctrl+C), puis collez-le dans votre navigateur (Ctrl+V)."), nil, 22, -58, 476)
+        f.bugText = label(f, L("Un bug : la page GitHub s’ouvre déjà remplie (compte gratuit)."), nil, 22, -92, 476)
+        f.bugText:SetTextColor(0.91, 0.77, 0.48)
+        f.edit = linkField(f, -112)
+        f.feedbackText = label(f, L("Un avis, une idée, une question : la page CurseForge."), nil, 22, -160, 476)
+        f.feedbackText:SetTextColor(0.91, 0.77, 0.48)
+        f.feedback = linkField(f, -180)
+        f.feedback:SetLink(FEEDBACK)
+        f.content = label(f, L("Le lien GitHub contient : versions, langue, écran, classe, niveau, zone et dernières erreurs. Aucun nom de joueur."),
+            nil, 22, -226, 476)
+        f.content:SetTextColor(unpack(theme.muted))
+    end
+    f:Show()
+    f:Raise()
+    f.edit:SetLink(GL.BugReportLink())
+    f.edit:SetFocus()
+    f.edit:HighlightText()
+end
+
 local function showDiagnostic(private)
     if not diagnosticWindow then
         local f = window("GrudgeLedgerDiagnostic", L("Grudge Ledger — Diagnostic"), 660, 500)
@@ -1699,14 +1833,7 @@ local function showDiagnostic(private)
             end
         end)
     end
-    local function version(value)
-        value = GL.Clean(value)
-        if type(value) == "string" or type(value) == "number" then
-            value = tostring(value)
-            if #value <= 32 and value:match("^%d[%d%.]*$") then return value end
-        end
-        return L("indisponible")
-    end
+    local function version(value) return versionText(value) or L("indisponible") end
     local client, build, _, interface = GL.Safe(GetBuildInfo)
     local loading, loaded = GL.Safe((C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded, "TidyPlates_ThreatPlates")
     loaded = loaded == true or (loaded == nil and loading == true)
@@ -1737,15 +1864,7 @@ local function showDiagnostic(private)
             local entry = kept[i]
             if type(entry) == "table" and type(entry.text) == "string" then
                 local text = entry.text:gsub("%c+", " ")
-                if private ~= true then
-                    -- Only a Lua error (file, line, technical message) is shown as it is: it never holds
-                    -- a value. Any other note may name a player: its text stays in /gl traces.
-                    if text:find("%.lua:%d+:") then
-                        text = text:gsub("Player%-[%w%-]+", "Player-…")
-                    else
-                        text = L("note interne (détail dans /gl traces)")
-                    end
-                end
+                if private ~= true then text = anonymousError(entry) or L("note interne (détail dans /gl traces)") end
                 table.insert(lines, at, ("  %s · %s · ×%d · %s"):format(date("%d/%m %H:%M", tonumber(entry.time) or 0),
                     tostring(entry.version or "?"), tonumber(entry.count) or 1, text))
                 at = at + 1
@@ -3677,6 +3796,7 @@ SlashCmdList.GRUDGELEDGER = function(message)
     elseif command == "debug" then
         showDiagnostic()
     elseif command == "traces" then showDiagnostic(true)
+    elseif command == "bug" then GL.ShowBugReport()
     elseif command == "stats" then GL.ShowStatistics("players")
     elseif command == "bilan" then GL.ShowJournal("summary")
     elseif command == "chronique" then GL.ShowJournal("history")

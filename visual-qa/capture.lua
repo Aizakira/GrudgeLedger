@@ -931,6 +931,7 @@ function QA.capture(name)
             return GrudgeLedgerCorrections
         end
         return GL.DeathReport.ShowExport()
+    elseif name == "bug-report" then SlashCmdList.GRUDGELEDGER("bug") return GrudgeLedgerBugReport
     elseif name == "diagnostic" then SlashCmdList.GRUDGELEDGER("debug") return GrudgeLedgerDiagnostic
     elseif name == "minimap" or name == "minimap-large" then
         Minimap:SetSize(name == "minimap" and 160 or 260, name == "minimap" and 160 or 260)

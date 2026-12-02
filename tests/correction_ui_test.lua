@@ -122,6 +122,44 @@ assert(text:find("note interne", 1, true) and not text:find("Megumin", 1, true) 
 assert(text:find("Langue : ", 1, true) and text:find("Fiches : ", 1, true))
 SlashCmdList.GRUDGELEDGER("traces")
 assert(d.edit:GetText():find("Megumin", 1, true), "the local log keeps the full text")
+-- 0.65.0: the bug button of every book. A link already selected, to paste in a browser: the report is in
+-- it, percent-encoded, without any name; the window closes once the link is copied.
+local afterCopy
+C_Timer = { After = function(_, callback) afterCopy = callback end }
+click(GrudgeLedgerSettings.bugButton)
+local bug = GrudgeLedgerBugReport
+local link = bug.edit:GetText()
+local function decoded(address)
+    return (address:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
+end
+assert(bug:IsShown() and bug.edit.focus and bug.edit.highlighted)
+assert(link:find("https://github.com/Aizakira/GrudgeLedger/issues/new?template=bug.md&title=", 1, true) == 1)
+assert(not link:find("[^%w%-%._~%%:/%?=&]"), "only characters a browser's address takes: " .. link)
+assert(decoded(link):find("Ce qui s’est passé", 1, true) and decoded(link):find("Grudge Ledger " .. GL.version, 1, true))
+assert(decoded(link):find("UI.lua:12: attempt to index Player-…", 1, true), decoded(link))
+for _, forbidden in ipairs({ "PRIVATE", "Aqua", "Megumin" }) do
+    assert(not decoded(link):find(forbidden, 1, true), "the link leaked " .. forbidden)
+end
+bug.edit:SetText("x")
+bug.edit:GetScript("OnTextChanged")(bug.edit, true)
+assert(bug.edit:GetText() == link, "a typed letter does not break the link")
+assert(bug.feedback:GetText() == "https://www.curseforge.com/wow/addons/grudge-ledger/comments")
+IsControlKeyDown = function() return false end
+bug.edit:GetScript("OnKeyDown")(bug.edit, "C")
+assert(not afterCopy, "C alone copies nothing")
+IsControlKeyDown = function() return true end
+bug.edit:GetScript("OnKeyDown")(bug.edit, "C")
+assert(bug:IsShown(), "the window stays until the game has read the selection")
+afterCopy()
+assert(not bug:IsShown() and mock.messages[#mock.messages]:find("Lien copié", 1, true))
+IsControlKeyDown = nil
+for i = 1, 20 do
+    GL.db.errorLog[i] = { time = GL.Now(), version = "0.65.0", count = 1, text = "GrudgeLedger/UI.lua:" .. i .. ": " .. ("é"):rep(200) }
+end
+SlashCmdList.GRUDGELEDGER("bug")
+assert(#bug.edit:GetText() <= 3600 and decoded(bug.edit:GetText()):find("UI.lua:20:", 1, true), "the latest error first, a bounded address")
+bug:Hide()
+C_Timer = nil
 GL.db.errorLog = nil
 local before = #GL.errors
 GL.Debug("essai")
