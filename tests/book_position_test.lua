@@ -26,7 +26,7 @@ local function drag(frame, x, y)
     frame:GetScript("OnDragStop")(frame)
     at(frame, x, y)
 end
-for _, file in ipairs({"Core", "UITheme", "UI", "Transport", "Bounties", "DossierEquipment", "DossierPanels", "PlayerDossier", "BountyUI"}) do
+for _, file in ipairs({"Core", "Art", "UITheme", "UI", "Transport", "Bounties", "DossierEquipment", "DossierPanels", "PlayerDossier", "BountyUI"}) do
     assert(loadfile(TEST_ROOT .. "/" .. file .. ".lua"))("GrudgeLedger")
 end
 local GL = GrudgeLedger
@@ -41,19 +41,12 @@ assert(ledger.bookSurface.point[1] == "TOPLEFT" and ledger.bookSurface.point[#le
     "the painting starts 10 units above the window")
 at(ledger, 0, 0)
 drag(ledger, 110, -48)
-click(ledger.navigation.players)
-local stats = GrudgeLedgerStatistics
-assert(stats:GetHeight() == 700, "opening the reference journal must not stretch another page")
-at(stats, 110, -48)
-click(stats.sections[4])
-at(stats, 110, -48)
-click(stats.navigation.bounties)
+-- Without Relations.lua the Relations and Guild tabs have no book here (the old rankings window left
+-- in 0.63.1): the bounties' book carries the position on.
+click(ledger.navigation.bounties)
 local primes = GrudgeLedgerBounties
 at(primes, 110, -48)
 drag(primes, -40, 32)
--- The third tab is the guild's book (0.55.0); without Relations.lua it falls back to the rankings.
-click(primes.navigation.guild)
-at(stats, -40, 32)
 -- Without Relations.lua the detailed tables are carried by a narrow book of their own.
 GL.ShowJournal("summary")
 at(GrudgeLedgerJournalBook, -40, 32)
@@ -62,9 +55,6 @@ at(ledger, -40, 32)
 GL.ShowGuide()
 drag(GrudgeLedgerGuide, 60, 20)
 GrudgeLedgerGuide:Hide()
-at(ledger, 60, 20)
-GL.ShowGuilds()
-drag(GrudgeLedgerGuilds, -10, -10)
 at(ledger, 60, 20)
 ledger:Hide()
 GL.OpenBounties()

@@ -466,7 +466,9 @@ function GL.DrawDossierEquipment(parent,record,profile,slots,slotOrder,itemDetai
         b.itemName=type(name)=="string" and UI.plain(name) or nil
         local quality=b.item and type(item.quality)=="table" and qualityID[item.quality.type]
         local r,g,blue
-        if quality then r,g,blue=GL.Safe(GetItemQualityColor,quality) end
+        -- An inspected piece is known by its link alone. Forever has no global of that name (0.64.2).
+        if not quality and link then quality=GL.Clean(GL.Safe(C_Item and C_Item.GetItemQualityByID,link),"number") end
+        if quality then r,g,blue=GL.Safe(C_Item and C_Item.GetItemQualityColor or GetItemQualityColor,quality) end
         b.color=r and {r,g,blue} or UI.theme.paper
         if r then b.trim:SetColorTexture(r,g,blue) else b.trim:SetColorTexture(unpack(UI.theme.gold)) end
         local icon=link and GL.Safe(C_Item and C_Item.GetItemIconByID or GetItemIcon,link) or (b.item and tonumber(item.icon))

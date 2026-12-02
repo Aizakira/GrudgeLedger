@@ -117,6 +117,7 @@ local doors = {
     SendAddonMessage = { ["Transport.lua"] = true },
     RegisterAddonMessagePrefix = { ["Transport.lua"] = true },
     CHAT_MSG_ADDON = { ["Transport.lua"] = true },
+    SendGameData = { ["Transport.lua"] = true },
     InChatMessagingLockdown = { ["Transport.lua"] = true },
     -- Visible chat written for the player (party warning) has its own single door.
     SendChatMessage = { ["Display.lua"] = true },
@@ -212,7 +213,7 @@ for _, key in ipairs(sortedKeys(savedKeys)) do
     documented(key, "Saved key")
 end
 local guildFields = {}
-for _, name in ipairs({ "Bounties.lua", "GuildProfiles.lua", "SharedDossiers.lua", "GuildMap.lua" }) do
+for _, name in ipairs({ "Bounties.lua", "GuildProfiles.lua", "SharedDossiers.lua", "GuildMap.lua", "GuildStandings.lua" }) do
     for field in code[name]:gmatch("%f[%w_]s%.([%a_]+)") do
         guildFields[field] = true
     end

@@ -10,6 +10,11 @@ from lupa.lua51 import LuaRuntime
 
 addon = work / "GrudgeLedger"
 font_dir = addon / "Media" / "Fonts"
+# The media no code loads (audit 01/12), kept in reserve/ (owner, 01/12), listed in reserve/retires-0.63.1.txt:
+# checked if one comes back to Media, skipped while it is in the reserve.
+RETIRED = {line.strip() for line in (work / "reserve" / "retires-0.63.1.txt").read_text(encoding="utf-8").splitlines() if line.strip()}
+def retired(path):
+    return path.relative_to(work).as_posix() in RETIRED and not path.exists()
 assert "SIL OPEN FONT LICENSE" in (font_dir / "OFL.txt").read_text(encoding="utf-8")
 # Unmodified static fonts and their upstream OFL, pinned in CREDITS.txt.
 for filename, digest in {
@@ -27,6 +32,7 @@ for filename, digest in {
     "OFL-NewRocker.txt": "3b9f1bbe33dc7c6f93cf5e010b3de066efb635c0c7f34281790e7c9f61207b43",
     "OFL-CinzelDecorative.txt": "1e5d6660366ddcfca4f2fc10e2acfba9fa4d97d40aec80d7dbfd41d730a420ae",
 }.items():
+    if retired(font_dir / filename): continue
     assert sha256((font_dir / filename).read_bytes()).hexdigest() == digest, filename
 # Owner report (0.29.0): "→" showed as an empty box in game, the bundled font has no such glyph.
 # Every non-ASCII character written in the addon must exist in the three bundled faces.
@@ -36,7 +42,8 @@ faces = [ImageFont.truetype(str(font_dir / name), 32) for name in ("PTSerif-Regu
 def has_glyph(face, char):
     drawn, blank = face.getmask(char), face.getmask("￿")
     return not (drawn.size == blank.size and bytes(drawn) == bytes(blank))
-for source in sorted(addon.glob("*.lua")):
+# The developers' addon (GrudgeLedgerDev) is written in game too: same font, same syntax.
+for source in sorted(addon.glob("*.lua")) + sorted((work / "GrudgeLedgerDev").glob("*.lua")):
     for char in sorted(set(source.read_text(encoding="utf-8-sig"))):
         if ord(char) > 127 and not 0x300 <= ord(char) <= 0x36F and char != "✓":
             assert all(has_glyph(face, char) for face in faces), f"{source.name}: {char!r} is not in the bundled font"
@@ -71,6 +78,9 @@ for name, expected_width, expected_height, transparent in (
     ("RelationsCarte/tableaux-detailles.tga", 64, 64, True), ("RelationsCarte/dettes.tga", 64, 64, True),
     ("RelationsCarte/rivalites.tga", 64, 64, True), ("RelationsCarte/carte.tga", 64, 64, True),
     ("RelationsCarte/classements.tga", 64, 64, True),
+    # Guilde and Primes share the Relations sidebar's 64px transparent gold icons.
+    *((f"RelationsCarte/{name}.tga", 64, 64, True) for name in (
+        "journal-guilde", "ennemis-guilde", "guildes", "membres-actifs", "a-chasser", "historique", "nouvelle-prime")),
     # The guilds' armorial (owner's kit, 26/11): fifteen crests, their motifs, six alphabets.
     *((f"Crest{i}.tga", 128, 128, True) for i in range(1, 16)),
     ("GuildCrestFields.tga", 512, 1024, True),
@@ -78,6 +88,37 @@ for name, expected_width, expected_height, transparent in (
     ("JournalGuilde/EnteteGravee.tga", 1024, 128, True), ("JournalGuilde/FleuronGauche.tga", 256, 32, True),
     ("JournalGuilde/FleuronDroit.tga", 256, 32, True), ("JournalGuilde/Fanion.tga", 32, 64, True),
     ("JournalGuilde/Victoire.tga", 64, 64, True), ("JournalGuilde/Mort.tga", 64, 64, True),
+    # The Guildes page (owner's kit, 28/11; tools/import_guild_register_kit.py).
+    ("Guildes/Fiche.tga", 512, 256, True), ("Guildes/FicheSelection.tga", 512, 256, True), ("Guildes/Pointe.tga", 32, 64, True),
+    ("Guildes/Champ.tga", 256, 32, True), ("Guildes/Etiquette.tga", 128, 32, True),
+    # The bounties as contracts (owner's kit, 28/11; tools/import_bounty_contract_kit.py).
+    ("Primes/Contrat.tga", 512, 1024, True), ("Primes/Plaque.tga", 512, 256, True), ("Primes/Echeance.tga", 64, 64, True),
+    ("Primes/Souvenir.tga", 64, 64, True),
+    # The bounties' board (owner's kit, 28/11; tools/import_bounty_board_kit.py).
+    ("Primes/Bois.tga", 1024, 512, False), ("Primes/CadreFer.tga", 1024, 1024, True), ("Primes/Ornements.tga", 1024, 32, True),
+    *((f"Primes/{name}.tga", 512, 128, True) for name in ("CartoucheOr", "CartoucheRouge", "MarqueRecherche")),
+    *((f"Primes/ClouSimple{side}.tga", 64, 64, True) for side in ("Face", "Gauche", "Droite")),
+    ("Primes/PapierOrcGrand.tga", 512, 1024, True), ("Primes/PapierHumainLarge.tga", 1024, 512, True),
+    ("Primes/PapierTaurenLarge.tga", 1024, 512, True),
+    # The bounty history's paper strips, ink stamps and currency pieces (owner's kit, 29/11).
+    *((f"PrimesHistorique/Papier{i}.tga", 1024, 128, True) for i in (1, 2)),
+    ("PrimesHistorique/TamponCadre.tga", 256, 64, True),
+    *((f"PrimesHistorique/{name}.tga", 64, 64, True) for name in (
+        "Coche", "Sablier", "Croix", "PieceOr", "PieceArgent", "PieceCuivre",
+        "CocheClaire", "SablierClaire", "CroixClaire")),
+    # The alerts' frames by relation (ChatGPT's kit v4, 29/11; tools/import_alert_kit_v4.py), at the
+    # kit's full size: 560 units across need about 1 600 pixels on a 4K screen.
+    *((f"Alerte/Cadre{name}.tga", 2048, 512, True) for name in ("Ami", "Mefiance", "Ennemi", "Neutre", "Missive")),
+    *((f"Alerte/Masque{name}.tga", 256, 256, True) for name in ("Ami", "Mefiance", "Ennemi", "Neutre", "Missive")),
+    # The archives on one sheet (ChatGPT's kit v2, 29/11; tools/import_bounty_history_kit_v2.py).
+    *((f"PrimesHistorique/{name}.tga", w, h, True) for name, w, h in (
+        ("OngletRepos", 512, 64), ("OngletChoisi", 512, 64), ("OngletSouligne", 256, 16), ("ChampRecherche", 1024, 64),
+        ("Loupe", 64, 64), ("Entonnoir", 64, 64), ("TriangleBas", 32, 32), ("FleuronTitreGauche", 512, 64),
+        ("FleuronTitreDroit", 512, 64), ("FleuronPageGauche", 256, 32), ("FleuronPageDroit", 256, 32),
+        ("BandeEntetes", 1024, 64), ("FiletLigne", 1024, 16), ("LigneChoisie", 1024, 128), ("ChevronLigne", 32, 64),
+        ("TamponPlein", 256, 64), ("TamponFond", 256, 64), ("MarqueCoche", 64, 64), ("MarqueSablier", 64, 64),
+        ("MarqueCroix", 64, 64), ("SeparateurArchives", 256, 16), ("ArchiveContrats", 64, 64), ("ArchiveTerminees", 64, 64),
+        ("ArchiveExpirees", 64, 64), ("ArchiveAnnulees", 64, 64))),
     *((f"Letters{name}.tga", 512, 256, True) for name in ("Hurlevent", "Chanteguerre", "Kaldorei", "Gnomeregan", "Karazhan", "Amani")),
     # The guild's enemies as wanted posters (owner's kit, 27/11; tools/import_wanted_kit.py).
     ("AvisRecherche/ToileAlliance.tga", 1024, 512, False), ("AvisRecherche/ToileHorde.tga", 1024, 512, False),
@@ -101,6 +142,7 @@ for name, expected_width, expected_height, transparent in (
         ("Tampon", 256, 64), ("Cartouche", 256, 32), ("SeparateurEncre", 256, 16), ("SeparateurOr", 256, 16),
         ("IconeMembres", 64, 64), ("IconeCrane", 64, 64), ("IconeLieu", 64, 64), ("ClouFace", 64, 64), ("ClouGauche", 64, 64), ("ClouDroite", 64, 64))),
 ):
+    if retired(addon / "Media" / name): continue
     texture = (addon / "Media" / name).read_bytes()
     width = int.from_bytes(texture[12:14], "little")
     height = int.from_bytes(texture[14:16], "little")
@@ -127,7 +169,7 @@ mask = (addon / "Media" / "RadarBlank.tga").read_bytes()
 assert mask[:3] == bytes((0, 0, 2)) and mask[12:18] == bytes((8, 0, 8, 0, 32, 8))
 assert len(mask) == 18 + 8 * 8 * 4 and not any(mask[18:]), "radar mask must be fully transparent"
 compiler = LuaRuntime(unpack_returned_tuples=True)
-files = list(addon.glob("*.lua"))
+files = list(addon.glob("*.lua")) + list((work / "GrudgeLedgerDev").glob("*.lua"))
 for file in files:
     compiler.compile(file.read_text(encoding="utf-8-sig"), name=str(file))
 print(f"PASS Lua 5.1 syntax: {len(files)} files", flush=True)

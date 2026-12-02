@@ -1,4 +1,76 @@
-GRUDGE LEDGER · 0.62.1
+GRUDGE LEDGER · 0.65.0
+
+Signaler un bug ou donner son avis. Le bouton « ! », à côté des réglages dans chaque livre (ou /gl bug), ouvre deux liens à copier : Ctrl+C, puis Ctrl+V dans votre navigateur. Pour un avis, une idée ou une question, la page CurseForge de l’addon. Pour un bug, GitHub, déjà sélectionné : la page de signalement s’ouvre remplie avec ce qu’il faut pour chercher (versions, écran, classe, niveau, zone, dernières erreurs) et aucun nom de joueur. Il ne reste qu’à écrire ce qui s’est passé. Un compte GitHub, gratuit, est nécessaire : le jeu n’autorise aucun addon à envoyer un message sur Internet ni à ouvrir votre navigateur.
+
+Version 0.64.2
+
+Cette version corrige ce qui ne fonctionnait pas, sans rien dire, dans les précédentes. Tout l’addon a été relu contre le vrai fonctionnement de Forever.
+
+Combats. Une attaque à laquelle vous survivez est enfin notée : avant, seules vos morts et vos victoires l’étaient. L’addon sait de nouveau qui a frappé le premier, donc un joueur que vous avez attaqué et qui se défend n’est plus compté comme un agresseur, et les pages Initiative et Revanche se remplissent. Le récapitulatif de mort montre les coups reçus, même si vous avez lancé un sort pendant le combat. Une mort sans coup fatal connu est annoncée à la guilde sous le nom de celui qui vous a fait le plus mal. Un joueur que vous avez frappé et qu’un membre de votre groupe achève compte comme votre victoire. L’équipement et les talents que vous portiez à chaque combat sont de nouveau enregistrés.
+
+Alertes. Une alerte peut s’afficher et se fermer en combat même après une première alerte hors combat. Un clic sur une bannière (prime remportée, revanche, bon groupe) fait ce qu’elle annonce au lieu de cibler le joueur de l’alerte précédente. Le portrait animé ne reste plus vide.
+
+Guilde. Un membre est reconnu quelle que soit la façon dont le jeu écrit son nom. Un appel à l’aide part même juste après l’alerte du même ennemi, et un deuxième appel est bien entendu. Le gagnant d’une prime est désigné même si la nouvelle est d’abord passée par un autre membre. Les totaux du face-à-face de la guilde arrivent à ceux qui se connectent, et deux connexions rapprochées reçoivent chacune tout le rattrapage. Les fiches de guilde ne sont plus refusées quand vous ne connaissez que le prénom du joueur. Si votre personnage principal a quitté la guilde, l’avis de vos autres personnages compte de nouveau.
+
+Interface. Le menu du clic droit sur un ami Battle.net a ses entrées. Les affiches des ennemis de la guilde montrent le visage des joueurs de votre carnet. Les couleurs de qualité apparaissent sur la page Équipement. « Retour » sur la fiche d’un joueur hors de votre carnet revient au livre. La liste « Choisir la cible » suit le joueur que vous ciblez. Les textes trop longs rétrécissent au lieu d’être coupés.
+
+Mettez la guilde et vos amis à jour : les appels à l’aide rapprochés et le rattrapage des connexions demandent la 0.64.2 des deux côtés.
+
+Version 0.64.1
+
+Vos amis sont enfin reconnus. Sur Forever, les amis sont ceux de Battle.net, y compris ceux ajoutés par le nom de leur personnage : l’addon ne lisait que l’ancienne liste du jeu et n’en trouvait aucun. Il lit maintenant les deux, joint chaque ami par Battle.net ou par chuchotement selon ce qui répond, et le reconnaît quel que soit son royaume ou le personnage qu’il joue. Un appel à l’aide part avant les autres messages. Seuls les amis de votre faction reçoivent vos nouvelles.
+
+Vous et vos amis devez avoir la 0.64.1 : une version plus ancienne ne reconnaît pas ses amis et ne répond pas.
+
+Version 0.64.0
+
+Vos amis, même hors de votre guilde. Ceux de votre liste d’amis qui ont l’addon reçoivent vos victoires, vos morts et vos appels à l’aide, et vous les leurs. Le livre Relations a une nouvelle page, le Journal des amis : leurs combats, avec les mêmes listes, recherche et filtres que le Journal de guilde, et le nombre de vos amis qui ont l’addon. Un joueur qui a tué un de vos amis déclenche l’alerte Tueur d’ami quand vous le croisez. Le bouton cor s’appelle maintenant Appel à l’aide : il prévient votre guilde et vos amis. Deux cases dans les réglages, page Relations et JcJ : partager avec mes amis, et leurs nouvelles dans la discussion.
+
+Chaque ami reçoit son propre message : le jeu ne permet pas d’écrire à plusieurs amis d’un coup en dehors de la guilde. Un ami hors ligne ne reçoit rien et ne rattrape rien. Les primes restent celles de la guilde.
+
+Version 0.63.1
+
+Une version publique sans outils de test. Les commandes qui servaient aux essais et aux mesures (/gl test, /gl apercu, /gl avis, /gl carte, /gl sonde, /glprobe) ne font plus partie de l’addon : elles passent dans un petit addon à part, réservé au développement.
+
+Victoires en groupe. Un joueur que vous avez frappé pendant qu’il se battait contre un membre de votre groupe compte comme votre victoire quand ce membre l’achève, même s’il ne vous a jamais visé. Le coup fatal du familier d’un membre du groupe compte aussi.
+
+Portrait animé. Quand le joueur est en vue, le médaillon de l’alerte montre son personnage qui bouge, et non plus une image fixe. Le carré qui apparaissait autour du portrait au survol a disparu.
+
+Alertes nettes en 4K. Les cadres des alertes, le bandeau du montant et les ornements gardent toute la résolution de leurs dessins.
+
+Une mort, un tueur. Quand le jeu ne nomme le coup fatal qu’un instant après votre mort, les autres attaquants, qui la partageaient faute de mieux, la rendent et gardent leur agression. Le totem ou le gardien d’un joueur qui achève votre adversaire n’est plus pris pour un monstre.
+
+Joueurs jugés par la guilde. L’alerte d’un ennemi que seuls vos collègues ont jugé reste ses six secondes au lieu de disparaître aussitôt ; celle d’un ami de vos collègues ne clignote plus et ne sonne qu’une fois.
+
+Guilde. Si « Afficher les membres hors ligne » est décoché dans la fenêtre de guilde, les membres hors ligne ne sont plus pris pour des membres partis : leurs combats restent sur la carte et dans l’alerte Tueur de guilde.
+
+Sécurité de guilde, sans gêner personne. Un membre ne peut plus parler pour un autre dans l’avis de la guilde sur les autres guildes : votre addon rétablit votre ligne dès qu’elle a été contrefaite. Les fiches de guilde ne font plus envoyer un message à chaque membre pour chaque nouvelle fiche, une même demande répétée n’obtient plus qu’une réponse par minute, et le compte des soutiens d’une fiche ne se laisse plus gonfler. Un membre ne peut plus remplir les sauvegardes des autres avec ses avis (2 000 au plus) ni les faire ralentir par des messages coûteux.
+
+Primes : victoire tardive signalée. Si la victoire retenue pour une prime est arrivée longtemps après l’heure qu’elle annonce, alors que celle d’un autre chasseur était déjà là, le commanditaire et les payeurs qui l’ont vu en sont prévenus une fois dans la discussion. Rien n’est bloqué : une déconnexion l’explique souvent.
+
+Avis de guilde : une voix par membre entendu. La ligne d’un membre qui n’a jamais lancé l’addon garde ses combats dans le calcul, mais ne compte plus comme une voix pour ou contre : il n’aurait pas pu démentir une ligne inventée à son nom. Dès que son addon parle, sa voix compte.
+
+Une seule fiche de guilde. L’ancien formulaire Guildes a disparu : le bouton Guilde de la fiche d’un joueur, le menu Guilde : gérer / ajouter une note et la commande /gl guilde ouvrent la fiche de la guilde dans le livre, avec votre avis et votre note à son pied. Sans guilde ciblée, /gl guilde ouvre le livre Guilde. L’ancienne fenêtre des classements, déjà remplacée par le livre Relations, est retirée elle aussi.
+
+Plus léger en jeu. Moins de travail à chaque changement de vie en combat et en raid, à chaque joueur connu en vue, à chaque inspection.
+
+Traductions. En allemand et en portugais, dix-neuf textes restaient en anglais (le diagnostic, le radar, la sélection vide du journal) ; ils sont traduits. Les traductions que plus rien n’utilisait sont retirées.
+
+Version 0.63.0
+
+Alertes refaites. Chaque alerte tient dans une bannière illustrée, plus large. Le cadre dit d’un coup d’œil ce que le joueur est pour vous : ami, méfiance, ennemi, inconnu, ou un message de la guilde. Le signe de la relation est celui des barres de nom (cœur vert, œil orange, cœur brisé rouge), un petit écusson donne sa faction, un sceau l’événement (prime, revanche, compte réglé, bon groupe, appel à l’aide), une bourse ou un parchemin la prime, un bandeau doré le montant. Le Tueur de guilde prend le cadre ennemi, même si vous ne le connaissez pas. Votre note sur le joueur reste affichée sous son nom, à côté de vos morts face à lui. Un clic sur la bannière sélectionne le joueur dans le monde (hors combat). Le bouton Fiche ouvre son dossier, un second bouton fait l’action de l’alerte (Contrat, Rechercher, Ajouter en ami, À recevoir, À régler), la croix ferme. Les alertes d’or montrent leur emblème et la somme.
+
+L’avis de la guilde sur les autres guildes. La page Guildes du livre Guilde dit, pour chaque guilde croisée, ce que la guilde en pense : en guerre, hostile, mal vue, partagée, sans histoire, bien vue ou alliée. Personne ne le décrète : il est calculé depuis les carnets de tous les membres (les combats des trente derniers jours, les amis et rancunes posés à la main, l’avis que chacun déclare), une voix par joueur. Chaque état a sa raison écrite. Un clic ouvre la fiche de la guilde : ses combats contre la guilde, ses chasseurs, et votre propre avis, qui compte pour une voix. Le partage suit vos réglages de partage des combats et des liens.
+
+Le tableau des primes. Les primes à chasser sont des affiches clouées sur un tableau de bois : la plus forte en grand à gauche, deux autres à droite. Un clic sur l’affiche ouvre le contrat, un clic sur le portrait la fiche du joueur. L’historique devient un registre d’archives : onglets Terminées, Expirées et Annulées, un tampon par contrat, le règlement sur sa ligne, les comptes à gauche. Une nouvelle prime se pose en six étapes, avec l’aperçu de l’affiche en direct. Le choix de la cible trie par morts subies et grise les joueurs qui ont déjà une prime.
+
+Plus aucun mot coupé. Les boutons et les textes d’une ligne rétrécissent pour tenir, dans toutes les langues et en gros caractères.
+
+Journal de guilde. Une mort dont le coup fatal est inconnu y figure aussi, au nom du joueur qui vous a fait le plus de dégâts.
+
+Redémarrez le jeu après l’installation (nouveaux fichiers).
+
+Version 0.62.1
 
 Membres actifs. Une nouvelle page du livre Guilde liste les membres qui utilisent l'addon : leur version (à jour ou ancienne), s'ils sont en ligne ou depuis quand on les a entendus, s'ils partagent leurs combats, et quels personnages appartiennent au même joueur. Les membres absents restent listés soixante jours. Les membres d’avant cette version sont retrouvés grâce à ce que leur addon a déjà partagé (combats, primes, fiches), et la liste se trie par dernière activité.
 
@@ -640,6 +712,7 @@ COMMANDES (FACULTATIVES, UTILISABLES DANS UNE MACRO)
 /gl guilde mefiance         classe la guilde du joueur ciblé
 /gl settings                ouvre les réglages
 /gl reperage                active barres de noms, icônes et couleurs, hors combat
+/gl bug                     prépare le lien pour signaler un bug (bouton « ! » des livres)
 /gl debug                   ouvre le diagnostic copiable (également dans Réglages)
 /grudges                    alias de /gl
 

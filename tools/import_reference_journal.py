@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 MASTERS = ROOT / "art" / "reference-journal"
 MEDIA = ROOT / "GrudgeLedger" / "Media"
 MANIFEST = MASTERS / "manifest.json"
+_retired = ROOT / "reserve" / "retires-0.63.1.txt"
+RETIRED = set(_retired.read_text(encoding="utf-8").split()) if _retired.exists() else set()
 ASSETS = {
     "Livre": ("JournalReferenceBook", (2048, 1024)),  # 1086 rows in the source: 1024 loses almost nothing, half the weight
     "LivreEtroit": ("JournalReferenceSheetBook", (2048, 1024)),  # Relations and Guilde (23/11)
@@ -70,6 +72,9 @@ def check():
         entry = manifest["assets"][name]
         master, target = MASTERS / (name + ".png"), MEDIA / (slot + ".tga")
         assert sha256(master) == entry["master_sha256"], f"master changed: {name}"
+        # An export no code loads, kept in reserve/ (audit 01/12): its master stays.
+        if not target.exists() and f"GrudgeLedger/Media/{slot}.tga" in RETIRED:
+            continue
         assert sha256(target) == entry["tga_sha256"], f"export changed: {slot}"
         image = read_tga(target)
         assert image.size == size and all(n & (n - 1) == 0 for n in size), slot

@@ -1,9 +1,9 @@
 -- Grudge Ledger: a single journal, explicit relations and optional notes.
 local GL = GrudgeLedger
 local L = GL.L
-local ledger, noteWindow, settingsWindow, minimapButton, guildWindow
+local ledger, noteWindow, settingsWindow, minimapButton
 local correctionWindow, diagnosticWindow
-local statisticsWindow, journalWindow, guideWindow, honorBook
+local journalWindow, guideWindow, honorBook
 local showSettings, inspectEvent
 local selectedKey, filter, offset = nil, "all", 0
 local factionFilter = "all"
@@ -13,7 +13,6 @@ local listSort, listDetail = "recent", "seen"
 local sortChoices = { { "recent", L("Dernière interaction") }, { "name", L("Nom") }, { "reputation", L("Réputation") }, { "kills", L("Victoires") }, { "deaths", L("Morts") }, { "encounters", L("Nb de rencontres") } }
 local detailChoices = { { "seen", L("Présence") }, { "identity", L("Identité") }, { "guild", L("Guilde") }, { "pvp", L("JcJ") }, { "notes", L("Notes") } }
 local drafts = {}
-local guildDrafts = {}
 local relationNames = { friend = L("Ami"), warning = L("Méfiance"), enemy = L("Ennemi"), neutral = L("Neutre") }
 local factionNames = { Alliance = GL.Clean(FACTION_ALLIANCE, "string") or L("Alliance"),
     Horde = GL.Clean(FACTION_HORDE, "string") or L("Horde"), Neutral = L("Neutre") }
@@ -453,9 +452,10 @@ portraitFrames:SetScript("OnEvent", function(self, event, unit)
     elseif event == "PLAYER_FOCUS_CHANGED" then
         observeFace("focus")
     end
-    if not ((ledger and ledger:IsShown()) or (statisticsWindow and statisticsWindow:IsShown())
+    if not ((ledger and ledger:IsShown())
         or (journalWindow and journalWindow:IsVisible()) or (correctionWindow and correctionWindow:IsShown())
-        or (GrudgeLedgerPlayerDossier and GrudgeLedgerPlayerDossier:IsShown()) or (GrudgeLedgerBounties and GrudgeLedgerBounties:IsShown())) then return end
+        or (GrudgeLedgerPlayerDossier and GrudgeLedgerPlayerDossier:IsShown()) or (GrudgeLedgerBounties and GrudgeLedgerBounties:IsShown())
+        or (GrudgeLedgerRelations and GrudgeLedgerRelations:IsShown()) or (GrudgeLedgerGuild and GrudgeLedgerGuild:IsShown())) then return end
     if event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" or event == "PORTRAITS_UPDATED" then redrawPortraits = true end
     self:SetScript("OnUpdate", refreshPortraits)
 end)
@@ -608,7 +608,7 @@ local activeBook
 local function showBook(frame)
     if activeBook and activeBook ~= frame then activeBook:Hide() end
     activeBook = frame
-    for _, page in pairs({ ledger, statisticsWindow, honorBook, settingsWindow }) do
+    for _, page in pairs({ ledger, honorBook, settingsWindow }) do
         if page ~= frame then page:Hide() end
     end
     if guideWindow then guideWindow:Hide() end
@@ -653,6 +653,17 @@ local function bookNavigation(f, selected)
     -- because the gear's frame fills more of its texture than the cross does; both then look the same size.
     f.settingsButton = UI.iconButton(f, "JournalSettings", L("Réglages et aide"), 880, -20, 30, showSettings)
     if selected == "settings" then f.settingsButton:LockHighlight() end
+    f.bugButton = button(f, "!", 847, -20, 30, function() GL.ShowBugReport() end)
+    f.bugButton:SetHeight(30)
+    journalFont(f.bugButton.caption, "GameFontNormalLarge", 19)
+    f.bugButton.caption:SetHeight(26)
+    f.bugButton.caption:SetTextColor(0.91, 0.77, 0.48)
+    f.bugButton:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(L("Signaler un bug ou donner son avis"))
+        GameTooltip:Show()
+    end)
+    f.bugButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 local function currentRecord() return selectedKey and GL.Get(selectedKey) end
@@ -677,146 +688,6 @@ function GL.OpenContactBounty(guid)
 end
 local refresh
 
-local function selectedRealm(f)
-    local text = f.realm:GetText()
-    return f.realmId and text == realmLabel(f.realmId) and f.realmId or text
-end
-local function selectRealm(f, realm)
-    f.realmId = realm
-    f.realm:SetText(realm and realmLabel(realm) or "")
-end
-local function guildDraftKey(name, realm)
-    name, realm = GL.Clean(name, "string"), GL.Clean(realm, "string")
-    realm = realm and realm:match("^%s*(.-)%s*$")
-    if not realm or realm == "" then realm = GL.Clean(GL.Safe(GetRealmName), "string") or "Forever" end
-    if not name or #name > 160 or #realm > 160 or GL.ContainsControlOrMarkup(name) or GL.ContainsControlOrMarkup(realm) then return nil end
-    name = name:match("^%s*(.-)%s*$")
-    if name ~= "" then return realm:lower() .. ":" .. name:lower() end
-end
-
-local function refreshGuilds()
-    if not guildWindow or not guildWindow:IsShown() or guildWindow.changingIdentity then return end
-    local f, rules = guildWindow, {}
-    for _, rule in pairs(GL.db.guilds) do rules[#rules + 1] = rule end
-    table.sort(rules, function(a, b) return a.name:lower() .. a.realm < b.name:lower() .. b.realm end)
-    f.offset = math.min(f.offset, math.max(0, math.floor((#rules - 1) / 9) * 9))
-    for i, row in ipairs(f.rows) do
-        local rule = rules[f.offset + i]
-        if rule then
-            row.rule = rule
-            local c = colors[rule.reaction]
-            row.name:SetText(plain(rule.name))
-            row.name:SetTextColor(c[1], c[2], c[3])
-            row.bg:SetAlpha(f.name:GetText() == rule.name and selectedRealm(f) == rule.realm and 1 or 0.2)
-            row:Show()
-        else row.rule = nil row:Hide() end
-    end
-    f.total:SetText(counted(#rules, "guilde enregistrée", "guildes enregistrées"))
-    if #rules == 0 then f.empty:Show() else f.empty:Hide() end
-    f.previous:SetEnabled(f.offset > 0)
-    f.next:SetEnabled(f.offset + 9 < #rules)
-    local current = GL.GetGuildRule(f.name:GetText(), selectedRealm(f))
-    local key = guildDraftKey(f.name:GetText(), selectedRealm(f))
-    local saved = current and current.note or ""
-    if key ~= f.draftKey then
-        if f.draftKey then
-            local text = f.note:GetText()
-            guildDrafts[f.draftKey] = text ~= f.loadedNote and text or nil
-        end
-        f.draftKey, f.loadedNote = key, saved
-        f.note:SetText(guildDrafts[key] or saved)
-    elseif saved ~= f.loadedNote then
-        if f.note:GetText() == (f.loadedNote or "") then f.note:SetText(saved) end
-        f.loadedNote = saved
-    end
-    local statusKey = (key or "") .. "\n" .. (current and current.reaction or "")
-    if f.statusKey ~= statusKey then
-        f.statusKey = statusKey
-        f.status:SetText(current and L("Avis actuel : ") .. relationNames[current.reaction] or L("Aucun avis sur cette guilde."))
-    end
-    for reaction, control in pairs(f.reactions) do
-        local active = current and current.reaction == reaction
-        UI.selectButton(control, active)
-    end
-end
-
-function GL.ShowGuilds(identity)
-    if not GL.db then return end
-    if not guildWindow then
-        local f = window("GrudgeLedgerGuilds", L("Grudge Ledger — Guildes"), 660, 480)
-        guildWindow, f.offset = f, 0
-        label(f, L("Les membres héritent de l'avis de leur guilde. Un choix personnel reste prioritaire."), nil, 18, -54, 620)
-        f.rows = {}
-        f.empty = label(f, L("Aucune guilde enregistrée.\n\nSaisissez son nom exact à droite ou utilisez la guilde de votre cible."), nil, 23, -119, 230)
-        f.empty:SetTextColor(unpack(theme.muted))
-        for i = 1, 9 do
-            local row = CreateFrame("Button", nil, f)
-            row:SetPoint("TOPLEFT", 18, -102 - (i - 1) * 29)
-            row:SetSize(245, 27)
-            row.bg = surface(row, theme.red)
-            local hover = row:CreateTexture(nil, "HIGHLIGHT")
-            hover:SetAllPoints()
-            hover:SetColorTexture(0.57, 0.39, 0.18, 0.16)
-            row:SetHighlightTexture(hover)
-            row.name = label(row, "", nil, 4, -6, 235)
-            row.name:SetHeight(17)
-            GL.Safe(row.name.SetWordWrap, row.name, false)
-            GL.Safe(row.name.SetMaxLines, row.name, 1)
-            row:SetScript("OnClick", function(self) GL.ShowGuilds({ guild = self.rule.name, realm = self.rule.realm }) end)
-            f.rows[i] = row
-        end
-        f.previous = button(f, L("Précédent"), 18, -375, 112, function() f.offset = math.max(0, f.offset - 9) refreshGuilds() end)
-        f.next = button(f, L("Suivant"), 147, -375, 112, function() f.offset = f.offset + 9 refreshGuilds() end)
-        f.total = label(f, "", nil, 18, -411, 245)
-        for _, entry in ipairs({ { "name", L("Nom exact de la guilde"), 101, 160 }, { "realm", L("Serveur"), 160, 160 }, { "note", L("Note facultative"), 219, 2000 } }) do
-            label(f, entry[2], nil, 288, -entry[3], 345)
-            local edit = CreateFrame("EditBox", nil, f)
-            edit:SetPoint("TOPLEFT", 297, -entry[3] - 22)
-            edit:SetSize(332, 25)
-            edit:SetAutoFocus(false)
-            edit:SetMaxLetters(entry[4])
-            styleInput(edit)
-            edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-            if entry[1] ~= "note" then edit:SetScript("OnTextChanged", refreshGuilds) end
-            f[entry[1]] = edit
-        end
-        f.status = label(f, "", nil, 288, -278, 345)
-        local function save(reaction)
-            local rule = GL.SetGuildReaction(f.name:GetText(), reaction, f.note:GetText(), selectedRealm(f))
-            if rule then
-                guildDrafts[guildDraftKey(rule.name, rule.realm)] = nil
-                f.status:SetText(L("Avis enregistré : ") .. relationNames[rule.reaction])
-                refreshGuilds()
-            else f.status:SetText(L("Nom, serveur ou note invalide (2000 octets max.).")) end
-        end
-        f.reactions = {}
-        for i, choice in ipairs({ { L("Amie"), "friend" }, { L("Méfiance"), "warning" }, { L("Ennemie"), "enemy" }, { L("Neutre"), "neutral" } }) do
-            local reaction = choice[2]
-            f.reactions[reaction] = button(f, choice[1], 288 + ((i - 1) % 2) * 178, -312 - math.floor((i - 1) / 2) * 32, 165, function() save(reaction) end, true)
-        end
-        button(f, L("Enregistrer la note"), 288, -382, 343, function()
-            local rule = GL.GetGuildRule(f.name:GetText(), selectedRealm(f))
-            save(rule and rule.reaction or "neutral")
-        end)
-        button(f, L("Guilde de la cible"), 288, -426, 343, function()
-            local target = GL.Identity("target")
-            if not target or not target.guild then f.status:SetText(L("Sélectionnez un joueur dont la guilde est connue.")) return end
-            GL.ShowGuilds(target)
-        end)
-        selectRealm(f, GL.Clean(GL.Safe(GetRealmName), "string"))
-    end
-    if identity and identity.guild then
-        guildWindow.changingIdentity = true
-        guildWindow.name:SetText(identity.guild)
-        selectRealm(guildWindow, identity.realm or GL.Clean(GL.Safe(GetRealmName), "string"))
-        guildWindow.changingIdentity = nil
-    end
-    guildWindow:Show()
-    guildWindow:Raise()
-    refreshGuilds()
-end
-
-local rankingPageSize = 5
 local function bookText(parent, x, y, w, h, size, text, color)
     local region = label(parent, text or "", nil, x, -y, w)
     journalFont(region, size >= 16 and "GameFontNormalLarge" or "GameFontHighlight", size)
@@ -964,368 +835,30 @@ function GL.RankingValueText(choice, value)
     if choice[4] == "durée" then return groupDurationText(value) end
     return (choice[1] == "grudge" and "−" or choice[1] == "reputation" and "+" or "") .. tostring(value)
 end
-local function refreshStatistics()
-    local f = statisticsWindow
-    if not f or not f:IsShown() then return end
-    local guild = f.mode == "guilds"
-    local groups = statisticsChoices[f.mode]
-    local choices = groups[f.category].entries
-    local choice = choices[f.choice]
-    local rows = guild and GL.GuildStatistics() or GL.PlayerStatistics(choice[1])
-    -- ponytail: filter the existing result on demand; no extra cache or background scan.
-    for i = #rows, 1, -1 do
-        if (guild and choice[1] == "rules" and not GL.GetGuildRule(rows[i].name, rows[i].realm))
-            or (guild and choice[1] ~= "rules" and rows[i][choice[1]] <= 0)
-            or (not guild and f.faction ~= "all" and (rows[i].record.faction or "unknown") ~= f.faction)
-            or (not guild and f.category == 1 and f.relation and GL.Relation(rows[i].record) ~= f.relation) then
-            table.remove(rows, i)
-        end
-    end
-    if guild then
-        table.sort(rows, function(a, b)
-            if choice[1] ~= "rules" and a[choice[1]] ~= b[choice[1]] then return a[choice[1]] > b[choice[1]] end
-            if choice[1] == "rules" and a.name ~= b.name then return a.name < b.name end
-            return a.key < b.key
-        end)
-    end
-    f.offset = math.min(f.offset, math.max(0, math.floor((#rows - 1) / rankingPageSize) * rankingPageSize))
-    f.heading:SetText(choice[2])
-    f.description:SetText(choice[3])
-    f.columnName:SetText(guild and L("Guilde") or L("Joueur"))
-    local guildColumns = { rules = L("Avis"), grudges = L("Personnes"), friends = L("Personnes"), deaths = L("Morts"), kills = L("Victoires"), aggressions = L("Agressions") }
-    f.columnValue:SetText(guild and guildColumns[choice[1]] or choice[5])
-    showIf(f.relationButton, not guild and f.category == 1)
-    f.relationButton:SetText(f.relation and relationNames[f.relation] or L("Tous les avis"))
-    local showOpinion = not guild and f.category == 1
-    local showSessions = choice[1] == "friendsOnline"
-    f.columnExtra:SetText(guild and "" or showOpinion and L("Avis") or showSessions and L("Groupes") or L("Guilde connue"))
-    f.scope:SetText(guild and f.category ~= 2 and L("Compte · Relations actuelles") or choice[4] == "date" and L("Compte · Dernières observations") or choice[4] == "point" and L("Compte · Soldes actuels") or L("Compte · Toutes périodes"))
-    for i, tab in ipairs(f.sections) do
-        UI.selectButton(tab, i == (guild and #f.sections or f.category))
-    end
-    if guild then f.factionButton:Hide() else f.factionButton:Show() end
-    f.factionButton:SetText(f.faction == "all" and L("Toutes les factions") or factionNames[f.faction] or L("Faction inconnue"))
-    f.manage:SetText(guild and L("Gérer les avis de guilde") or L("Mon bilan PvP"))
-    for mode, panels in pairs(f.filters) do
-        for i, panel in ipairs(panels) do
-            local visible = mode == f.mode and (guild or i == f.category)
-            showIf(panel, visible)
-            if visible then
-                for j, control in ipairs(panel.choices) do
-                    UI.selectButton(control, i == f.category and j == f.choice)
-                end
-            end
-        end
-    end
-    moveTo(f.helpHeading, 36, guild and 495 or 433)
-    moveTo(f.footnote, 36, guild and 522 or 462)
-    f.columnBand:SetWidth(guild and 211 or 548)
-    f.columnValue:SetWidth(guild and 87 or 145)
-    moveTo(f.columnValue, guild and 478 or 608, 255)
-    showIf(f.guildDetail, guild)
-    local selected
-    if guild then
-        selected = rows[f.offset + 1]
-        if f.selected then
-            for i = f.offset + 1, math.min(f.offset + rankingPageSize, #rows) do
-                if rows[i].key == f.selected.key then selected = rows[i] break end
-            end
-        end
-        if not selected or not f.selected or selected.key ~= f.selected.key then
-            f.guildDetail.offset, f.guildDetail.exceptionsOnly = 0, false
-        end
-    end
-    f.selected = selected
-    for i, row in ipairs(f.rows) do
-        local item = rows[f.offset + i]
-        row.item = item
-        if item then
-            local relation = not guild and GL.Relation(item.record)
-            local value = (guild and item[choice[1]] or item.value) or 0
-            row.rank:SetText(tostring(f.offset + i))
-            row.name:SetText(plain(guild and item.name or item.record.fullName))
-            row.name:SetTextColor(unpack(relation and inkColors[relation] or theme.ink))
-            row.value:SetText(choice[4] == "date" and date("%d/%m/%y %H:%M", value)
-                or choice[4] == "durée" and groupDurationText(value)
-                or (choice[1] == "grudge" and "−" or choice[1] == "reputation" and "+" or "") .. value)
-            row:SetWidth(guild and 211 or 548)
-            row.name:SetWidth(guild and 188 or 208)
-            moveTo(row.name, guild and 9 or 45, 3)
-            moveTo(row.value, guild and 125 or 250, guild and 28 or 4)
-            row.value:SetWidth(guild and 76 or 145)
-            row.meta:SetWidth(guild and 111 or 211)
-            moveTo(row.meta, guild and 9 or 45, 28)
-            showIf(row.raceIcon, not guild) showIf(row.classIcon, not guild) showIf(row.extra, not guild)
-            showIf(row.icon, showOpinion)
-            if showOpinion then row.icon:SetTexture(media .. relationIcons[relation]) end
-            if guild then
-                row.meta:SetText(realmLabel(item.realm))
-                row.value:SetText(choice[1] == "rules" and relationNames[GL.GetGuildRule(item.name, item.realm).reaction] or tostring(value))
-            else
-                local faction, _, class = identityLabels(item.record)
-                identityIcons(row, item.record)
-                row.meta:SetText(plain(faction) .. " · " .. plain(class))
-                moveTo(row.extra, showOpinion and 435 or 418, 5)
-                row.extra:SetWidth(showOpinion and 110 or 130)
-                row.extra:SetText(showOpinion and relationNames[relation] or showSessions and tostring(item.record.groupCount or 0) or plain(item.record.guild or L("Inconnue")))
-                row.extra:SetTextColor(unpack(showOpinion and inkColors[relation] or theme.ink))
-            end
-            showIf(row.rank, not guild)
-            row.bg:SetAlpha(guild and f.selected and f.selected.key == item.key and 0.85 or (i % 2 == 1 and 0.18 or 0.04))
-            row:Show()
-        else row:Hide() end
-    end
-    if guild then
-        local members = selected and GL.GuildMembers(selected.name, selected.realm) or {}
-        local detail = f.guildDetail
-        detail.name:SetText(selected and plain(selected.name) or L("Fiche de guilde"))
-        detail.status:SetText(selected and realmLabel(selected.realm) .. " · " .. counted(#members, "membre connu", "membres connus") or L("Choisissez une guilde dans la liste."))
-        local rule = selected and GL.GetGuildRule(selected.name, selected.realm)
-        detail.rule:SetText(selected and (L("Avis de guilde · ") .. (rule and relationNames[rule.reaction] or L("Aucun"))) or "")
-        detail.counts:SetText(selected and counted(selected.grudges, "rancune") .. " · " .. counted(selected.friends, "ami") or "")
-        local exceptions = 0
-        if rule then
-            for i = #members, 1, -1 do
-                if GL.Relation(members[i]) ~= rule.reaction then exceptions = exceptions + 1
-                elseif detail.exceptionsOnly then table.remove(members, i) end
-            end
-        else detail.exceptionsOnly = false end
-        showIf(detail.exceptionButton, rule and (detail.exceptionsOnly or exceptions > 0))
-        detail.exceptionButton:SetText(detail.exceptionsOnly and L("Tous les membres") or counted(exceptions, "exception"))
-        detail.exceptionButton:SetEnabled(detail.exceptionsOnly or exceptions > 0)
-        detail.memberTitle:SetText(selected and (detail.exceptionsOnly and L("Exceptions") or L("Membres connus")) or "")
-        detail.empty:SetText(selected and #members == 0 and (detail.exceptionsOnly and L("Aucune exception à la règle.") or L("Aucun membre actuel dans le registre.")) or "")
-        local limit = #detail.rows
-        detail.offset = math.min(detail.offset or 0, math.max(0, math.floor((#members - 1) / limit) * limit))
-        for i, member in ipairs(detail.rows) do
-            member.record = members[detail.offset + i]
-            showIf(member, member.record ~= nil)
-            if member.record then
-                local relation, source = GL.Relation(member.record), GL.RelationSource(member.record)
-                member.name:SetText(plain(member.record.fullName))
-                member.status:SetText(relationNames[relation] .. " · " .. (({ guild = L("avis de guilde"), manual = L("choix personnel"), emote = L("geste personnel"), pvp = L("faits PvP") })[source] or L("automatique")))
-                member.icon:SetTexture(media .. relationIcons[relation])
-            end
-        end
-        for _, b in ipairs({detail.previous, detail.next}) do showIf(b, #members > limit) end
-        detail.previous:SetEnabled(detail.offset > 0) detail.next:SetEnabled(detail.offset + limit < #members)
-    end
-    local emptyHelp = choice[1] == "rules" and L("Vous pouvez ajouter une guilde depuis « Gérer les avis de guilde ».")
-        or guild and L("Seules les guildes avec une valeur positive figurent ici.")
-        or choice[4] == "date" and L("Il faut au moins une observation enregistrée d'une personne de cette catégorie.")
-        or choice[4] == "rencontre" and L("Ce classement commence à la deuxième rencontre observée sur le compte.")
-        or choice[4] == "session" and L("Il faut une session de groupe enregistrée avec un ami.")
-        or L("Seules les personnes avec des données pour ce critère figurent ici.")
-    f.empty:SetText(#rows == 0 and (L("Aucun résultat dans cette sélection.\n\n") .. emptyHelp .. (not guild and f.faction ~= "all" and L("\nEssayez aussi « Toutes les factions ».") or "")) or "")
-    f.empty:SetWidth(guild and 196 or 525)
-    local total = #rows == 0 and L("Aucune entrée") or counted(#rows, guild and "guilde" or "personne")
-    if #rows > rankingPageSize then total = total .. " · " .. (f.offset + 1) .. "–" .. math.min(f.offset + rankingPageSize, #rows) end
-    f.total:SetText(total)
-    f.next:SetEnabled(f.offset + rankingPageSize < #rows)
-    f.previous:SetEnabled(f.offset > 0)
-    showIf(f.next, #rows > rankingPageSize) showIf(f.previous, #rows > rankingPageSize)
-    for _, b in ipairs(f.guildActions) do
-        if guild then b:Show() else b:Hide() end
-        b:SetEnabled(f.selected ~= nil)
-    end
-    local rule = f.selected and GL.GetGuildRule(f.selected.name, f.selected.realm)
-    for _, b in ipairs(f.guildActions) do
-        if b.reaction then UI.selectButton(b, rule and b.reaction == rule.reaction) end
-    end
-    f.selection:SetText(#rows == 0 and "" or guild and (f.selected and L("Définir l’avis de guilde") or L("Sélectionnez une guilde pour définir un avis."))
-        or L("Cliquez sur une personne pour lire son histoire."))
-    f.footnote:SetText(choice[6])
-end
 -- Relations opens on its own book (Relations.lua); without it, on the rankings as before.
 -- The guild's book (Relations.lua), opened where it was left.
 function GL.ShowGuild(page)
-    if not GL.RelationsPages then return GL.ShowStatistics("guilds") end
+    if not GL.RelationsPages then return end
     return GL.RelationsPages.OpenGuild(page)
 end
 function GL.ShowRelations(page)
-    if not GL.RelationsPages then return GL.ShowStatistics() end
+    if not GL.RelationsPages then return end
     return GL.RelationsPages.Open(page)
 end
-function GL.ShowStatistics(mode, category)
-    if not GL.db then return end
-    -- The rankings live in the Relations book (/gl stats, /gl guildes). This old wide window only
-    -- serves when Relations.lua is not loaded, as in the tests that load the addon without it.
-    if GL.RelationsPages then return GL.RelationsPages.OpenRankings(mode == "guilds") end
-    mode = mode or (statisticsWindow and statisticsWindow.mode)
-    mode = mode == "guilds" and "guilds" or "players"
-    if not statisticsChoices[mode][category] then category = nil end
-    if not statisticsWindow then
-        local f = bookWindow("GrudgeLedgerStatistics", "Grudge Ledger")
-        statisticsWindow = f
-        f.rows, f.sections, f.filters, f.guildActions = {}, {}, {}, {}
-        bookNavigation(f, "players")
-        f.backToStory = button(f, "‹ " .. L("Relations"), 36, -157, 274, function() GL.ShowRelations() end)
-        f.backToStory:SetHeight(30)
-        local playerGroups = statisticsChoices.players
-        for i = 1, #playerGroups + 1 do
-            local group = playerGroups[i]
-            local tab = button(f, group and group.name or L("Guildes"), 36 + ((i - 1) % 2) * 140,
-                -192 - math.floor((i - 1) / 2) * 35, 134, function()
-                    GL.ShowStatistics(group and "players" or "guilds", group and i or nil)
-                end, true)
-            tab:SetHeight(30)
-            tab.caption:SetWidth(126)
-            journalFont(tab.caption, "GameFontNormalLarge", 14)
-            f.sections[i] = tab
-        end
-        for scope, groups in pairs(statisticsChoices) do
-            local y = 271
-            f.filters[scope] = {}
-            for i, group in ipairs(groups) do
-                local panel = CreateFrame("Frame", nil, f)
-                f.filters[scope][i] = panel
-                panel.choices = {}
-                panel:SetPoint("TOPLEFT", 36, -y)
-                local offset = 0
-                if scope == "guilds" and #group.entries > 1 then
-                    bookText(panel, 2, 0, 260, 20, 13, group.name, theme.paper)
-                    offset = 22
-                end
-                for j, entry in ipairs(group.entries) do
-                    local control = button(panel, entry[2], 0, -offset, 274, function()
-                        f.category, f.choice, f.offset, f.selected = i, j, 0, nil
-                        refreshStatistics()
-                    end, true)
-                    control.skin:Hide()
-                    journalFont(control.caption, "GameFontHighlight", 13)
-                    control.caption:SetWidth(258)
-                    control.caption:SetJustifyH("LEFT")
-                    control:SetScript("OnEnter", function(self)
-                        if self.caption.IsTruncated and self.caption:IsTruncated() then
-                            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                            GameTooltip:SetText(self:GetText())
-                            GameTooltip:Show()
-                        end
-                    end)
-                    control:SetScript("OnLeave", function(self)
-                        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-                    end)
-                    control.metric = entry[1]
-                    panel.choices[j] = control
-                    offset = offset + 30
-                end
-                panel:SetSize(274, offset)
-                if scope == "guilds" then y = y + offset + 8 end
-            end
-        end
-        -- Below the longest list of rankings (the guild ones), which the story entries pushed down in 0.40.0.
-        f.helpHeading = bookText(f, 36, 478, 256, 21, 13, L("Comment lire ce classement"), theme.paper)
-        f.footnote = label(f, "", nil, 36, -504, 256)
-        f.footnote:SetTextColor(unpack(theme.muted))
-        f.manage = button(f, "", 36, -620, 256, function()
-            if f.mode == "guilds" then GL.ShowGuilds() else GL.ShowJournal("summary") end
-        end)
-        f.heading = label(f, "", "large", 372, -165, 532)
-        journalFont(f.heading, "GameFontNormalLarge", 21)
-        f.heading:SetTextColor(unpack(theme.ink))
-        f.description = label(f, "", nil, 372, -194, 532)
-        f.description:SetHeight(32)
-        f.description:SetTextColor(unpack(theme.inkMuted))
-        f.factionButton = button(f, "", 356, -225, 155, function()
-            local nextFaction = { all = "Alliance", Alliance = "Horde", Horde = "unknown", unknown = "all" }
-            f.faction, f.offset, f.selected = nextFaction[f.faction], 0, nil refreshStatistics()
-        end, nil, true)
-        f.relationButton = button(f, L("Tous les avis"), 515, -225, 126, function()
-            if not f.relation then f.relation = "enemy" elseif f.relation == "enemy" then f.relation = "warning" else f.relation = nil end
-            f.offset = 0 refreshStatistics()
-        end, nil, true)
-        f.scope = label(f, "", nil, 642, -232, 262)
-        f.scope:SetJustifyH("RIGHT") f.scope:SetTextColor(unpack(theme.inkMuted))
-        f.columnBand = f:CreateTexture(nil, "BORDER")
-        f.columnBand:SetPoint("TOPLEFT", 356, -251) f.columnBand:SetHeight(25)
-        f.columnBand:SetColorTexture(0.44, 0.28, 0.13, 0.18)
-        f.columnName = label(f, "", nil, 365, -255, 135) f.columnName:SetTextColor(unpack(theme.ink))
-        f.columnValue = label(f, "", nil, 608, -255, 145)
-        f.columnValue:SetJustifyH("RIGHT") f.columnValue:SetTextColor(unpack(theme.inkMuted))
-        f.columnExtra = bookText(f, 774, 255, 130, 21, 12, "")
-        for i = 1, rankingPageSize do
-            local row = CreateFrame("Button", nil, f)
-            row:SetPoint("TOPLEFT", 356, -279 - (i - 1) * 59) row:SetSize(548, 56)
-            row.bg = surface(row, theme.selection)
-            local line = row:CreateTexture(nil, "BORDER")
-            line:SetPoint("BOTTOMLEFT") line:SetPoint("BOTTOMRIGHT") line:SetHeight(1)
-            line:SetColorTexture(0.49, 0.32, 0.13, 0.32)
-            local hover = row:CreateTexture(nil, "HIGHLIGHT")
-            hover:SetAllPoints() hover:SetColorTexture(0.57, 0.39, 0.18, 0.15) row:SetHighlightTexture(hover)
-            row.rank = bookText(row, 12, 37, 20, 17, 10, "", theme.inkMuted)
-            row.icon = bookIcon(row, 413, 8, 18)
-            row.raceIcon = bookIcon(row, 4, 3, 32) row.classIcon = bookIcon(row, 25, 23, 14)
-            row.extra = bookText(row, 435, 5, 110, 23, 13, "")
-            row.name = bookText(row, 45, 3, 208, 24, 15, "")
-            row.value = label(row, "", nil, 383, -5, 163)
-            row.value:SetHeight(24) GL.Safe(row.value.SetWordWrap, row.value, false)
-            row.value:SetJustifyH("RIGHT") row.value:SetTextColor(unpack(theme.ink))
-            row.meta = label(row, "", nil, 50, -24, 496)
-            journalFont(row.meta, "GameFontHighlightSmall", 12) row.meta:SetHeight(16)
-            GL.Safe(row.meta.SetWordWrap, row.meta, false)
-            row.meta:SetTextColor(unpack(theme.inkMuted))
-            row:SetScript("OnClick", function(self)
-                if not self.item then return end
-                if f.mode == "guilds" then f.selected, f.guildDetail.offset, f.guildDetail.exceptionsOnly = self.item, 0, false refreshStatistics()
-                else f:Hide() GL.ShowLedger(self.item.record.key) end
-            end)
-            f.rows[i] = row
-        end
-        f.empty = label(f, "", nil, 364, -307, 525) f.empty:SetTextColor(unpack(theme.inkMuted))
-        local detail = CreateFrame("Frame", nil, f)
-        detail:SetPoint("TOPLEFT", 577, -253) detail:SetSize(327, 331)
-        f.guildDetail = detail
-        parchmentPanel(detail)
-        detail.name = bookText(detail, 11, 7, 305, 28, 17)
-        detail.status = bookText(detail, 11, 41, 305, 21, 12)
-        detail.counts = bookText(detail, 11, 63, 305, 21, 12)
-        detail.rule = bookText(detail, 11, 88, 305, 24, 15)
-        detail.memberTitle = bookText(detail, 11, 124, 151, 24, 15)
-        detail.exceptionButton = button(detail, L("Exceptions"), 164, -119, 151, function()
-            detail.exceptionsOnly, detail.offset = not detail.exceptionsOnly, 0 refreshStatistics()
-        end, nil, true)
-        detail.empty = bookText(detail, 11, 158, 305, 45, 12)
-        detail.rows = {}
-        for i = 1, 3 do
-            local member = CreateFrame("Button", nil, detail)
-            member:SetPoint("TOPLEFT", 10, -154 - (i - 1) * 45) member:SetSize(307, 43)
-            member.icon = bookIcon(member, 5, 7, 24)
-            member.name = bookText(member, 35, 0, 269, 22, 13)
-            member.status = bookText(member, 35, 21, 269, 19, 11, "", theme.inkMuted)
-            member:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-            member:SetScript("OnClick", function(self) if self.record then GL.ShowLedger(self.record.key) end end)
-            detail.rows[i] = member
-        end
-        detail.previous = button(detail, L("Précédents"), 11, -300, 145, function() detail.offset = math.max(0, detail.offset - #detail.rows) refreshStatistics() end, nil, true)
-        detail.next = button(detail, L("Suivants"), 169, -300, 145, function() detail.offset = detail.offset + #detail.rows refreshStatistics() end, nil, true)
-        f.previous = button(f, L("Précédent"), 356, -589, 110, function() f.offset = math.max(0, f.offset - rankingPageSize) refreshStatistics() end, nil, true)
-        f.total = label(f, "", nil, 481, -596, 279) f.total:SetTextColor(unpack(theme.inkMuted))
-        f.next = button(f, L("Suivant"), 794, -589, 110, function() f.offset = f.offset + rankingPageSize refreshStatistics() end, nil, true)
-        f.selection = label(f, "", nil, 356, -619, 548) f.selection:SetTextColor(unpack(theme.inkMuted))
-        f.selection:SetHeight(17) GL.Safe(f.selection.SetWordWrap, f.selection, false)
-        for i, action in ipairs({ { L("À surveiller"), "warning" }, { L("Amie"), "friend" }, { L("Ennemie"), "enemy" }, { L("Neutre"), "neutral" }, { L("Avis et note…") } }) do
-            local reaction = action[2]
-            f.guildActions[i] = button(f, action[1], 356 + (i - 1) * 110, -637, 108, function()
-                local selected = f.selected
-                if not selected then return end
-                if reaction then GL.SetGuildReaction(selected.name, reaction, nil, selected.realm)
-                else GL.ShowGuilds({ guild = selected.name, realm = selected.realm }) end
-            end, nil, true)
-            f.guildActions[i].reaction = reaction
-        end
+-- The rankings live in the Relations book (/gl stats, /gl guildes). The old wide window and the
+-- old guild form left in 0.63.1 (owner, 01/12): the guild's sheet holds your opinion and note.
+-- A guild's sheet in the book (your opinion and note at its foot); without a guild, the guild's book.
+function GL.OpenGuildSheet(identity)
+    local R = GL.RelationsPages
+    if not (GL.db and R) then return end
+    if type(identity) == "table" and identity.guild and R.OpenGuildSheet then
+        return R.OpenGuildSheet(identity.guild, identity.realm, identity.faction)
     end
-    local f = statisticsWindow
-    if f.mode ~= mode or (category and category ~= f.category) then
-        f.mode, f.category, f.choice = mode, category or 1, (mode == "players" and not category) and 2 or 1
-        f.offset, f.selected = 0, nil
-    end
-    f.faction = f.faction or "all"
-    -- The way back to the Relations book, when it is loaded.
-    if GL.RelationsPages then f.backToStory:Show() else f.backToStory:Hide() end
-    showBook(f)
-    refreshStatistics()
+    return R.OpenGuild()
 end
-GL.On("CHANGED", refreshStatistics)
+function GL.ShowStatistics(mode)
+    if GL.db and GL.RelationsPages then return GL.RelationsPages.OpenRankings(mode == "guilds") end
+end
 
 
 local journalPeriods = { { "all", L("Toutes périodes") }, { "week", L("7 derniers jours") }, { "month", L("30 derniers jours") }, { "year", L("Année") } }
@@ -1365,7 +898,7 @@ local function fitText(region, text, width, biggest, smallest, bold)
     region:SetText(text or "")
     local size = biggest
     journalFont(region, bold and "GameFontNormalLarge" or "GameFontHighlight", size)
-    while size > smallest and (GL.Safe(region.GetStringWidth, region) or 0) > width do
+    while size > smallest and UI.measure(region) > width do
         size = size - 1
         journalFont(region, bold and "GameFontNormalLarge" or "GameFontHighlight", size)
     end
@@ -1658,7 +1191,8 @@ function GL.BuildHonorPage(host)
         refreshJournal()
     end, nil, true)
     f.lead = sheetText(f, 0, 47, 664, 13, false, theme.inkMuted)
-    f.lead:SetHeight(30) GL.Safe(f.lead.SetWordWrap, f.lead, true)
+    -- Two lines in large print and in German too (audit 01/12): the tabs start at 84.
+    f.lead:SetHeight(36) GL.Safe(f.lead.SetWordWrap, f.lead, true)
     f.tabs = {}
     for i, mode in ipairs(honorModes) do
         local key = mode[1]
@@ -2108,7 +1642,8 @@ inspectEvent = function(record, e)
     f.identity, f.event = record and { key=record.key, guid=record.guid, alias=record.alias }, e
     local isCombat = e.kind == "kill" or e.kind == "death"
     local report = isCombat and e.report
-    f.source, f.pairOnly = report and report.live and "live" or "recap", false
+    local _, source = GL.ReportRows(e)
+    f.source, f.pairOnly = report and source or "recap", false
     f:SetHeight(report and 575 or 447)
     f.view = "summary"
     f.title:SetText(isCombat and L("Détail du combat") or pvpNames[e.kind] and L("Vérifier cet événement") or L("Détails de la rencontre"))
@@ -2136,6 +1671,129 @@ inspectEvent = function(record, e)
         if ok then f:Hide() else refreshCorrections() f.effect:SetText(plain(err)) end
     end)
     f:Show() f:Raise() refreshCorrections()
+end
+
+local function versionText(value)
+    value = GL.Clean(value)
+    if type(value) == "string" or type(value) == "number" then
+        value = tostring(value)
+        if #value <= 32 and value:match("^%d[%d%.]*$") then return value end
+    end
+end
+-- Only a Lua error (file, line, technical message) is shown as it is: it never holds a value.
+-- Any other note may name a player: it returns nothing, its text stays in /gl traces.
+local function anonymousError(entry)
+    if type(entry) ~= "table" or type(entry.text) ~= "string" then return end
+    local text = entry.text:gsub("%c+", " ")
+    return text:find("%.lua:%d+:") and (text:gsub("Player%-[%w%-]+", "Player-…")) or nil
+end
+
+-- 0.65.0: a bug reported in three gestures. The game lets no addon open a browser, write to the clipboard
+-- or reach the Internet: the player copies a link, already selected, and pastes it in their browser. The
+-- GitHub page opens filled in, and they write there. Nothing to type in game (0.37.0 asked it: nobody would).
+local ISSUES = "https://github.com/Aizakira/GrudgeLedger/issues/new?template=bug.md"
+-- Without the comments switched on by the project's author, CurseForge shows the addon's page instead.
+local FEEDBACK = "https://www.curseforge.com/wow/addons/grudge-ledger/comments"
+-- Measured on 02/12: signed out, GitHub's sign-in page keeps an address of 3,600 characters and loses one
+-- of 5,000 (it encodes it a second time).
+local LINK_LIMIT = 3600
+local function percent(text)
+    return (text:gsub("[^A-Za-z0-9%-%._~]", function(c) return ("%%%02X"):format(c:byte()) end))
+end
+function GL.BugReportLink()
+    local function word(value) return GL.Clean(value, "string") or "?" end
+    local function number(value) return math.floor(GL.Clean(value, "number") or 0) end
+    local client, build, _, interface = GL.Safe(GetBuildInfo)
+    local _, class = GL.Safe(UnitClass, "player")
+    local _, instance = GL.Safe(IsInInstance)
+    local width, height = GL.Safe(GetPhysicalScreenSize)
+    local sheets = 0
+    for _ in pairs(GL.db and GL.db.players or {}) do sheets = sheets + 1 end
+    -- In English whatever the game's language: these lines are for whoever fixes the bug.
+    local facts = {
+        ("Grudge Ledger %s"):format(versionText(GL.version) or "?"),
+        ("WoW %s.%s (%s) %s"):format(versionText(client) or "?", versionText(build) or "?", versionText(interface) or "?",
+            word(GL.Safe(GetLocale))),
+        ("Character: %s %d"):format(word(class), number((GL.Safe(UnitLevel, "player")))),
+        ("Where: %s, instance %s, group %d, combat %s"):format(GL.Where(), word(instance), number((GL.Safe(GetNumGroupMembers))),
+            GL.Safe(InCombatLockdown) == true and "yes" or "no"),
+        ("Screen: %dx%d, UI scale %.2f"):format(number(width), number(height),
+            GL.Clean(GL.Safe(UIParent.GetEffectiveScale, UIParent), "number") or 0),
+        ("Book: %d players"):format(sheets),
+    }
+    local function link()
+        local body = "### " .. L("Ce qui s’est passé") .. "\n\n\n\n### " .. L("Ce que vous attendiez") .. "\n\n\n\n---\n```\n"
+            .. table.concat(facts, "\n"):gsub("`", "'") .. "\n```\n"
+        return ISSUES .. "&title=" .. percent("Bug " .. (versionText(GL.version) or "") .. " : ") .. "&body=" .. percent(body)
+    end
+    local address = link()
+    local kept = GL.db and type(GL.db.errorLog) == "table" and GL.db.errorLog or {}
+    -- The latest errors first, as many as the address can hold.
+    for i = #kept, math.max(1, #kept - 9), -1 do
+        local text = anonymousError(kept[i])
+        if text then
+            facts[#facts + 1] = ("%s %s x%d %s"):format(date("%d/%m %H:%M", tonumber(kept[i].time) or 0),
+                tostring(kept[i].version or "?"), tonumber(kept[i].count) or 1, text)
+            local longer = link()
+            if #longer > LINK_LIMIT then break end
+            address = longer
+        end
+    end
+    return address
+end
+-- A link to read and copy. Clicked or focused, it is selected whole; a stray key does not break it.
+local function linkField(f, y)
+    local edit = CreateFrame("EditBox", nil, f)
+    edit:SetPoint("TOPLEFT", 22, y)
+    edit:SetSize(476, 30)
+    edit:SetAutoFocus(false)
+    styleInput(edit)
+    edit:HookScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    edit:HookScript("OnEditFocusLost", function(self) self:HighlightText(0, 0) end)
+    edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+    edit:SetScript("OnTextChanged", function(self, typed)
+        if not typed then return end
+        self:SetText(self.link)
+        self:HighlightText()
+    end)
+    edit:SetScript("OnEscapePressed", function() f:Hide() end)
+    -- Copied: the window leaves by itself, once the game has read the selection.
+    edit:SetScript("OnKeyDown", function(_, key)
+        if key ~= "C" or GL.Safe(IsControlKeyDown) ~= true or not C_Timer then return end
+        C_Timer.After(0.2, function()
+            if not f:IsShown() then return end
+            f:Hide()
+            GL.Print(L("Lien copié. Collez-le dans votre navigateur (Ctrl+V)."))
+        end)
+    end)
+    function edit:SetLink(link)
+        self.link = link
+        self:SetText(link)
+        GL.Safe(self.SetCursorPosition, self, 0)
+    end
+    return edit
+end
+function GL.ShowBugReport()
+    local f = _G.GrudgeLedgerBugReport
+    if not f then
+        f = window("GrudgeLedgerBugReport", L("Signaler un bug ou donner son avis"), 520, 296)
+        f.steps = label(f, L("Copiez un lien (Ctrl+C), puis collez-le dans votre navigateur (Ctrl+V)."), nil, 22, -58, 476)
+        f.bugText = label(f, L("Un bug : la page GitHub s’ouvre déjà remplie (compte gratuit)."), nil, 22, -92, 476)
+        f.bugText:SetTextColor(0.91, 0.77, 0.48)
+        f.edit = linkField(f, -112)
+        f.feedbackText = label(f, L("Un avis, une idée, une question : la page CurseForge."), nil, 22, -160, 476)
+        f.feedbackText:SetTextColor(0.91, 0.77, 0.48)
+        f.feedback = linkField(f, -180)
+        f.feedback:SetLink(FEEDBACK)
+        f.content = label(f, L("Le lien GitHub contient : versions, langue, écran, classe, niveau, zone et dernières erreurs. Aucun nom de joueur."),
+            nil, 22, -226, 476)
+        f.content:SetTextColor(unpack(theme.muted))
+    end
+    f:Show()
+    f:Raise()
+    f.edit:SetLink(GL.BugReportLink())
+    f.edit:SetFocus()
+    f.edit:HighlightText()
 end
 
 local function showDiagnostic(private)
@@ -2175,14 +1833,7 @@ local function showDiagnostic(private)
             end
         end)
     end
-    local function version(value)
-        value = GL.Clean(value)
-        if type(value) == "string" or type(value) == "number" then
-            value = tostring(value)
-            if #value <= 32 and value:match("^%d[%d%.]*$") then return value end
-        end
-        return L("indisponible")
-    end
+    local function version(value) return versionText(value) or L("indisponible") end
     local client, build, _, interface = GL.Safe(GetBuildInfo)
     local loading, loaded = GL.Safe((C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded, "TidyPlates_ThreatPlates")
     loaded = loaded == true or (loaded == nil and loading == true)
@@ -2213,15 +1864,7 @@ local function showDiagnostic(private)
             local entry = kept[i]
             if type(entry) == "table" and type(entry.text) == "string" then
                 local text = entry.text:gsub("%c+", " ")
-                if private ~= true then
-                    -- Only a Lua error (file, line, technical message) is shown as it is: it never holds
-                    -- a value. Any other note may name a player: its text stays in /gl traces.
-                    if text:find("%.lua:%d+:") then
-                        text = text:gsub("Player%-[%w%-]+", "Player-…")
-                    else
-                        text = L("note interne (détail dans /gl traces)")
-                    end
-                end
+                if private ~= true then text = anonymousError(entry) or L("note interne (détail dans /gl traces)") end
                 table.insert(lines, at, ("  %s · %s · ×%d · %s"):format(date("%d/%m %H:%M", tonumber(entry.time) or 0),
                     tostring(entry.version or "?"), tonumber(entry.count) or 1, text))
                 at = at + 1
@@ -2421,8 +2064,15 @@ local function renderDetail()
         moveTo(ledger.detailIcon, 760, relation == "warning" and 171 or 164)
         local source = GL.RelationSource(record)
         local nemesisKey, companionKey = GL.Titles()
-        ledger.detailStatus:SetText(record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
-            or relationNames[relation])
+        -- The title in smaller letters rather than cut, in every language (owner, 28/11: "Compag…").
+        local status, size = record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
+            or relationNames[relation], 18
+        ledger.detailStatus:SetText(status)
+        journalFont(ledger.detailStatus, "GameFontNormalLarge", size)
+        while size > 12 and UI.measure(ledger.detailStatus) > ledger.detailStatus:GetWidth() do
+            size = size - 1
+            journalFont(ledger.detailStatus, "GameFontNormalLarge", size)
+        end
         ledger.detailSource:SetText(({ manual = L("Avis personnel"), emote = L("Avis issu de vos gestes"), pvp = L("Avis issu du PvP"), guild = L("Avis hérité de la guilde"), automatic = L("Avis automatique"), neutral = L("Aucun avis") })[source] or L("Avis automatique"))
         ledger.detailStatus:SetTextColor(unpack(inkColors[relation]))
         local faction, race, class = identityLabels(record)
@@ -2677,6 +2327,8 @@ showSettings = function()
             settingText(control, text, 32, 4, width - 33, 14)
             control:SetScript("OnClick", function(self) if save then save(self:GetChecked() and true or false) else GL.SetSetting(key, self:GetChecked() and true or false) end end)
             if not save then f.checks[key] = control end
+            -- Greyed without a guild, a box still explains itself.
+            GL.Safe(control.SetMotionScriptsWhileDisabled, control, true)
             return control
         end
         local function range(page, key, title, x, y, width, low, high, step, format)
@@ -2795,8 +2447,18 @@ showSettings = function()
         check("alerts", "tagReminders", L("Rappels privés des étiquettes en groupe"), 629)
         settingText(p, L("Petit groupe en monde ouvert ou donjon. Un message au plus par minute et par personne toutes les 30 minutes."), 356, 582, 547, 13, theme.inkMuted)
         p = f.pages.relations
-        check("relations", "pvpTracking", L("Enregistrer le PvP en monde ouvert"), 203)
-        check("relations", "socialTracking", L("Noter mes gestes envers les joueurs"), 235)
+        check("relations", "pvpTracking", L("Enregistrer le PvP en monde ouvert"), 203, 270)
+        check("relations", "socialTracking", L("Noter mes gestes envers les joueurs"), 235, 270)
+        -- Friends (0.64.0): your victories, deaths and calls for help told to your friends who run
+        -- the addon, theirs in the Journal des amis; their news in the chat.
+        local shareFriends = check("relations", "friendSharing", L("Partager avec mes amis"), 203, 270, 638)
+        shareFriends:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(L("Vos victoires, vos morts et vos appels à l’aide, avec leur zone, à ceux de votre liste d’amis qui ont l’addon, et les leurs dans le Journal des amis. Décochée : rien n’est envoyé ni reçu."), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        shareFriends:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        check("relations", "friendNews", L("Nouvelles des amis dans la discussion"), 235, 270, 638)
         check("relations", "groupTracking", L("Compter les groupes avec mes contacts"), 267)
         check("relations", "tradeTracking", L("Consigner les échanges réussis avec mes contacts"), 299)
         settingText(p, L("Comment évolue une rancune ?"), 356, 340, 544, 18)
@@ -2915,7 +2577,7 @@ function GL.ShowGuide()
         settingText(f, L("2. Donnez votre avis"), 282, 326, 600, 20)
         bookIcon(f, 284, 364, 44, media .. "GestureKiss")
         settingText(f, L("Bisou  +1"), 340, 377, 200, 17)
-        bookIcon(f, 562, 364, 44, "Interface\Icons\Spell_Nature_CorrosiveBreath")
+        bookIcon(f, 562, 364, 44, "Interface\\Icons\\Spell_Nature_CorrosiveBreath")
         settingText(f, L("Crachat  −1"), 618, 377, 230, 17)
         settingText(f, L("Le clic droit sur le portrait permet aussi de choisir un statut."), 282, 424, 600, 14)
         -- The first thing a new player must know: the book fills itself in PvP, nothing to set up.
@@ -3118,6 +2780,8 @@ local function buildLedger()
         row.name:SetHeight(23)
         GL.Safe(row.name.SetWordWrap, row.name, false)
         GL.Safe(row.name.SetMaxLines, row.name, 1)
+        -- A long name in smaller letters rather than cut (large print, compact list).
+        GL.UITheme.oneLine(row.name)
         row.raceIcon = row:CreateTexture(nil, "ARTWORK")
         row.raceIcon:SetPoint("TOPLEFT", 6, -4)
         row.raceIcon:SetSize(42, 42)
@@ -3219,6 +2883,10 @@ local function buildLedger()
     f.detailSource = label(f, "", nil, 746, -206, 149)
     journalFont(f.detailSource, "GameFontHighlight", 13, true)
     f.detailSource:SetJustifyH("RIGHT") f.detailSource:SetHeight(39) f.detailSource:SetTextColor(unpack(theme.inkMuted))
+    -- One line that shrinks to its width (audit 01/12: "Automatische Meinung" wrapped in large print).
+    GL.Safe(f.detailSource.SetWordWrap, f.detailSource, false)
+    f.detailSource.fitWidth = 149
+    GL.UITheme.oneLine(f.detailSource)
     f.actions, f.reactions = {}, {}
     for _, option in ipairs({ { L("Ami"), "friend", 365, 116 }, { L("Méfiance"), "warning", 487, 136 },
         { L("Ennemi"), "enemy", 629, 128 }, { L("Automatique"), "neutral", 763, 132 } }) do
@@ -3240,6 +2908,7 @@ local function buildLedger()
             control.caption:ClearAllPoints()
             control.caption:SetPoint("LEFT", inset, 0)
             control.caption:SetPoint("RIGHT", -6, 0)
+            control.caption.fitInset = inset + 6
         end
         f.actions[#f.actions + 1], f.reactions[value] = control, control
     end
@@ -3270,7 +2939,7 @@ local function buildLedger()
     f.guildButton = button(f.toolsMenu, L("Guilde"), 3, -3, 174, function()
         local record = currentRecord()
         f.toolsMenu:Hide()
-        if record and record.guild then GL.ShowGuilds(record) end
+        if record and record.guild then GL.OpenGuildSheet(record) end
     end)
     f.actions[#f.actions + 1] = button(f.toolsMenu, L("Corriger le PvP"), 3, -32, 174, function()
         f.toolsMenu:Hide()
@@ -3321,6 +2990,7 @@ local function buildLedger()
         control.caption:ClearAllPoints()
         control.caption:SetPoint("LEFT", 21, 0)
         control.caption:SetPoint("RIGHT", -4, 0)
+        control.caption.fitInset = 25
         journalFont(control.caption, "GameFontHighlightSmall", 13)  -- as the opinions row, room for the icon
     end
     f.detailTabs = {}
@@ -3638,7 +3308,14 @@ refresh = function(focusSelected)
             row.name:SetTextColor(color[1] + (1 - color[1]) * lift, color[2] + (1 - color[2]) * lift, color[3] + (1 - color[3]) * lift)
             -- Your nemesis and your best companion wear their title instead of the plain relation.
             local title = record.key == nemesisKey and L("Némésis") or record.key == companionKey and L("Compagnon")
+            -- Smaller letters rather than a cut word (owner, 28/11: "Compag…" in the list).
+            local size = 12
             row.relation:SetText(title or "")
+            journalFont(row.relation, "GameFontHighlightSmall", size)
+            while size > 8 and UI.measure(row.relation) > row.relation:GetWidth() do
+                size = size - 1
+                journalFont(row.relation, "GameFontHighlightSmall", size)
+            end
             row.relation:SetTextColor(color[1], color[2], color[3])
             if relationIcons[relation] then
                 row.relationIcon:SetTexture(media .. (referenceRelationIcons[relation] or relationIcons[relation]))
@@ -3750,7 +3427,6 @@ function GL.ShowLedger(key)
     if key and not record then return end
     buildLedger()
     ledger.closeMenu()
-    if statisticsWindow then statisticsWindow:Hide() end
     if honorBook then honorBook:Hide() end
     if key then
         selectedKey = record.key
@@ -4079,14 +3755,13 @@ GL.On("CONTACT_SEEN", function()
         C_Timer.After(0.2, function() sightingRefreshPending = nil refresh(true) end)
     else refresh(true) end
 end)
-GL.On("CHANGED", refreshGuilds)
 GL.On("CHANGED", refreshCorrections)
 GL.On("SETTINGS", function()
     for region, fonts in pairs(journalFonts) do journalFont(region, fonts[1], fonts[2], fonts[3]) end
     refresh(true)
     if ledger then renderDetail() end
     if settingsWindow then settingsWindow:SyncControls() end
-    refreshStatistics() refreshJournal()
+    refreshJournal()
     if noteWindow then noteWindow:Measure() end
     if minimapButton and not minimapButton.dragging then positionMinimap() end
 end)
@@ -4113,30 +3788,25 @@ SlashCmdList.GRUDGELEDGER = function(message)
     command = (command or ""):gsub("[A-Z]", string.lower)
     command = commandAliases[command] or command
     reason = reason or ""
+    -- The test and measurement commands (/gl test, /gl apercu, /gl avis, /gl carte, /gl sonde) come with
+    -- the developers' addon "Grudge Ledger · outils de test", never with the public package.
+    local dev = type(GL.DevCommands) == "table" and GL.DevCommands[command]
+    if type(dev) == "function" then dev(reason) return end
     if command == "version" then GL.Print(L("Version chargée : %s"):format(GL.version))
     elseif command == "debug" then
         showDiagnostic()
     elseif command == "traces" then showDiagnostic(true)
-    elseif command == "carte" then
-        if GL.RelationsPages then GL.RelationsPages.MapProbe() end
-    elseif command == "sonde" then
-        if GL.ReadingProbe then GL.ReadingProbe() end
+    elseif command == "bug" then GL.ShowBugReport()
     elseif command == "stats" then GL.ShowStatistics("players")
     elseif command == "bilan" then GL.ShowJournal("summary")
     elseif command == "chronique" then GL.ShowJournal("history")
     elseif command == "primes" or command == "bounties" then GL.OpenBounties()
     elseif command == "guildes" then GL.ShowStatistics("guilds")
     elseif command == "guide" then GL.ShowGuide()
-    elseif command == "apercu" or command == "aperçu" or command == "preview" then
-        -- The guild's enemies seen from a faction, with invented enemies (owner, 27/11).
-        local side = (reason or ""):gsub("[A-Z]", string.lower)
-        if GL.RelationsPages and GL.RelationsPages.PreviewEnemies then
-            GL.RelationsPages.PreviewEnemies(side == "alliance" and "alliance" or "horde")
-        end
     elseif command == "settings" or command == "options" then showSettings()
     elseif command == "reperage" or command == "repérage" then enableRecognition()
     elseif command == "guilde" then
-        if reason == "" then GL.ShowGuilds() return end
+        if reason == "" then GL.OpenGuildSheet(GL.Identity("target")) return end
         local relation = reason:gsub("[A-Z]", string.lower)
         local reaction = reactionCommands[commandAliases[relation] or relation]
         if not reaction then GL.Print(L("/gl guilde ami|ennemi|mefiance|neutre — utilisez la guilde de votre cible.")) return end
@@ -4159,7 +3829,9 @@ SlashCmdList.GRUDGELEDGER = function(message)
         end
     elseif command == "" then
         if ledger and ledger:IsShown() then ledger:Hide() else GL.ShowLedger() end
-    else GL.Print(L("Commandes : /gl, /gl bilan, /gl chronique, /gl stats, /gl guildes, /gl traces, /gl + [raison], /gl - [raison], /gl ami|ennemi|auto|mefiance, /gl note [texte], /gl guilde [ami|ennemi|mefiance|neutre], /gl reperage, /gl apercu horde|alliance, /gl settings, /gl debug")) end
+    else GL.Print(L("Commandes : /gl, /gl bilan, /gl chronique, /gl stats, /gl guildes, /gl traces, /gl + [raison], /gl - [raison], /gl ami|ennemi|auto|mefiance, /gl note [texte], /gl guilde [ami|ennemi|mefiance|neutre], /gl reperage, /gl settings, /gl debug"))
+        if type(GL.DevHelp) == "string" then GL.Print(GL.DevHelp) end
+    end
 end
 -- Opens the settings, on one of their pages when asked ("relations": sharing with the guild).
 function GL.ShowSettings(category)

@@ -1,6 +1,6 @@
 # Grudge Ledger — Le journal des rancunes
 
-**0.62.0.** Le Journal s’embellit (solde lumineux, gravures des régions), cibler un joueur depuis l’alerte, toutes les pages au même style, des corrections pour les comptes à plusieurs personnages et de nouvelles protections de guilde. Avant : **0.61.2.** Onglet Guilde (journal de guilde, ennemis de la guilde, alerte « Tueur de guilde »), le Bilan en cartes dans Relations, des primes refaites avec l’avis de recherche gratuit et des rappels de paiement, des contrôles contre les faux messages de guilde, un carnet par faction. Notes de version : [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
+**0.63.1.** Plus d’outils de test dans la version publique, des alertes nettes en 4K. **0.63.0.** Des alertes illustrées qui disent d’un coup d’œil ami, ennemi ou tueur de guilde, et un clic pour cibler ; l’avis de la guilde sur les autres guildes, calculé depuis les carnets des membres ; les primes sur un tableau de bois, un historique en archives ; plus aucun mot coupé. Avant : **0.62.1.** Membres actifs, Rivalités, la carte des combats refaite, sécurité de guilde. **0.62.0.** Le Journal s’embellit (solde lumineux, gravures des régions), cibler un joueur depuis l’alerte, toutes les pages au même style, des corrections pour les comptes à plusieurs personnages et de nouvelles protections de guilde. Avant : **0.61.2.** Onglet Guilde (journal de guilde, ennemis de la guilde, alerte « Tueur de guilde »), le Bilan en cartes dans Relations, des primes refaites avec l’avis de recherche gratuit et des rappels de paiement, des contrôles contre les faux messages de guilde, un carnet par faction. Notes de version : [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
 
 
 <img src="docs/red-book.png" alt="Le livre rouge de Grudge Ledger" width="96" align="right">
@@ -360,11 +360,13 @@ Quelques commandes facultatives, également utilisables dans une macro :
 /gl - Mauvaise rencontre
 /gl note
 /gl guilde mefiance
+/gl guilde (fiche de la guilde de la cible dans le livre, ou le livre Guilde)
 /gl settings
 /gl reperage
 /gl debug
-/gl sonde
 ```
+
+Les commandes de test et de mesure (`/gl test`, `/gl apercu`, `/gl avis`, `/gl carte`, `/gl sonde`, `/gl images`, `/glprobe`) ne sont plus dans le paquet public depuis la 0.63.1. Elles viennent avec l'add-on de développement `GrudgeLedgerDev/` de ce dépôt, qui a besoin de Grudge Ledger : copiez ce dossier à côté de `GrudgeLedger` dans `Interface/AddOns` pour vous en servir.
 
 Les actions concernent le joueur ciblé. Le [guide complet](GrudgeLedger/README.txt) détaille les classements, les corrections et les sauvegardes.
 
@@ -410,7 +412,7 @@ Dans **Journal → Fiches de guilde**, choisissez un contact puis **Publier cett
 
 Chaque avis de guilde porte le nom du personnage, la date et un identifiant de compte créé par l’addon. La synthèse compte les comptes par étiquette. L’historique conserve les avis divergents et les retraits d’étiquettes. Une fiche masquée pour vous reste masquée après reconnexion. Le compte qui l’a publiée peut aussi la retirer pour toute la guilde. Les membres reconnectés récupèrent le retrait auprès d’un membre qui l’a déjà reçu. Une première copie de la fiche ou d’un avis nécessite la présence du personnage qui en est l’auteur.
 
-Partager le ZIP de l’addon laisse vos notes sur votre poste. Pour un signalement de bug, gardez votre dossier `WTF` et vos SavedVariables privés. Le diagnostic facultatif `/gl debug` exclut les noms des joueurs et des guildes, les notes et les erreurs brutes.
+Partager le ZIP de l’addon laisse vos notes sur votre poste. Pour un signalement de bug, gardez votre dossier `WTF` et vos SavedVariables privés. Le bouton « ! » de chaque livre (`/gl bug`) prépare un lien GitHub avec versions, écran, classe, niveau, zone et dernières erreurs Lua, sans aucun nom ; rien ne sort du jeu tant que vous ne le collez pas dans votre navigateur. Le diagnostic facultatif `/gl debug` exclut les noms des joueurs et des guildes, les notes et les erreurs brutes.
 
 ## Participer ou modifier
 

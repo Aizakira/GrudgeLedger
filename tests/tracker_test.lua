@@ -278,6 +278,31 @@ test("a groupmate's killing blow on a player you fought is your victory", functi
     assert(total("kills") == 1, "a groupmate's kill of a player you never fought is not yours")
     IsInGroup = nil
 end)
+-- Owner, 30/11: you struck a player busy with your groupmate (never your target, never on you), the
+-- groupmate finished them: no sheet at all. Your blows put the player in your fight.
+test("a groupmate's kill of a player you only struck is your victory", function()
+    start(opponent("decoy"))
+    unitData.target = nil
+    local e = opponent("busy") e.target = "party1"
+    cle("SPELL_DAMAGE", unitData.player, e, -1, 0, 64)
+    local mate = { guid = "Player-1-mate", name = "Compagnon", surname = "Groupe", isPlayer = true }
+    groupWith(mate)
+    cle("PARTY_KILL", mate, e)
+    local record = GL.Get("guid:" .. e.guid)
+    assert(record and record.pvp.kills == 1 and record.history[#record.history].combat.assist == "Compagnon")
+    IsInGroup = nil
+end)
+test("a groupmate's pet's killing blow counts as the groupmate's", function()
+    local e = start(opponent("pet-kill"))
+    cle("SPELL_DAMAGE", e, unitData.player, -1, 64)
+    local mate = { guid = "Player-1-hunter", name = "Chasseur", surname = "Groupe", isPlayer = true }
+    groupWith(mate)
+    unitData.partypet1 = { guid = "Pet-0-1-1-1-wolf", name = "Loup", surname = "Gris" }
+    cle("PARTY_KILL", unitData.partypet1, e)
+    local record = GL.Get("guid:" .. e.guid)
+    assert(record.pvp.kills == 1 and record.history[#record.history].combat.assist == "Chasseur")
+    unitData.partypet1, IsInGroup = nil, nil
+end)
 test("a groupmate's kill long after your fight ended is not yours (owner, 24/11)", function()
     local e = start(opponent("left-fight"))
     cle("SPELL_DAMAGE", e, unitData.player, -1, 64)
@@ -325,6 +350,15 @@ test("a monster finishing a player you fought is your victory, not a helping han
     cle("SPELL_DAMAGE", unitData.player, e2, -1, 0, 64)
     cle("SPELL_DAMAGE", otherPet, e2, 50, 0, 64)
     assert(total("kills") == 1, "another player's pet is not a monster")
+    -- Audit 01/12: a totem of a player of your faction (a creature the combat log says a player
+    -- controls) is not a monster either.
+    local e3 = opponent("totem-finish")
+    unitData.nameplate2 = e3
+    T.HandleEvent("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    cle("SPELL_DAMAGE", unitData.player, e3, -1, 0, 64)
+    local totem = { guid = "Creature-0-1-1-1-5925-0000CC", name = "Totem", surname = "de magma" }
+    cle("SPELL_DAMAGE", totem, e3, 50, 0x0100 + 0x0010, 64)
+    assert(total("kills") == 1, "a player's totem is not a monster")
 end)
 
 test("confirmed kill requires personal source and player victim", function()
@@ -1034,13 +1068,138 @@ end)
 test("the client's wound event stands in for hidden health", function()
     start()
     unitData.player.health = secret T.Poll()
-    now = now + 1 T.HandleEvent("UNIT_COMBAT", "player", "WOUND", "", secret, 1)
-    now = now + 1 T.Poll() assert(total("aggressions") == 0, "a hidden amount proves nothing")
-    T.HandleEvent("UNIT_COMBAT", "player", "HEAL", "", 120, 1)
+    -- Forever hides every amount (0.64.2): what went through counts, what was absorbed does not.
+    now = now + 1 T.HandleEvent("UNIT_COMBAT", "player", "WOUND", "ABSORB", secret, 1) T.Poll()
+    now = now + 1 T.Poll() assert(total("aggressions") == 0, "an absorbed blow is no wound")
+    T.HandleEvent("UNIT_COMBAT", "player", "HEAL", "", secret, 1) T.Poll()
     now = now + 1 T.Poll() assert(total("aggressions") == 0)
-    T.HandleEvent("UNIT_COMBAT", "player", "WOUND", "", 120, 1)
+    T.HandleEvent("UNIT_COMBAT", "player", "WOUND", "", secret, 1) T.Poll()
     now = now + 1 T.Poll()
-    assert(total("aggressions") == 1)
+    assert(total("aggressions") == 1, "a hidden amount is still a wound")
+end)
+
+-- The real client (0.64.2): no combat log, hidden health and amounts. Everything below is played with
+-- its own events only.
+local function hidden(e)
+    unitData.player.health, unitData.player.maxHealth = secret, secret
+    if e then e.health, e.maxHealth = secret, secret end
+    return e
+end
+local function wound(unit, flag) T.HandleEvent("UNIT_COMBAT", unit or "player", "WOUND", flag or "", secret, 1) end
+local function cast(e, spell, name)
+    T.HandleEvent("UNIT_SPELLCAST_SENT", "player", name or (e.name .. "-" .. e.surname), "cast-" .. now, spell or 77)
+    T.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-" .. now, spell or 77)
+end
+local function idleEnemy(id)
+    local e = hidden(opponent(id))
+    unitData.target, e.combat, e.target, unitData.player.combat = e, false, nil, false
+    T.Poll()
+    return e
+end
+local function only(e, kind)
+    local found, n = nil, 0
+    local record = GL.Get("guid:" .. e.guid)
+    for _, entry in ipairs(record and record.history or {}) do
+        if entry.kind == kind then found, n = entry, n + 1 end
+    end
+    return found, n
+end
+local function joined(e)
+    e.combat, e.target, unitData.player.combat = true, "player", true
+    T.HandleEvent("PLAYER_REGEN_DISABLED")
+end
+test("an attack you survive is written, with the one who opened it", function()
+    local e = idleEnemy("ambusher")
+    e.combat, e.target, unitData.player.combat = true, "player", true
+    wound() -- the first blow comes before the client declares the fight
+    T.HandleEvent("PLAYER_REGEN_DISABLED")
+    now = now + 1 T.Poll()
+    now = now + 1 T.Poll()
+    assert(total("aggressions") == 1, total("aggressions"))
+    local opening, n = only(e, "opening")
+    assert(n == 1 and opening.opener == "opponent")
+    local attack = only(e, "aggression")
+    assert(attack.combat.opener == "opponent" and GL.ProvokedAggressions(GL.Get("guid:" .. e.guid)) == 0)
+    -- The fight goes on: nothing is written twice, and your answer opens nothing.
+    cast(e) wound() now = now + 1 T.Poll() now = now + 1 T.Poll()
+    assert(total("aggressions") == 1 and select(2, only(e, "opening")) == 1)
+end)
+test("a player you struck first only answers: your opening, and a reply", function()
+    local e = idleEnemy("victim")
+    cast(e) -- before the fight is declared
+    joined(e)
+    now = now + 1 wound() T.Poll()
+    now = now + 1 T.Poll()
+    local opening, n = only(e, "opening")
+    assert(n == 1 and opening.opener == "player", tostring(opening and opening.opener))
+    assert(total("aggressions") == 1 and GL.ProvokedAggressions(GL.Get("guid:" .. e.guid)) == 1, "his blow is a reply")
+    -- With your auto-attack alone.
+    fixture()
+    e = idleEnemy("struck")
+    T.HandleEvent("PLAYER_ENTER_COMBAT")
+    wound("target")
+    joined(e)
+    now = now + 1 wound() T.Poll()
+    now = now + 1 T.Poll()
+    assert(only(e, "opening").opener == "player" and GL.ProvokedAggressions(GL.Get("guid:" .. e.guid)) == 1)
+end)
+test("in a group nobody's opening is written, but your victim still only answers", function()
+    groupSize = 2
+    local e = idleEnemy("grouped")
+    cast(e)
+    joined(e)
+    now = now + 1 wound() T.Poll()
+    now = now + 1 T.Poll()
+    assert(not only(e, "opening") and GL.ProvokedAggressions(GL.Get("guid:" .. e.guid)) == 1)
+end)
+test("a player you struck and a groupmate finished is your victory, without a combat log", function()
+    local e = hidden(opponent("busy"))
+    e.target = nil
+    unitData.mouseover = e
+    unitData.player.combat = true
+    T.HandleEvent("PLAYER_REGEN_DISABLED")
+    cast(e)
+    IsInGroup = function() return true end
+    groupSize = 2
+    unitData.party1 = { guid = "Player-1-mate", name = "Ami", surname = "Proche", isPlayer = true }
+    T.HandleEvent("PARTY_KILL", "Player-1-mate", e.guid)
+    IsInGroup = nil
+    assert(total("kills") == 1, total("kills"))
+end)
+test("a harmful spell whose target the client hides goes to your target", function()
+    local e = idleEnemy("unnamed")
+    C_Spell = { IsSpellHarmful = function(id) return id == 77 end }
+    cast(e, 12, secret) assert(not GL.Get("guid:" .. e.guid), "a spell on yourself opens nothing")
+    cast(e, 77, secret)
+    joined(e)
+    C_Spell = nil
+    assert(only(e, "opening").opener == "player")
+end)
+test("your own cast does not hide the blows that killed you", function()
+    local e = hidden(start())
+    cast(e)
+    recapAPI({ recapRow(e, -1, now - 1), recapRow(e, 10, now) })
+    T.HandleEvent("PLAYER_DEAD")
+    local death = only(e, "death")
+    assert(#death.report.live == 1 and #death.report.recap == 2)
+    local rows, source = GL.ReportRows(death)
+    assert(source == "recap" and #rows == 2, "a death is told by the blows you received")
+    local kill = { kind = "kill", actorGUID = death.actorGUID, report = death.report }
+    assert(select(2, GL.ReportRows(kill)) == "live")
+end)
+test("the recap is read whatever the clock it uses: the server's, the session's, your computer's", function()
+    local realTime = time
+    for _, base in ipairs({ 1000, 50, 1045 }) do
+        fixture()
+        GetTime = function() return 50 end
+        time = function() return 1045 end -- a computer 45 seconds ahead
+        local e = hidden(start())
+        recapAPI({ recapRow(e, -1, base - 3), recapRow(e, 10, base) })
+        T.HandleEvent("PLAYER_DEAD")
+        local death = only(e, "death")
+        assert(death and death.killingBlow and #death.report.recap == 2 and death.report.recap[2].at == now, base)
+    end
+    time = realTime
 end)
 
 test("secret health and non-combat opponent cannot trigger inferred aggression", function()
@@ -2005,7 +2164,7 @@ end)
 test("a mind-controlled player of your own faction is not a PvP opponent (audit 24/11)", function()
     fixture()
     local ally = opponent("charmed")
-    local saved, savedZone = GetPlayerInfoByGUID, GetZonePVPInfo
+    local saved, savedZone = GetPlayerInfoByGUID, C_PvP
     GetPlayerInfoByGUID = function(guid) if guid == ally.guid then return "Guerrier", "WARRIOR", "Nain", "Dwarf", 2 end end
     start(ally)
     cle("SPELL_DAMAGE", ally, unitData.player, -1, 64)
@@ -2013,11 +2172,72 @@ test("a mind-controlled player of your own faction is not a PvP opponent (audit 
     assert(total("aggressions") == 0 and total("deaths") == 0, "a charmed ally leaves no PvP fact")
     -- In a free-for-all zone, your own side does fight you.
     fixture()
-    GetZonePVPInfo = function() return "arena" end
+    C_PvP = { GetZonePVPInfo = function() return "arena" end } -- Forever has no other (0.64.2)
     start(ally)
     cle("SPELL_DAMAGE", ally, unitData.player, -1, 64)
     assert(total("aggressions") == 1, "the Gurubashi arena keeps same-faction fights")
-    GetPlayerInfoByGUID, GetZonePVPInfo = saved, savedZone
+    GetPlayerInfoByGUID, C_PvP = saved, savedZone
+end)
+
+-- A death without a known killing blow reaches the guild's journal (owner, 29/11), under the attacker
+-- who hurt you most; never the bounties. A killing blow known a moment later goes instead, once.
+local function deaths()
+    local guild, bounty = {}, {}
+    GL.On("GUILD_DEATH", function(target) guild[#guild + 1] = target end)
+    GL.On("BOUNTY_DEATH", function(target) bounty[#bounty + 1] = target end)
+    return guild, bounty
+end
+test("a death without a killing blow goes to the guild's journal under the one who hurt most", function()
+    local guild, bounty = deaths()
+    local later = {}
+    C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+    local light, heavy = opponent("light", "Alex", "Leger"), opponent("heavy", "Alex", "Lourd")
+    start(light)
+    cle("SPELL_DAMAGE", light, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    unitData.player.dead = true T.HandleEvent("PLAYER_DEAD")
+    assert(total("deaths") == 2 and #guild == 0, "sent a moment later, once a late killing blow is ruled out")
+    for _, fn in ipairs(later) do fn() end
+    assert(#guild == 1 and guild[1] == heavy.guid, tostring(guild[1]))
+    assert(#bounty == 0, "the bounties keep the killing blow alone")
+    C_Timer = nil
+end)
+test("a killing blow known a moment after the death goes instead, once", function()
+    local guild, bounty = deaths()
+    local later = {}
+    C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+    local light, heavy = opponent("light", "Alex", "Leger"), opponent("heavy", "Alex", "Lourd")
+    start(light)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", light, unitData.player, -1, 64)
+    unitData.player.dead = true T.HandleEvent("PLAYER_DEAD")
+    now = now + 1
+    cle("SPELL_DAMAGE", light, unitData.player, 50, 64)
+    for _, fn in ipairs(later) do fn() end
+    assert(#guild == 0 and #bounty == 1 and bounty[1] == light.guid, ("%d %d"):format(#guild, #bounty))
+    C_Timer = nil
+end)
+-- Audit 01/12: the death shared for want of a killing blow is taken back from the others when the
+-- game names the killer a moment later: one death, one killer, whatever the order of the events.
+test("a killing blow learned late takes the shared death back from the others", function()
+    local later = {}
+    C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+    local light, heavy = opponent("late-light", "Alex", "Leger"), opponent("late-heavy", "Alex", "Lourd")
+    start(light)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", light, unitData.player, -1, 64)
+    unitData.player.dead = true T.HandleEvent("PLAYER_DEAD")
+    assert(total("deaths") == 2, "shared while the killer is unknown")
+    now = now + 1
+    T.HandleEvent("PARTY_KILL", light.guid, unitData.player.guid)
+    for _, fn in ipairs(later) do fn() end
+    local h, l = GL.Get("guid:" .. heavy.guid), GL.Get("guid:" .. light.guid)
+    assert(total("deaths") == 1 and h.pvp.deaths == 0 and l.pvp.deaths == 1 and h.pvp.aggressions == 1,
+        ("%d %d %d"):format(total("deaths"), h.pvp.deaths, l.pvp.deaths))
+    unitData.player.dead = nil
+    C_Timer = nil
 end)
 
 print("PASS: " .. passed .. " tracker scenarios (actual Core.lua + Tracker.lua).")

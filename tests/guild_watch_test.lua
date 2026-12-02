@@ -153,11 +153,11 @@ toast:Hide()
 local owed=a.GL.Debt(a.GL.Get("guid:"..target))
 assert(owed==5,owed)
 a.GL.RecordPvP(a.GL.IdentityFromName("Sneaky","Rogue",target),"kill","confirmed","Direct","revenge-kill")
-assert(toast:IsShown() and toast.title:GetText()=="Revanche" and toast.note:GetText()=="Dette de 5 ramenée à 4.",toast.note:GetText())
+assert(toast:IsShown() and toast.title:GetText():find("^Revanche") and toast.note:GetText()=="Dette de 5 ramenée à 4.",toast.note:GetText())
 for i=1,4 do
     a.GL.RecordPvP(a.GL.IdentityFromName("Sneaky","Rogue",target),"kill","confirmed","Direct","revenge-kill-"..i)
 end
-assert(toast.title:GetText()=="Compte réglé" and toast.note:GetText()=="Sa dette de 1 est effacée.",toast.note:GetText())
+assert(toast.title:GetText():find("^Compte réglé") and toast.note:GetText()=="Sa dette de 1 est effacée.",toast.note:GetText())
 -- Pre-merge review: text from the network never carries a formatting code into an alert.
 local other="Player-1-0f0f"
 a.GL.SharedDossiers.Receive(scope,b.id,"S2;V;"..other..";1444;e;%7CTbad%7Ct;Zone%7Ccff")

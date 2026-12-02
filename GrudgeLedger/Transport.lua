@@ -256,19 +256,85 @@ local function tick()
     drop(lane, item)
 end
 
+-- Friends (0.64.0, Friends.lua): one message to one friend at a time, on a prefix and a queue of
+-- their own, one a second. Forever refuses addon messages on custom channels: a friend outside the
+-- guild is only reached this way. The guild's lanes are never held up by it. "to" is a character's
+-- name (a whisper) or a Battle.net game account (0.64.1: Forever's friends are Battle.net's).
+local FRIEND_PREFIX = "GLAmis1"
+local WHISPER_MAX = 120
+local OFFLINE = 12
+local whispers, whisperTicker, whisperReceiver, whisperSent, whisperReady = {}, nil, nil, nil, false
+local function sendToFriend(item)
+    if type(item.to) == "number" then
+        local send = C_BattleNet and C_BattleNet.SendGameData or BNSendGameData
+        if type(send) ~= "function" then return false end
+        return pcall(send, item.to, FRIEND_PREFIX, item.text)
+    end
+    return pcall(C_ChatInfo.SendAddonMessage, FRIEND_PREFIX, item.text, "WHISPER", item.to)
+end
+local function whisperTick()
+    local item = whispers[1]
+    if not item or messagingLocked() then return end
+    local ok, result = sendToFriend(item)
+    local outcome
+    if ok and WAIT[result] then
+        outcome = "wait"
+    else
+        table.remove(whispers, 1)
+        outcome = ok and (result == nil or result == true or result == SUCCESS) and "sent" or ok and result == OFFLINE and "offline" or "failed"
+    end
+    if whisperSent then pcall(whisperSent, item.to, outcome) end
+end
+-- urgent: a fight or a call for help goes before the greetings still waiting.
+function T.Whisper(to, text, urgent)
+    local known = type(to) == "number" or type(to) == "string" and to ~= ""
+    if not whisperReady or not known or type(text) ~= "string" or #text > 250 then return false end
+    if #whispers >= WHISPER_MAX then
+        if not urgent then return false end
+        table.remove(whispers)
+    end
+    local place = #whispers + 1
+    if urgent then
+        place = 1
+        while whispers[place] and whispers[place].urgent do place = place + 1 end
+    end
+    table.insert(whispers, place, { to = to, text = text, urgent = urgent })
+    -- The clock starts with the first message: nothing runs for a player without friends.
+    if not whisperTicker then whisperTicker = C_Timer.NewTicker(1, whisperTick) end
+    return true
+end
+-- handler(text, sender) for each message heard, sender being a name or a Battle.net game account;
+-- sent(to, "sent" | "wait" | "offline" | "failed").
+function T.OnWhisper(handler, sent)
+    whisperReceiver, whisperSent = handler, sent
+end
+function T.Whispers() return #whispers end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("CHAT_MSG_ADDON")
+pcall(frame.RegisterEvent, frame, "BN_CHAT_MSG_ADDON")
 frame:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
     if not T.Available() then
         return
     end
     if event == "PLAYER_LOGIN" then
         C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+        C_ChatInfo.RegisterAddonMessagePrefix(FRIEND_PREFIX)
+        whisperReady = true
         -- Two attempts per second; the game's own limit answers 3 when the prefix allowance is spent.
         C_Timer.NewTicker(0.5, tick)
         return
     end
+    -- A value the game protects can be neither compared nor read.
+    prefix = GL.Clean(prefix, "string")
+    if prefix == FRIEND_PREFIX then
+        local battleNet = event == "BN_CHAT_MSG_ADDON"
+        text, sender = GL.Clean(text, "string"), GL.Clean(sender, battleNet and "number" or "string")
+        if whisperReceiver and text and sender and (battleNet or channel == "WHISPER") then whisperReceiver(text, sender) end
+        return
+    end
+    if event ~= "CHAT_MSG_ADDON" then return end
     if prefix ~= PREFIX or channel ~= "GUILD" or not receiver then
         return
     end
