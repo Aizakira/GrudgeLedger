@@ -55,11 +55,11 @@ function P.Fit(label, text, width, biggest, smallest, bold)
     label:SetText(text or "")
     local size = biggest
     UI.journalFont(label, face, size)
-    while size > smallest and (GL.Safe(label.GetStringWidth, label) or 0) > width do
+    while size > smallest and UI.measure(label) > width do
         size = size - 1
         UI.journalFont(label, face, size)
     end
-    GL.Safe(label.SetWordWrap, label, (GL.Safe(label.GetStringWidth, label) or 0) > width)
+    GL.Safe(label.SetWordWrap, label, UI.measure(label) > width)
     return size
 end
 

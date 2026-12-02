@@ -168,6 +168,42 @@ local function cleanName(value)
     return value ~= "" and value or nil
 end
 
+-- Forever writes one character several ways (0.64.2): "First Last" in the guild list, "First-Last" in
+-- links and some messages, and either with the realm behind, whose name a client may not even know
+-- of itself. One key for all of them: the realm never counts, the two names always do.
+local function ownRealm()
+    local name = GL.Clean(GL.Safe(GetNormalizedRealmName), "string")
+    if not name or name == "" then name = GL.Clean(GL.Safe(GetRealmName), "string") or "" end
+    return (name:gsub("[%s%-']", "")):lower()
+end
+-- The name without its realm. A lone "First-Last" keeps its second half, unless it is a realm.
+local function withoutRealm(name)
+    local full = name:match("^([^%s%-]+%s+[^%s%-]+)%-")
+    if full then return full end
+    local character, server = name:match("^(.+)%-([^%-]+)$")
+    if not character then return name end
+    local plain = (server:gsub("[%s']", "")):lower()
+    if character:find("[%s%-]") or plain:find("^camwow%a+%d+realm") or plain == ownRealm() then return character end
+    return name
+end
+function GL.NameKey(name)
+    if type(name) ~= "string" or #name > 160 then return nil end
+    name = withoutRealm(name:match("^%s*(.-)%s*$") or ""):lower():gsub("[%s%-]+", " ")
+    return name ~= "" and name or nil
+end
+-- The two names of a character, from any of those writings; the second is nil when there is one name.
+function GL.SplitName(name)
+    local bare = withoutRealm(name)
+    local first, last = bare:match("^([^%s%-]+)[%s%-]+(.+)$")
+    return first or bare, last
+end
+-- Two writings of one character, when one may hold the first name alone (0.64.2): for a comparison where
+-- the GUID already says who it is.
+function GL.NamesAgree(a, b)
+    a, b = GL.NameKey(a), GL.NameKey(b)
+    if not a or not b then return false end
+    return a == b or a:sub(1, #b + 1) == b .. " " or b:sub(1, #a + 1) == a .. " "
+end
 local function playerGUID(value)
     local guid = GL.Clean(value, "string")
     return guid and guid:match("^Player%-%w") and #guid <= 128 and guid or nil
@@ -307,6 +343,21 @@ function GL.BalanceFormula(record)
     term(pvp.deaths or 0, "mort", "morts", "−" .. death)
     term(pvp.kills or 0, "victoire", "victoires", "+" .. victory)
     return table.concat(terms, "  ·  ")
+end
+-- The blow-by-blow of a fight (0.64.2). Without a combat log the live list holds your own casts only:
+-- a death is told by the client's recap, which holds the blows you received.
+function GL.ReportRows(event)
+    local report = type(event) == "table" and type(event.report) == "table" and event.report
+    local live = report and type(report.live) == "table" and report.live
+    local recap = report and type(report.recap) == "table" and report.recap
+    if live and recap and event.kind == "death" then
+        for _, hit in ipairs(live) do
+            if type(hit) == "table" and hit.dst == event.actorGUID and hit.kind ~= "SPELL_CAST_SUCCESS" then return live, "live" end
+        end
+        return recap, "recap"
+    end
+    if live then return live, "live" end
+    if recap then return recap, "recap" end
 end
 -- What each fact weighs in the automatic balance.
 function GL.AutomaticBalance(record)

@@ -131,14 +131,17 @@ local function answer(s, me, full)
             end
         end
     end
-    if #others == 0 or T.State(s, "map:relay") then return sent end
+    -- A relay already leaving missed whoever has just arrived: one more waits behind it (0.64.2).
+    local first = T.State(s, "map:relay")
+    local key = not first and "map:relay" or first == "sending" and not T.State(s, "map:relay:2") and "map:relay:2" or nil
+    if #others == 0 or not key then return sent end
     table.sort(others, function(a, b)
         if a.at ~= b.at then return a.at > b.at end
         return a.text < b.text
     end)
     local relayed = {}
     for i = 1, math.min(RELAYED, #others) do relayed[i] = others[i].text end
-    return T.SendBatch(s, relayed, { key = "map:relay", delay = 4 + math.random(0, 16) }) == true or sent
+    return T.SendBatch(s, relayed, { key = key, delay = 4 + math.random(0, 16) }) == true or sent
 end
 -- Your latest fights from your own journal, so that ticking the box shows something at once.
 -- The journal is the account's: only the fights of the character playing are its own (owner
@@ -279,6 +282,7 @@ function M.Enable(enabled)
         s.places = nil
         GL.Transport.Cancel(s, "map:own")
         GL.Transport.Cancel(s, "map:relay")
+        GL.Transport.Cancel(s, "map:relay:2")
         GL.Transport.Send(s, "MX")
     end
     refresh()

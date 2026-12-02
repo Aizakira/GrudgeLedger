@@ -218,10 +218,14 @@ local function opponentBuild(record)
     return build
 end
 
--- Our talent trees, read from either GetTalentTabInfo signature (name first, or id first).
+-- Our talent trees: Forever's traits (0.64.2, its GetTalentTabInfo is gone), or the older signatures
+-- (name first, or id first).
 local function ownTrees()
+    local _, class = GL.Safe(UnitClass, "player")
+    local modern = GL.ReadOwnTalents and GL.ReadOwnTalents(class)
+    if modern then return modern end
     local trees = {}
-    for tab = 1, tonumber(GL.Safe(GetNumTalentTabs)) or 0 do
+    for tab = 1, tonumber((GL.Safe(GetNumTalentTabs))) or 0 do
         local ok, a, b, c, d, e = pcall(GetTalentTabInfo, tab)
         if ok then
             local name, points = a, c
@@ -242,12 +246,13 @@ local function selfBuild()
     local _, equipped = GL.Safe(GetAverageItemLevel)
     build.ilvl = tonumber(equipped)
     for index, slot in ipairs(SLOTS) do
-        build.gear[slot] = tonumber(GL.Safe(GetInventoryItemID, "player", index))
+        -- One value only: the game gives a second one, which tonumber would take for a base and refuse.
+        build.gear[slot] = tonumber((GL.Safe(GetInventoryItemID, "player", index)))
     end
-    build.stats.HEALTH = tonumber(GL.Safe(UnitHealthMax, "player"))
+    build.stats.HEALTH = tonumber((GL.Safe(UnitHealthMax, "player")))
     local power, token = GL.Safe(UnitPowerType, "player")
     if type(token) == "string" and power then
-        build.stats[token] = tonumber(GL.Safe(UnitPowerMax, "player", power))
+        build.stats[token] = tonumber((GL.Safe(UnitPowerMax, "player", power)))
     end
     local _, armor = GL.Safe(UnitArmor, "player")
     build.stats.ARMOR = tonumber(armor)

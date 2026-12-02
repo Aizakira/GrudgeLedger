@@ -454,7 +454,8 @@ portraitFrames:SetScript("OnEvent", function(self, event, unit)
     end
     if not ((ledger and ledger:IsShown())
         or (journalWindow and journalWindow:IsVisible()) or (correctionWindow and correctionWindow:IsShown())
-        or (GrudgeLedgerPlayerDossier and GrudgeLedgerPlayerDossier:IsShown()) or (GrudgeLedgerBounties and GrudgeLedgerBounties:IsShown())) then return end
+        or (GrudgeLedgerPlayerDossier and GrudgeLedgerPlayerDossier:IsShown()) or (GrudgeLedgerBounties and GrudgeLedgerBounties:IsShown())
+        or (GrudgeLedgerRelations and GrudgeLedgerRelations:IsShown()) or (GrudgeLedgerGuild and GrudgeLedgerGuild:IsShown())) then return end
     if event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" or event == "PORTRAITS_UPDATED" then redrawPortraits = true end
     self:SetScript("OnUpdate", refreshPortraits)
 end)
@@ -886,7 +887,7 @@ local function fitText(region, text, width, biggest, smallest, bold)
     region:SetText(text or "")
     local size = biggest
     journalFont(region, bold and "GameFontNormalLarge" or "GameFontHighlight", size)
-    while size > smallest and (GL.Safe(region.GetStringWidth, region) or 0) > width do
+    while size > smallest and UI.measure(region) > width do
         size = size - 1
         journalFont(region, bold and "GameFontNormalLarge" or "GameFontHighlight", size)
     end
@@ -1630,7 +1631,8 @@ inspectEvent = function(record, e)
     f.identity, f.event = record and { key=record.key, guid=record.guid, alias=record.alias }, e
     local isCombat = e.kind == "kill" or e.kind == "death"
     local report = isCombat and e.report
-    f.source, f.pairOnly = report and report.live and "live" or "recap", false
+    local _, source = GL.ReportRows(e)
+    f.source, f.pairOnly = report and source or "recap", false
     f:SetHeight(report and 575 or 447)
     f.view = "summary"
     f.title:SetText(isCombat and L("Détail du combat") or pvpNames[e.kind] and L("Vérifier cet événement") or L("Détails de la rencontre"))
@@ -1948,7 +1950,7 @@ local function renderDetail()
             or relationNames[relation], 18
         ledger.detailStatus:SetText(status)
         journalFont(ledger.detailStatus, "GameFontNormalLarge", size)
-        while size > 12 and (GL.Safe(ledger.detailStatus.GetStringWidth, ledger.detailStatus) or 0) > ledger.detailStatus:GetWidth() do
+        while size > 12 and UI.measure(ledger.detailStatus) > ledger.detailStatus:GetWidth() do
             size = size - 1
             journalFont(ledger.detailStatus, "GameFontNormalLarge", size)
         end
@@ -2206,6 +2208,8 @@ showSettings = function()
             settingText(control, text, 32, 4, width - 33, 14)
             control:SetScript("OnClick", function(self) if save then save(self:GetChecked() and true or false) else GL.SetSetting(key, self:GetChecked() and true or false) end end)
             if not save then f.checks[key] = control end
+            -- Greyed without a guild, a box still explains itself.
+            GL.Safe(control.SetMotionScriptsWhileDisabled, control, true)
             return control
         end
         local function range(page, key, title, x, y, width, low, high, step, format)
@@ -3189,7 +3193,7 @@ refresh = function(focusSelected)
             local size = 12
             row.relation:SetText(title or "")
             journalFont(row.relation, "GameFontHighlightSmall", size)
-            while size > 8 and (GL.Safe(row.relation.GetStringWidth, row.relation) or 0) > row.relation:GetWidth() do
+            while size > 8 and UI.measure(row.relation) > row.relation:GetWidth() do
                 size = size - 1
                 journalFont(row.relation, "GameFontHighlightSmall", size)
             end

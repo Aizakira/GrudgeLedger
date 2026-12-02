@@ -659,7 +659,7 @@ local function linesOf(region, text, size, width)
     if font then GL.Safe(region.SetFont, region, font, size) end
     GL.Safe(region.SetHeight, region, 0)
     region:SetText(text)
-    local tall = tonumber(GL.Safe(region.GetStringHeight, region)) or 0
+    local tall = tonumber((GL.Safe(region.GetStringHeight, region))) or 0
     if tall > 0 then return math.floor(tall / (size + 1) + 0.6) end
     return math.ceil(letters(text) * size * 0.5 / width)
 end
@@ -1480,7 +1480,7 @@ fitHint = function(view)
     local font = GL.Safe(view.hint.GetFont, view.hint)
     if font then GL.Safe(view.hint.SetFont, view.hint, font, 12) end
     view.hint:SetText(view.hintFull)
-    local wide = tonumber(GL.Safe(view.hint.GetStringWidth, view.hint)) or 0
+    local wide = tonumber((GL.Safe(view.hint.GetStringWidth, view.hint))) or 0
     if wide > room then view.hint:SetText(view.hintShort) end
     view.hint:SetTextColor(unpack(UI.theme.ink))
 end
@@ -1822,6 +1822,7 @@ local function paintMap(view, byName)
     end
     -- What you have explored may have grown since the last visit of the page.
     view.detail = {}
+    for id in pairs(view.live) do dropDetail(view, id) end
     local zones = world.zones
     view.byName = byName
     -- Fights show once an ordinary zone is about a hundred pixels wide.
@@ -3152,7 +3153,7 @@ local function fit(label, text, width, biggest, smallest, bold, shadow, face)
         label:SetText(text or "")
         local size = biggest
         UI.journalFont(label, "GameFontNormalLarge", size, face)
-        while size > smallest and (GL.Safe(label.GetStringWidth, label) or 0) > width do
+        while size > smallest and UI.measure(label) > width do
             size = size - 1
             UI.journalFont(label, "GameFontNormalLarge", size, face)
         end
@@ -3201,7 +3202,7 @@ local function placeFigures(p, x, y, width)
             GL.Safe(figure.words.SetWordWrap, figure.words, false)
             UI.journalFont(figure.words, "GameFontHighlight", figure.size.least, figure.italic)
             local room = math.max(20, x + width - startOf(figure))
-            if (GL.Safe(figure.words.GetStringWidth, figure.words) or 0) > room then figure.words:SetText(figure.short) end
+            if UI.measure(figure.words) > room then figure.words:SetText(figure.short) end
         end
     end
     -- One size for the words of every figure: the largest at which each keeps to its line.
@@ -3210,7 +3211,7 @@ local function placeFigures(p, x, y, width)
         local room = math.max(20, x + width - startOf(figure))
         GL.Safe(figure.words.SetWordWrap, figure.words, false)
         UI.journalFont(figure.words, "GameFontHighlight", labelSize, figure.italic)
-        while labelSize > figure.size.least and (GL.Safe(figure.words.GetStringWidth, figure.words) or 0) > room do
+        while labelSize > figure.size.least and UI.measure(figure.words) > room do
             labelSize = labelSize - 1
             UI.journalFont(figure.words, "GameFontHighlight", labelSize, figure.italic)
         end
@@ -3771,7 +3772,7 @@ local function buildEnemies(host)
 end
 -- The record a portrait is painted from: the sheet when you know the player, else what the guild says.
 local function enemyRecord(page, enemy)
-    local record = enemy.target and GL.Get(enemy.target)
+    local record = enemy.target and GL.Get("guid:" .. enemy.target)
     if record then return record end
     page.strangers = page.strangers or {}
     local stranger = page.strangers[enemy.key]
@@ -3940,7 +3941,7 @@ local function paintPoster(page, p, enemy, rank, spot, open, gold, force)
         p.name:SetWidth(p.inner + 8)
         fit(p.name, name, p.inner + 8, s(base.name, 9), 8, true, nil, faces.name)
         -- A name too long for one line at its smallest takes two.
-        local nameLines = (GL.Safe(p.name.GetStringWidth, p.name) or 0) > p.inner + 8 and 2 or 1
+        local nameLines = UI.measure(p.name) > p.inner + 8 and 2 or 1
         GL.Safe(p.name.SetWordWrap, p.name, nameLines > 1)
         y = y - nameLines * (sizeOf(p.name, s(base.name, 9)) + 1) - (hero and 8 or 3)
         for _, figure in ipairs(p.rows) do
@@ -4197,7 +4198,7 @@ local function paintEnemies(page)
         button.arrow:SetSize(kit and 9 or 12, math.floor((kit and 9 or 12) / RATIO[arrow] + 0.5))
         button:SetText(pair[2])
         UI.journalFont(button.caption, "GameFontHighlightSmall", size)
-        while size > 9 and (GL.Safe(button.caption.GetStringWidth, button.caption) or 0) > button:GetWidth() - 36 do
+        while size > 9 and UI.measure(button.caption) > button:GetWidth() - 36 do
             size = size - 1
             UI.journalFont(button.caption, "GameFontHighlightSmall", size)
         end

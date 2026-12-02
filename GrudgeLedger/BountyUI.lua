@@ -190,7 +190,11 @@ local function showDossier(id,name)
 end
 local function resetList()
     f.offset = 0
+    -- Emptied by the page, not by the player: the box may only say so a moment later, and that must not
+    -- close what opened meanwhile (0.64.2).
+    f.typed = ""
     f.search:SetText("")
+    visible(f.placeholder,true)
 end
 local function chooseTab(tab)
     f.tab, f.filterKey, f.role, f.selected, f.editing, f.origin = tab,"all","all",nil,nil,nil
@@ -458,6 +462,7 @@ local function makeForm(host)
     form.splitLabel=form:CreateTexture(nil,"ARTWORK")
     choice("split","winner",L("Au vainqueur"),26,304,158)
     form.equal=choice("split","equal",L("Parts égales"),190,304,156)
+    GL.Safe(form.equal.SetMotionScriptsWhileDisabled,form.equal,true)
     tip(form.equal,L("Entre le vainqueur et les membres de guilde de son groupe présents à proximité de la dernière victoire."))
     step(5,342,L("Souvenir demandé"))
     choice("souvenir","none",souvenirs.none,26,362,104)
@@ -2149,7 +2154,7 @@ local function build()
     f.filterPayments=group("filterKey",L("Règlement"),filterLists.history,254,true)
     f.filters.clear=UI.button(f.filters,L("Effacer"),143,-248,65,function()
         f.role,f.kind,f.group,f.filterKey,f.offset,f.selected=  "all","all","all","all",0,nil
-        f.search:SetText("")
+        resetList()
         refresh()
     end,nil,true)
     f.filters.close=UI.button(f.filters,L("Fermer"),211,-248,65,function() f.filters:Hide() end,nil,true)
@@ -2159,7 +2164,10 @@ local function build()
     makeDetail(host)
     f.feedback=text(f,252,649,640,21,12,t.ink)
     f.search:SetScript("OnTextChanged",function(self)
-        visible(f.placeholder,self:GetText()=="")
+        local typed=self:GetText()
+        visible(f.placeholder,typed=="")
+        if typed==(f.typed or "") then return end
+        f.typed=typed
         f.offset=0
         f.viewing=nil
         -- Typing closes the panel of filters; "Effacer" empties the search and keeps it open.
@@ -2171,7 +2179,10 @@ local function build()
         f.search:ClearFocus()
     end)
     f:RegisterEvent("PLAYER_GUILD_UPDATE")
-    f:SetScript("OnEvent",function()
+    f:RegisterEvent("PLAYER_TARGET_CHANGED")
+    f:SetScript("OnEvent",function(_,event)
+        -- The player you target heads the list of "Choisir la cible", and only there.
+        if event=="PLAYER_TARGET_CHANGED" and not (f.choosing and f:IsShown()) then return end
         f.cachedOrders=nil
         f.dirty=true
     end)

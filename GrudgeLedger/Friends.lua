@@ -28,7 +28,7 @@ local RECIPIENTS = 25
 local INTAKE = 12
 -- A friend is greeted at most once every half hour (each login of theirs, or of yours).
 local GREET_AGAIN = 1800
-local HELP_PAUSE, HELP_HEARD = 10, 30
+local HELP_PAUSE, HELP_HEARD = 10, 8
 
 -- The Battle.net project of Forever: the client may still call itself another one (read in Overlord).
 local FOREVER_PROJECT = 18
@@ -43,23 +43,8 @@ local function now() return GL.Now() end
 local function settings() return GL.Settings and GL.Settings() or {} end
 function F.Enabled() return settings().friendSharing ~= false end
 
-local function realm()
-    local name = GL.Clean(GL.Safe(GetNormalizedRealmName), "string")
-    if not name or name == "" then name = GL.Clean(GL.Safe(GetRealmName), "string") or "" end
-    return (name:gsub("[%s%-']", "")):lower()
-end
--- One key for a character, however the game writes it: "First Last", "First Last-Realm" or
--- "First-Last". The realm never counts: Forever's are numbered shards, and a client may not know its own.
-local function keyOf(name)
-    if type(name) ~= "string" or #name > 80 then return nil end
-    name = (name:match("^%s*(.-)%s*$") or ""):lower()
-    local character, server = name:match("^(.+)%-([^%-]+)$")
-    if character and (character:find("[%s%-]") or server:find("^camwow") or server:gsub("'", "") == realm()) then
-        name = character
-    end
-    name = name:gsub("[%s%-]+", " ")
-    return name ~= "" and name or nil
-end
+-- One key for a character, however the game writes it (Core.lua).
+local function keyOf(name) return GL.NameKey(name) end
 local function baseName(name) return type(name) == "string" and (name:match("^([^%-]+)") or name) or nil end
 F.KeyOf = keyOf
 -- A Battle.net friend between sessions: a mark of their tag, never the tag itself.
@@ -402,7 +387,9 @@ end)
 -- The game's "no player named" line, for a friend we whispered a moment ago, is not shown.
 local notFound
 local function hideOffline(_, _, message)
-    if type(message) ~= "string" then return false end
+    -- A line the game protects can be neither read nor matched.
+    message = GL.Clean(message, "string")
+    if not message then return false end
     if not notFound then
         local format = GL.Clean(ERR_CHAT_PLAYER_NOT_FOUND_S, "string")
         if not format then return false end
@@ -456,7 +443,8 @@ end
 frame:SetScript("OnEvent", function(_, event)
     if not (C_Timer and C_Timer.After) then return end
     if event == "PLAYER_LOGIN" then
-        if ChatFrame_AddMessageEventFilter then ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", hideOffline) end
+        local filter = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
+        if filter then filter("CHAT_MSG_SYSTEM", hideOffline) end
         -- After the login's own rush of messages. Later, a friend who logs in is greeted when the
         -- lists say so (and greets us at their own login).
         C_Timer.After(20, greetAll)

@@ -373,8 +373,8 @@ local function flush(s)
     if #waiting <= 4 then
         for _, text in ipairs(waiting) do T.Send(s, text) end
     elseif not T.SendBatch(s, waiting, { delay = 2 + math.random(0, 6) }) then
-        -- The queue is full: they wait for the next reading.
-        dirty = true
+        -- The queue is full: they wait for the next reading, which comes by itself.
+        V.Changed()
         return
     end
     waiting = {}
@@ -556,8 +556,14 @@ end
 -- the latest said first, after a random delay and unless another member did it first. With a full
 -- queue the relay waits and tries again, six times at most.
 local asked = {}
+-- A relay already leaving missed whoever has just arrived: one more waits behind it (0.64.2).
+local function relayKey(s)
+    local first = GL.Transport.State(s, "standing:relay")
+    if not first then return "standing:relay" end
+    return first == "sending" and not GL.Transport.State(s, "standing:relay:2") and "standing:relay:2" or nil
+end
 local function relayNow(s, me, tries)
-    if scope() ~= s or type(s.standings) ~= "table" or GL.Transport.State(s, "standing:relay") then return false end
+    if scope() ~= s or type(s.standings) ~= "table" or not relayKey(s) then return false end
     local lines = {}
     for actor, theirs in pairs(s.standings) do
         if guid(actor) and type(theirs) == "table" and (actor == me or member(actor)) then
@@ -583,7 +589,7 @@ local function relayNow(s, me, tries)
     end
     local batch = {}
     for i = 1, math.min(most, room) do batch[i] = lines[i].text end
-    return GL.Transport.SendBatch(s, batch, { key = "standing:relay", delay = 6 + math.random(0, 16) }) == true
+    return GL.Transport.SendBatch(s, batch, { key = relayKey(s), delay = 6 + math.random(0, 16) }) == true
 end
 function V.CatchUp(s, me, sender)
     if type(s) ~= "table" or not GL.Transport then return false end
