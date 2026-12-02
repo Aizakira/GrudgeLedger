@@ -659,7 +659,7 @@ local function linesOf(region, text, size, width)
     if font then GL.Safe(region.SetFont, region, font, size) end
     GL.Safe(region.SetHeight, region, 0)
     region:SetText(text)
-    local tall = tonumber(GL.Safe(region.GetStringHeight, region)) or 0
+    local tall = tonumber((GL.Safe(region.GetStringHeight, region))) or 0
     if tall > 0 then return math.floor(tall / (size + 1) + 0.6) end
     return math.ceil(letters(text) * size * 0.5 / width)
 end
@@ -1480,7 +1480,7 @@ fitHint = function(view)
     local font = GL.Safe(view.hint.GetFont, view.hint)
     if font then GL.Safe(view.hint.SetFont, view.hint, font, 12) end
     view.hint:SetText(view.hintFull)
-    local wide = tonumber(GL.Safe(view.hint.GetStringWidth, view.hint)) or 0
+    local wide = tonumber((GL.Safe(view.hint.GetStringWidth, view.hint))) or 0
     if wide > room then view.hint:SetText(view.hintShort) end
     view.hint:SetTextColor(unpack(UI.theme.ink))
 end
@@ -1822,6 +1822,7 @@ local function paintMap(view, byName)
     end
     -- What you have explored may have grown since the last visit of the page.
     view.detail = {}
+    for id in pairs(view.live) do dropDetail(view, id) end
     local zones = world.zones
     view.byName = byName
     -- Fights show once an ordinary zone is about a hundred pixels wide.
@@ -2438,6 +2439,7 @@ local function foeKey(point)
 end
 local function memberName(point)
     if point.mine then return L("Vous") end
+    if point.friend then return UI.plain(point.label or L("Un ami")) end
     local member = GL.Bounties and GL.Bounties.MemberName and GL.Bounties.MemberName(point.actor)
     return UI.plain(member or L("Un membre de la guilde"))
 end
@@ -2449,7 +2451,10 @@ end
 -- a member's or an opponent's name). "skip" leaves one filter out, for the counts of the panel.
 function R.GuildLog(filter, skip)
     filter = filter or {}
-    local all = GL.GuildMap and GL.GuildMap.Points(true) or {}
+    -- The friends' journal reads the friends' fights (Friends.lua), in the same shape.
+    local all
+    if filter.friends then all = GL.Friends and GL.Friends.Points() or {}
+    else all = GL.GuildMap and GL.GuildMap.Points(true) or {} end
     local since = (filter.period or 0) > 0 and skip ~= "period" and GL.Now() - filter.period or nil
     local who = skip ~= "who" and filter.who or nil
     local foe = skip ~= "foe" and filter.foe or nil
@@ -2553,7 +2558,7 @@ local function buildFilterPanel(page)
         page.filter.foe = i > 1 and panel.foeKeys[i] or nil
     end)
     panel.clear = UI.button(panel, L("Effacer"), 143, -310, 65, function()
-        page.filter = { view = "all" }
+        page.filter = { view = "all", friends = page.friends }
         page.search:SetText("")
         page.offset = 0
         R.Refresh()
@@ -2592,16 +2597,17 @@ local function paintFilterPanel(page)
     end
     panel.periodCaption:SetText(L("Période : %s"):format(L(periodName)))
     local members, foes = R.GuildLogChoices(filter, "who"), R.GuildLogChoices(filter, "foe")
-    panel.whoKeys = fillNames(panel.who, L("Tous les membres"), members, filter.who)
+    local everyone = page.friends and L("Tous les amis") or L("Tous les membres")
+    panel.whoKeys = fillNames(panel.who, everyone, members, filter.who)
     panel.foeKeys = fillNames(panel.foe, L("Tous les ennemis"), foes, filter.foe)
-    local whoName, foeLabel = L("Tous les membres"), L("Tous les ennemis")
+    local whoName, foeLabel = everyone, L("Tous les ennemis")
     for _, entry in ipairs(members) do
         if entry.key == filter.who then whoName = entry.label end
     end
     for _, entry in ipairs(foes) do
         if entry.key == filter.foe then foeLabel = entry.label end
     end
-    panel.whoCaption:SetText(L("Membre : %s"):format(whoName))
+    panel.whoCaption:SetText((page.friends and L("Ami : %s") or L("Membre : %s")):format(whoName))
     panel.foeCaption:SetText(L("Ennemi : %s"):format(foeLabel))
 end
 -- The guild's journal as a register (owner's kit, 26/11): an engraved header, the four lists as
@@ -2653,17 +2659,22 @@ local function toggleLineMenu(page, row)
     menu:Show()
     menu:Raise()
 end
-local function buildGuildJournal(host)
+-- The same page serves the friends' journal (0.64.0): friends = true reads Friends.lua's fights,
+-- names friends instead of members, and has no "Mes combats" list (yours are in your Journal).
+local function buildGuildJournal(host, friends)
     local page = CreateFrame("Frame", nil, host)
     page:SetAllPoints()
+    page.friends = friends == true
     -- The engraved header: its double rule runs under the title, its book on the right.
     page.header = page:CreateTexture(nil, "ARTWORK")
     page.header:SetTexture(GL.Art.GuildLogHeader)
     page.header:SetPoint("TOPLEFT", X(26), -6)
     page.header:SetSize(S(540), 58)
     page.title = Panels.Text(page, X(26), -16, S(330), 24, true)
-    page.lead = Panels.Text(page, X(26), -47, S(540), 13, false, UI.theme.inkMuted)
-    page.filter, page.offset = { view = "all" }, 0
+    -- Under the header's double rule (rows 103 and 109 of 128, so 53 to 56 units down; owner's report
+    -- 01/12: at 47 the rule struck the friends' count through), above the search at 72.
+    page.lead = Panels.Text(page, X(26), -58, S(540), 13, false, UI.theme.inkMuted)
+    page.filter, page.offset = { view = "all", friends = page.friends }, 0
     -- The Journal's controls, in the same order: search, the lists, filters.
     page.search = CreateFrame("EditBox", nil, page)
     page.search:SetPoint("TOPLEFT", X(26), -72)
@@ -2680,7 +2691,7 @@ local function buildGuildJournal(host)
     end
     page.search:SetScript("OnEnterPressed", applySearch)
     page.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    page.searchHint = UI.label(page.search, L("Membre ou adversaire…"), nil, 8, -5, S(132))
+    page.searchHint = UI.label(page.search, page.friends and L("Ami ou adversaire…") or L("Membre ou adversaire…"), nil, 8, -5, S(132))
     page.searchHint:SetTextColor(unpack(UI.theme.muted))
     GL.Safe(page.searchHint.SetWordWrap, page.searchHint, false)
     page.search:SetScript("OnTextChanged", function(self)
@@ -2698,16 +2709,19 @@ local function buildGuildJournal(host)
     -- list always starts clean, the other filters put back, as in the Journal.
     page.views = {}
     local x = 150
-    for i, view in ipairs(LOG_VIEWS) do
+    for _, view in ipairs(LOG_VIEWS) do
         local key = view[1]
+        if not (page.friends and key == "mine") then
+        local i = #page.views + 1
         page.views[i] = UI.button(page, L(view[2]), X(26) + S(x), -72, S(view[3]), function()
-            page.filter, page.offset = { view = key }, 0
+            page.filter, page.offset = { view = key, friends = page.friends }, 0
             page.search:SetText("")
             page.filterPanel:Hide()
             R.Refresh()
         end, true, true)
         page.views[i].view = key
         x = x + view[3] + 4
+        end
     end
     page.openFilters = UI.button(page, L("Filtres"), X(26) + S(464), -72, S(76), function()
         if page.filterPanel:IsShown() then
@@ -2720,7 +2734,8 @@ local function buildGuildJournal(host)
     end)
     -- The table's heads, and the rule under them.
     page.heads = {}
-    for i, head in ipairs({ { "Quand", LOG_WHEN, 70 }, { "Issue", LOG_ISSUE, 108 }, { "Membre de la guilde", LOG_MEMBER, 152 },
+    local memberHead = page.friends and "Ami" or "Membre de la guilde"
+    for i, head in ipairs({ { "Quand", LOG_WHEN, 70 }, { "Issue", LOG_ISSUE, 108 }, { memberHead, LOG_MEMBER, 152 },
         { "Adversaire", LOG_FOE, 150 } }) do
         page.heads[i] = Panels.Text(page, X(26) + S(head[2]), -106, S(head[3]), 13, true)
         page.heads[i].key, page.heads[i].width = head[1], S(head[3])
@@ -2769,7 +2784,8 @@ local function buildGuildJournal(host)
     page:SetScript("OnHide", function()
         page.filterPanel:Hide()
         page.lineMenu:Hide()
-        if page.newest then GL.db.guildLogSeenAt = math.max(page.newest, tonumber(GL.db.guildLogSeenAt) or 0) end
+        local seenKey = page.friends and "friendsLogSeenAt" or "guildLogSeenAt"
+        if page.newest then GL.db[seenKey] = math.max(page.newest, tonumber(GL.db[seenKey]) or 0) end
         page.seenBefore, page.newest = nil, nil
     end)
     page.empty = Panels.Text(page, X(26), -132, S(540), 13, false, UI.theme.inkMuted)
@@ -2810,13 +2826,27 @@ local function placeFleurons(page)
     page.fleuronRight:Show()
 end
 local function paintGuildJournal(page)
-    page.title:SetText(L("Journal de guilde"))
+    local friends = page.friends
+    page.title:SetText(friends and L("Journal des amis") or L("Journal de guilde"))
     local sharing, inGuild = false, false
-    if GL.GuildMap then sharing, inGuild = GL.GuildMap.Enabled() end
+    local with, online = 0, 0
+    if friends then
+        sharing, inGuild = GL.Friends ~= nil and GL.Friends.Enabled(), true
+        if GL.Friends then with, online = GL.Friends.Count() end
+    elseif GL.GuildMap then
+        sharing, inGuild = GL.GuildMap.Enabled()
+    end
     local filter = page.filter
     local lines = sharing and R.GuildLog(filter) or {}
-    -- No lead sentence any more: the header and the table's heads say what the page is.
-    page.lead:SetText("")
+    -- No lead sentence on the guild's page: the header and the table's heads say what it is. The
+    -- friends' page says how many of your friends run the addon (owner, 01/12).
+    if friends and sharing then
+        page.lead:SetText(with == 0 and L("Aucun de vos amis n’a l’addon pour l’instant.")
+            or with == 1 and L("Vous avez 1 ami avec l’addon, %d en ligne."):format(online)
+            or L("Vous avez %d amis avec l’addon, dont %d en ligne."):format(with, online))
+    else
+        page.lead:SetText("")
+    end
     for _, button in ipairs(page.views) do UI.selectButton(button, button.view == (filter.view or "all")) end
     local active = (filter.who and 1 or 0) + (filter.foe and 1 or 0) + ((filter.period or 0) > 0 and 1 or 0)
     page.openFilters:SetText(active > 0 and (L("Filtres") .. " · " .. active) or L("Filtres"))
@@ -2833,10 +2863,10 @@ local function paintGuildJournal(page)
     page.offset = math.min(page.offset, math.max(0, math.floor((#lines - 1) / GUILD_ROWS) * GUILD_ROWS))
     -- The pennant: the fights come in after your last visit; nothing on a first visit.
     if not page.seenBefore then
-        local stored = tonumber(GL.db.guildLogSeenAt)
+        local stored = tonumber(GL.db[friends and "friendsLogSeenAt" or "guildLogSeenAt"])
         page.seenBefore = stored and stored == stored and stored or math.huge
     end
-    for _, point in ipairs(sharing and R.GuildLog({ view = "all" }) or {}) do
+    for _, point in ipairs(sharing and R.GuildLog({ view = "all", friends = friends }) or {}) do
         if type(point.time) == "number" and point.time > (page.newest or 0) then page.newest = point.time end
     end
     for i, row in ipairs(page.rows) do
@@ -2851,7 +2881,9 @@ local function paintGuildJournal(page)
             Panels.Fit(row.member, memberName(point), S(150), 15, 10, true)
             Panels.Fit(row.foe, foeName(point), S(150), 15, 10, true)
             local info = mapInfo(point.mapID)
-            local zone = info and type(info.name) == "string" and UI.plain(info.name) or ""
+            -- A friend's fight also carries the zone's name, as their game wrote it.
+            local zone = info and type(info.name) == "string" and UI.plain(info.name)
+                or type(point.zone) == "string" and UI.plain(point.zone) or ""
             Panels.Fit(row.where, zone, S(150), 12, 9)
             if type(point.time) == "number" and point.time > page.seenBefore then row.pennant:Show() else row.pennant:Hide() end
             row.target, row.enemy = point.target, point.name
@@ -2867,7 +2899,15 @@ local function paintGuildJournal(page)
     end
     local filtered = active > 0 or filter.view ~= "all" or (filter.query and filter.query ~= "")
     local empty = ""
-    if not inGuild then
+    if friends and not sharing then
+        empty = L("Vous ne partagez pas vos combats avec vos amis : ce journal reste fermé. Le partage se règle dans les réglages, page Relations et JcJ.")
+    elseif friends and #lines == 0 and filtered then
+        empty = L("Aucun combat ne correspond. « Effacer » dans les filtres remet tout.")
+    elseif friends and #lines == 0 then
+        empty = L("Aucun combat de vos amis pour l’instant. Le journal se remplit quand l’un d’eux, avec l’addon, gagne ou meurt.")
+    elseif friends then
+        empty = ""
+    elseif not inGuild then
         empty = L("Vous n’êtes dans aucune guilde : ce journal raconte les combats de la vôtre.")
     elseif not sharing then
         empty = L("Vous ne partagez pas vos combats avec la guilde : ce journal reste fermé. Le partage se règle dans les réglages, page Relations et JcJ.")
@@ -2876,7 +2916,7 @@ local function paintGuildJournal(page)
     elseif #lines == 0 then
         empty = L("Aucun combat partagé pour l’instant. Le journal se remplit quand un membre gagne ou meurt.")
     end
-    if inGuild and not sharing then page.reshare:Show() else page.reshare:Hide() end
+    if (friends or inGuild) and not sharing then page.reshare:Show() else page.reshare:Hide() end
     page.empty:SetText(empty)
     page.previous:SetEnabled(page.offset > 0)
     page.next:SetEnabled(page.offset + GUILD_ROWS < #lines)
@@ -3113,7 +3153,7 @@ local function fit(label, text, width, biggest, smallest, bold, shadow, face)
         label:SetText(text or "")
         local size = biggest
         UI.journalFont(label, "GameFontNormalLarge", size, face)
-        while size > smallest and (GL.Safe(label.GetStringWidth, label) or 0) > width do
+        while size > smallest and UI.measure(label) > width do
             size = size - 1
             UI.journalFont(label, "GameFontNormalLarge", size, face)
         end
@@ -3162,7 +3202,7 @@ local function placeFigures(p, x, y, width)
             GL.Safe(figure.words.SetWordWrap, figure.words, false)
             UI.journalFont(figure.words, "GameFontHighlight", figure.size.least, figure.italic)
             local room = math.max(20, x + width - startOf(figure))
-            if (GL.Safe(figure.words.GetStringWidth, figure.words) or 0) > room then figure.words:SetText(figure.short) end
+            if UI.measure(figure.words) > room then figure.words:SetText(figure.short) end
         end
     end
     -- One size for the words of every figure: the largest at which each keeps to its line.
@@ -3171,7 +3211,7 @@ local function placeFigures(p, x, y, width)
         local room = math.max(20, x + width - startOf(figure))
         GL.Safe(figure.words.SetWordWrap, figure.words, false)
         UI.journalFont(figure.words, "GameFontHighlight", labelSize, figure.italic)
-        while labelSize > figure.size.least and (GL.Safe(figure.words.GetStringWidth, figure.words) or 0) > room do
+        while labelSize > figure.size.least and UI.measure(figure.words) > room do
             labelSize = labelSize - 1
             UI.journalFont(figure.words, "GameFontHighlight", labelSize, figure.italic)
         end
@@ -3732,7 +3772,7 @@ local function buildEnemies(host)
 end
 -- The record a portrait is painted from: the sheet when you know the player, else what the guild says.
 local function enemyRecord(page, enemy)
-    local record = enemy.target and GL.Get(enemy.target)
+    local record = enemy.target and GL.Get("guid:" .. enemy.target)
     if record then return record end
     page.strangers = page.strangers or {}
     local stranger = page.strangers[enemy.key]
@@ -3901,7 +3941,7 @@ local function paintPoster(page, p, enemy, rank, spot, open, gold, force)
         p.name:SetWidth(p.inner + 8)
         fit(p.name, name, p.inner + 8, s(base.name, 9), 8, true, nil, faces.name)
         -- A name too long for one line at its smallest takes two.
-        local nameLines = (GL.Safe(p.name.GetStringWidth, p.name) or 0) > p.inner + 8 and 2 or 1
+        local nameLines = UI.measure(p.name) > p.inner + 8 and 2 or 1
         GL.Safe(p.name.SetWordWrap, p.name, nameLines > 1)
         y = y - nameLines * (sizeOf(p.name, s(base.name, 9)) + 1) - (hero and 8 or 3)
         for _, figure in ipairs(p.rows) do
@@ -4158,7 +4198,7 @@ local function paintEnemies(page)
         button.arrow:SetSize(kit and 9 or 12, math.floor((kit and 9 or 12) / RATIO[arrow] + 0.5))
         button:SetText(pair[2])
         UI.journalFont(button.caption, "GameFontHighlightSmall", size)
-        while size > 9 and (GL.Safe(button.caption.GetStringWidth, button.caption) or 0) > button:GetWidth() - 36 do
+        while size > 9 and UI.measure(button.caption) > button:GetWidth() - 36 do
             size = size - 1
             UI.journalFont(button.caption, "GameFontHighlightSmall", size)
         end
@@ -4221,8 +4261,12 @@ local TALLY_LINES = 6
 local paintSections
 local BOOKS = {
     relations = { frame = "GrudgeLedgerRelations", nav = "players",
-        entries = { { "recap", "Bilan", "bilan" }, { "rivals", "Rivalités", "rivalites" }, { "lands", "Carte", "carte" },
-            { "registry", "Registre", "tableaux-detailles" } },
+        -- The friends' journal (0.64.0, owner 01/12): what happens to your friends who run the addon.
+        -- Five entries: 34 units apart instead of 36, so the key figures and the map's legend still end
+        -- above the column's floor. Its icon is the guild journal's until one of its own is drawn.
+        entries = { { "recap", "Bilan", "bilan" }, { "rivals", "Rivalités", "rivalites" },
+            { "friends", "Journal des amis", "journal-guilde" }, { "lands", "Carte", "carte" },
+            { "registry", "Registre", "tableaux-detailles" } }, step = 34,
         -- The pages of the Registre, each a section under its entry: { page, label, rankings group }.
         registry = { { "honor", "Adversaires" }, { "debts", "Dettes" }, { "rankings", "Menaces", 1 },
             { "rankings", "Amis", 2 }, { "rankings", "Guildes", "guild" } } },
@@ -4241,11 +4285,12 @@ local function buildHonor(host)
 end
 local builders = { recap = function(host) return GL.Recap.BuildPage(host) end, honor = buildHonor, debts = buildDebts, rivals = buildRivals, lands = buildLands,
     rankings = buildRankings, guildlog = buildGuildJournal, enemies = buildEnemies, members = buildMembers,
+    friends = function(host) return buildGuildJournal(host, true) end,
     guilds = function(host) return R.BuildGuilds(host) end, guildsheet = function(host) return R.BuildGuildSheet(host) end }
 local painters = { recap = function(page) GL.Recap.PaintPage(page) end, honor = function() GL.PaintHonorPage() end,
     debts = paintDebts, rivals = paintRivals, lands = paintLands,
     rankings = paintRankings, guildlog = paintGuildJournal, enemies = paintEnemies, members = paintMembers,
-    guilds = function(page) R.PaintGuilds(page) end, guildsheet = function(page) R.PaintGuildSheet(page) end }
+    friends = paintGuildJournal, guilds = function(page) R.PaintGuilds(page) end, guildsheet = function(page) R.PaintGuildSheet(page) end }
 local pageBook = {}
 for key, spec in pairs(BOOKS) do
     for _, entry in ipairs(spec.entries) do pageBook[entry[1]] = key end
@@ -4266,7 +4311,7 @@ local function book(key)
     f.tabs = {}
     for i, entry in ipairs(spec.entries) do
         local page = entry[1]
-        local tab = UI.button(f, L(entry[2]), 38, -158 - (i - 1) * 36, 168, function()
+        local tab = UI.button(f, L(entry[2]), 38, -158 - (i - 1) * (spec.step or 36), 168, function()
             if page == "registry" then R.Open(f.registryLast or "honor") else R.Open(page) end
         end, true, nil, entry[3])
         tab:SetHeight(30)
@@ -4275,7 +4320,7 @@ local function book(key)
     -- The Registre's sections, under its entry, shown while one of them is open.
     f.sections = {}
     for j, section in ipairs(spec.registry or {}) do
-        local y = -158 - #spec.entries * 36 - (j - 1) * 27 + 4
+        local y = -158 - #spec.entries * (spec.step or 36) - (j - 1) * 27 + 4
         local button = UI.button(f, L(section[2]), 54, y, 152, function()
             local target = section[1]
             if target == "rankings" then
@@ -4294,7 +4339,7 @@ local function book(key)
     end
     -- The guild vision's box is on the map only (owner, 26/11: in the guild's book, unticking it
     -- emptied every page of the book it sat in). Its pages offer to share again when it is off.
-    local figuresTop = key == "relations" and -444 or key == "guild" and -322 or -424
+    local figuresTop = key == "relations" and -462 or key == "guild" and -322 or -424
     -- The key figures, drawn like those of the player sheet's left column: a caption, then one
     -- line each, the name on the left and the number on the right. Each line opens its page.
     f.keyHeading = Panels.Text(f, 40, figuresTop, 166, 12, true, UI.theme.brass)

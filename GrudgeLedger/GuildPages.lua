@@ -24,7 +24,7 @@ local function ago(at)
     return L("il y a %d j"):format(math.floor(delta / DAY))
 end
 local function width(label)
-    return GL.Safe(label.GetStringWidth, label) or 0
+    return UI.measure(label)
 end
 -- A zero steps back: "0 · 2 · 0" reads as its 2 (design critique, 28/11).
 local function dim(label, faint)

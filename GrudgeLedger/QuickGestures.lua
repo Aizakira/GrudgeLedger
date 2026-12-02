@@ -2,6 +2,7 @@
 local GL = GrudgeLedger
 local L = GL.L
 local bar
+local NOT_SENT = "Appel non envoyé : ni guilde ni ami avec l’addon en ligne, ou un appel vient de partir. Réessayez dans un instant."
 local function position()
     bar:ClearAllPoints()
     local saved = GL.db.gesturePosition
@@ -27,7 +28,8 @@ GL.On("READY", function()
         { "KISS", "Bisou", "Interface\\AddOns\\GrudgeLedger\\Media\\GestureKiss", "Geste amical : +1 sur le joueur ciblé." },
         { "SPIT", "Crachat", "Interface\\Icons\\Spell_Nature_CorrosiveBreath", "Geste négatif : −1 sur le joueur ciblé." },
         -- Placeholder icon until the dedicated artwork, in the style of the kiss, is drawn.
-        { "HELP", "Appeler la guilde", "Interface\\Icons\\INV_Misc_Horn_01", "Prévient votre guilde : le joueur ciblé et votre zone." },
+        { "HELP", "Appel à l’aide", "Interface\\Icons\\INV_Misc_Horn_01",
+            "Prévient votre guilde et vos amis qui ont l’addon : le joueur ciblé et votre zone." },
     }) do
         local token = action[1]
         local b = CreateFrame("Button", nil, bar)
@@ -49,9 +51,14 @@ GL.On("READY", function()
                 local identity = GL.Identity("target")
                 local result = {}
                 if identity then GL.Emit("CALL_FOR_HELP", identity, nil, nil, result) end
-                GL.Print(result.sent and L("Guilde prévenue : %s."):format(identity.fullName:gsub("|", "||"))
-                    or identity and L("Appel non envoyé : hors guilde, ou un appel vient de partir. Réessayez dans un instant.")
-                    or L("Sélectionnez un joueur."))
+                -- Who heard it (0.64.0): the guild, your friends who run the addon, or both.
+                local name = identity and identity.fullName:gsub("|", "||")
+                local friends = result.friends or 0
+                GL.Print(not identity and L("Sélectionnez un joueur.")
+                    or result.sent and friends > 0 and L("Guilde et %d amis prévenus : %s."):format(friends, name)
+                    or result.sent and L("Guilde prévenue : %s."):format(name)
+                    or friends > 0 and L("%d amis prévenus : %s."):format(friends, name)
+                    or L(NOT_SENT))
                 return
             end
             GL.SendGesture(token)

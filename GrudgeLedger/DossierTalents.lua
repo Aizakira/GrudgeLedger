@@ -11,10 +11,9 @@ for class,trees in pairs(GL.DossierTalentData) do
     end
 end
 
-function GL.ReadInspectedTalents(class)
+local function readConfig(class,configID)
     local catalog=GL.DossierTalentData[class]
-    local configID=Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID
-    if not catalog or not configID or not C_Traits or not GL.Safe(C_Traits.HasValidInspectData) then return end
+    if not catalog or not configID or not C_Traits then return end
     local config=GL.Safe(C_Traits.GetConfigInfo,configID)
     if not config or not config.treeIDs or #config.treeIDs==0 then return end
     local result,matched={},false
@@ -45,6 +44,18 @@ function GL.ReadInspectedTalents(class)
         end
     end
     return matched and result or nil
+end
+function GL.ReadInspectedTalents(class)
+    local configID=Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID
+    if not configID or not C_Traits or not GL.Safe(C_Traits.HasValidInspectData) then return end
+    return readConfig(class,configID)
+end
+-- Your own talents, as the game's talent window finds them (Camelot/ClassTalents).
+function GL.ReadOwnTalents(class)
+    local api=C_SpecializationInfo
+    local group=api and GL.Safe(api.GetActiveSpecGroup)
+    local configID=group and GL.Safe(api.GetCombatConfigIDForSpecGroup,group)
+    return configID and readConfig(class,configID) or nil
 end
 
 local function classOf(record,profile)

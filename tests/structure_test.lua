@@ -117,6 +117,7 @@ local doors = {
     SendAddonMessage = { ["Transport.lua"] = true },
     RegisterAddonMessagePrefix = { ["Transport.lua"] = true },
     CHAT_MSG_ADDON = { ["Transport.lua"] = true },
+    SendGameData = { ["Transport.lua"] = true },
     InChatMessagingLockdown = { ["Transport.lua"] = true },
     -- Visible chat written for the player (party warning) has its own single door.
     SendChatMessage = { ["Display.lua"] = true },

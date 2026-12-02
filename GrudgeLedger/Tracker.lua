@@ -17,6 +17,10 @@ local duelPendingUntil
 local serial, honorBaseline, session = 0, nil, nil
 local worldActive = true
 local idleOpponents, idleAt, openingFeed
+-- Forever gives addons no combat log (0.64.2). What the client does say: your own casts, the blows you
+-- receive and those your target receives, without their amounts. incomingAt: your last blow received;
+-- leadStrike: a blow of yours that came before the fight was declared.
+local incomingAt, leadWound, leadStrike, autoAttack
 -- When you last came back to life: a death soon after it is a corpse camped (owner, 25/11).
 local revivedAt
 local damageEvents = {
@@ -102,7 +106,12 @@ local function newFight()
     local now = GL.Now()
     local f = leadLog and now >= leadLog.at and now - leadLog.at <= 2 and leadLog or {}
     leadLog = nil
-    f.id, f.enemies = nextID("fight"), {}
+    f.id, f.enemies, f.beganAt = nextID("fight"), {}, now
+    if leadWound and now >= leadWound and now - leadWound <= 1 then f.woundAt = leadWound end
+    if leadStrike and now >= leadStrike.at and now - leadStrike.at <= 4 then
+        f.struck, f.strike = { [leadStrike.identity.guid] = true }, leadStrike
+    end
+    leadWound, leadStrike = nil, nil
     return f
 end
 
@@ -158,6 +167,38 @@ local function captureLine(args, kind, me, src, dst, from, to)
     f.log[(f.logCount-1) % 64 + 1] = line
 end
 
+local function sameFaction(identity)
+    local mine = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string")
+    return not mine or not identity.faction or identity.faction == mine
+end
+-- You struck a player before anything of theirs reached you: what they do next is a reply, not an
+-- attack (0.64.2). A monster on you does not excuse you; a player already after you does.
+local function strikesFirst(identity)
+    local f, now = combatSession(), GL.Now()
+    local enemy = f and f.enemies[identity.key]
+    if f and f.struck and f.struck[identity.guid] then return false end
+    if enemy and enemy.targetingMeAt and now - enemy.targetingMeAt <= 10 then return false end
+    return not (incomingAt and now >= incomingAt and now - incomingAt <= 10) or (f and f.pveAt and now - f.pveAt <= 3) or false
+end
+local observeOpponent, openFight
+local function struck(identity, first, idle)
+    local strike = { identity = identity, at = GL.Now(), idle = idle }
+    if not fight then
+        if first then leadStrike = strike end
+        return
+    end
+    -- A player of YOUR fight, even if they never look at you: the killing blow of a groupmate is yours too.
+    observeOpponent(fight, identity.guid, nil, true)
+    if first then
+        fight.struck = fight.struck or {}
+        fight.struck[identity.guid] = true
+        openFight(fight, identity, "player", idle)
+    end
+end
+local function harmful(spell)
+    return bool(C_Spell and C_Spell.IsSpellHarmful, spell) == true
+end
+
 -- On clients without a public damage stream, a successful local cast can still
 -- identify a spell. Its requested target and cast GUID must agree across events.
 local function observePlayerCast(event, unit, second, third, fourth)
@@ -165,11 +206,15 @@ local function observePlayerCast(event, unit, second, third, fourth)
     if event == "UNIT_SPELLCAST_SENT" then
         pendingCast = nil
         local target, cast, spell = publicText(second), publicText(third), GL.Clean(fourth, "number")
-        if not target or not cast or not spell then return end
+        if not cast or not spell then return end
         for _, token in ipairs({"target", "focus", "mouseover"}) do
             local id = GL.Identity(token, true)
-            if id and id.guid and id.surname and id.fullName == target and bool(UnitCanAttack, "player", token) then
-                pendingCast = {id=id.guid, name=target, cast=cast, spell=spell, at=GL.Now()}
+            -- The client may hide the name, or write it with a dash: a harmful spell goes to your target.
+            local named = target and id and id.surname and GL.NameKey(id.fullName) == GL.NameKey(target)
+            local aimed = not target and token == "target" and harmful(spell)
+            if id and id.guid and (named or aimed) and bool(UnitCanAttack, "player", token) then
+                pendingCast = {id=id.guid, name=id.fullName, cast=cast, spell=spell, at=GL.Now(), identity=id,
+                    first=strikesFirst(id), idle=bool(UnitAffectingCombat, token) == false}
                 return
             end
         end
@@ -180,6 +225,7 @@ local function observePlayerCast(event, unit, second, third, fourth)
         if me and age >= 0 and age <= 15 and GL.Clean(third, "number") == sent.spell then
             local name = GL.Safe(C_Spell and C_Spell.GetSpellName or GetSpellInfo, sent.spell)
             captureLine({[13]=name}, "SPELL_CAST_SUCCESS", me, me, sent.id, nil, sent.name)
+            if not sameFaction(sent.identity) then struck(sent.identity, sent.first and strikesFirst(sent.identity), sent.idle) end
         end
     end
 end
@@ -209,7 +255,7 @@ local function sameSide(guid)
     local side = ok and sideOfRace[GL.Clean(race, "string") or ""]
     local mine = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string")
     if not side or side ~= mine then return false end
-    local zone = GL.Clean(GL.Safe(GetZonePVPInfo), "string")
+    local zone = GL.Clean(GL.Safe(C_PvP and C_PvP.GetZonePVPInfo or GetZonePVPInfo), "string")
     return zone ~= "arena" and zone ~= "combat"
 end
 local function identityForGUID(guid, name, encounter)
@@ -227,7 +273,12 @@ local function identityForGUID(guid, name, encounter)
         if enemy.identity.guid == guid then return enemy.identity end
     end
     -- Recap names can be Given-Realm, not Forever's Given Family.
-    name = name or GL.Clean(GL.Safe(UnitNameFromGUID, guid), "string")
+    if not name then
+        local first, second = GL.Safe(UnitNameFromGUID, guid)
+        name, second = GL.Clean(first, "string"), GL.Clean(second, "string")
+        -- Like UnitName, the second value is the family name on Forever, or a realm.
+        if name and second and second ~= "" and GL.NameKey(name .. "-" .. second) ~= GL.NameKey(name) then name = name .. " " .. second end
+    end
     if name and not name:find(" ", 1, true) then name = name:match("^[^%-]+") end
     local identity = GL.IdentityFromName(name, nil, guid)
     if identity and identity.guild then return identity end
@@ -283,7 +334,7 @@ end
 
 -- Only count identified players engaged with us. A pet uses its owner's GUID.
 -- A recap after death cannot supply the player's health when combat began.
-local function observeOpponent(f, guid, level, live)
+observeOpponent = function(f, guid, level, live)
     if not f or not guid or not guid:match("^Player%-%w") then return end
     if not f.combatants then
         f.combatants, f.opponentCount = {}, 0
@@ -335,6 +386,8 @@ local function combatSnapshot(f, identity, viaPet, credit)
     if opening and opening.guid == identity.guid and not opening.defeated and not (credit and f.endedAt) then
         snapshot.opener, snapshot.hadGrudge, snapshot.encounterId = opening.opener, opening.hadGrudge, f.id
         snapshot.priorDeath = opening.priorDeath
+    elseif not opening and f.struck and f.struck[identity.guid or ""] then
+        snapshot.opener, snapshot.encounterId = "player", f.id
     end
     return snapshot
 end
@@ -465,6 +518,28 @@ local function killingBlow(src, dst, name, evidence, native, srcFlags)
     end
 end
 
+local function unresolvedAttack(f)
+    return f.pve or (f.unknownPets and next(f.unknownPets))
+end
+
+-- Who struck first, written only when it is plain: alone against one player, outside, both seen out of
+-- combat just before (the rule of the combat log version, which Forever never feeds).
+openFight = function(f, identity, opener, idle)
+    if openingFeed or f.opening or not idle or not identity.guid or deathHandled or not worldActive
+        or unresolvedAttack(f) or f.otherCombatant or GL.Clean(GL.Safe(GetNumGroupMembers), "number") ~= 0 then return end
+    if opener == "opponent" and f.struck then return end
+    local inside, kind = GL.Safe(IsInInstance)
+    if inside ~= false or kind ~= "none" then return end
+    for guid in pairs(f.combatants or {}) do if guid ~= identity.guid then return end end
+    local relation = GL.Relation(GL.Remember(identity))
+    local hadGrudge = relation == "warning" or relation == "enemy"
+    local event = GL.RecordOpening(identity, opener, hadGrudge, f.id)
+    if event then
+        f.opening = { guid = identity.guid, opener = opener, hadGrudge = hadGrudge, priorDeath = event.priorDeath }
+        observeOpponent(f, identity.guid, nil, true)
+    end
+end
+
 local function recordAggression(f, identity, confidence, evidence, viaPet)
     if not f or not identity or not enabled() then return end
     f.aggressions = f.aggressions or {}
@@ -486,10 +561,6 @@ local function recentAttackers(f, age)
         if now - attack.at <= age then candidates[key] = attack.owner end
     end
     return candidates
-end
-
-local function unresolvedAttack(f)
-    return f.pve or (f.unknownPets and next(f.unknownPets))
 end
 
 -- A monster on you excuses nobody (owner, 27/11): a player who hits you meanwhile still attacks you.
@@ -526,6 +597,7 @@ local function observeHealth()
     if not hurt and f.woundAt and now - f.woundAt <= 1 then hurt = true end
     f.woundAt = nil
     if hurt and not f.damageLogged then
+        local idle = f.idleOpponents
         if not f.opening then f.idleOpponents = nil end
         local candidates, lone = recentAttackers(f, 2), nil
         if not next(candidates) then
@@ -536,7 +608,7 @@ local function observeHealth()
             -- Say why nothing was written, so a missed ambush can be explained.
             if not aggressionBlocked(f) and not (f.pveAt and now - f.pveAt <= 3) then GL.Trace("unseen") end
         elseif not f.pendingAggression then
-            f.pendingAggression = { candidates = candidates, at = now, lone = lone }
+            f.pendingAggression = { candidates = candidates, at = now, lone = lone, idle = idle }
         end
     end
     f.health, f.maxHealth, f.healthAt = health, maximum, now
@@ -586,6 +658,11 @@ local function tryAggression()
     f.pendingAggression = nil
     if age <= 3 and not aggressionBlocked(f) and not f.damageLogged then
         local candidates = pending.lone and pending.candidates or recentAttackers(f, 2)
+        local key, only = next(pending.candidates)
+        if only and next(pending.candidates, key) == nil and not pending.lone and candidates[key] then
+            local seen = pending.idle and pending.idle[only.guid]
+            openFight(f, only, "opponent", seen and f.beganAt >= seen and f.beganAt - seen <= 2)
+        end
         for key, identity in pairs(pending.candidates) do
             if pending.lone then
                 recordAggression(f, identity, "confirmed",
@@ -801,6 +878,11 @@ local function recordHonorReceipt(message, lineID, f)
             -- A single Given-Realm is still an incomplete regional identity.
             if linkName then linkName = linkName:match("^([^ %-]+ [^ %-]+)%-[^ %-]+$") or linkName end
             victim = linkName or victim
+            -- A link may join the two names with a dash: the opponent of the fight says which name it is.
+            for _, enemy in pairs(linkName and f and f.enemies or {}) do
+                local full = enemy.identity.fullName
+                if full and GL.NameKey(full) == GL.NameKey(linkName) then victim = full end
+            end
             if #victim > 160 or not victim:match("^[A-Za-z\128-\255][A-Za-z\128-\255'%-]* ?[A-Za-z\128-\255'%-]*$")
                 or victim:sub(-1) == " "
                 or GL.ContainsControlOrMarkup(victim) then return end
@@ -918,15 +1000,23 @@ local function readRecap(death)
     local events = C_DeathRecap and GL.Safe(C_DeathRecap.GetRecapEvents)
     if type(events) ~= "table" then return end
     local rows, newest = {}, nil
+    -- Its clock is the server's, the session's or your computer's, which can be seconds away: the last
+    -- blow is the death, so the clock that puts it closest is the right one (0.64.2).
+    local last, shift
+    for _, event in ipairs(events) do
+        event = GL.Clean(event, "table")
+        local stamp = event and GL.Clean(event.timestamp, "number")
+        if stamp and stamp < math.huge and (not last or stamp > last) then last = stamp end
+    end
+    for _, base in pairs({ death.at, death.uptime or death.at, death.clock or death.at }) do
+        if last and (not shift or math.abs(last - base) < math.abs(last + shift - death.at)) then shift = death.at - base end
+    end
     for _, event in ipairs(events) do
         event = GL.Clean(event, "table")
         if event then
             local kind = GL.Clean(event.event, "string")
             local stamp = GL.Clean(event.timestamp, "number")
-            -- Clients can expose timestamps in session time rather than server time.
-            if stamp and death.uptime and math.abs(stamp - death.uptime) < math.abs(stamp - death.at) then
-                stamp = death.at + (stamp - death.uptime)
-            end
+            stamp = stamp and shift and stamp + shift
             local amount = GL.Clean(event.amount, "number")
             if stamp and stamp >= death.at - 10 and stamp <= death.at + 1
                 and (not death.previousAt or stamp > death.previousAt)
@@ -955,6 +1045,7 @@ local function resolveDeath(flush)
         and GL.Now() - death.at < 2 then return end
     local participants, lethal, lethalPet = death.candidates, death.confirmed, death.pet
     local petSources
+    local hurtBy, hurtAt = {}, {}
     if rows then
         participants = {}
         for _, enemy in pairs(death.fight.enemies) do
@@ -975,7 +1066,7 @@ local function resolveDeath(flush)
             if not identity and nameOnly and row.name then
                 -- Match only an engaged hostile already identified in this fight.
                 for _, enemy in pairs(death.fight.enemies) do
-                    if enemy.identity.surname and enemy.identity.fullName == row.name
+                    if enemy.identity.surname and GL.NameKey(enemy.identity.fullName) == GL.NameKey(row.name)
                         and (not row.guid or enemy.identity.guid == row.guid)
                         and (enemy.damageAt or enemy.targetingMeAt) then
                         if identity then identity = nil break end
@@ -992,6 +1083,8 @@ local function resolveDeath(flush)
             if identity then
                 local key = identity.guid or identity.key
                 participants[key] = identity
+                hurtBy[key] = (hurtBy[key] or 0) + (row.amount or 0)
+                hurtAt[key] = math.max(hurtAt[key] or 0, row.at)
                 if viaPet then petSources[key] = true end
                 observeOpponent(death.fight, identity.guid)
                 if fatal and not lethal then lethal, lethalPet = identity, viaPet end
@@ -1044,7 +1137,10 @@ local function resolveDeath(flush)
         local best, most, latest
         for _, identity in pairs(participants) do
             local enemy = death.fight.enemies[identity.key]
-            local hurt, at = enemy and enemy.damage or 0, enemy and enemy.damageAt or 0
+            -- Without a combat log: the recap's blows, else the last one who had you as their target.
+            local key = identity.guid or identity.key
+            local hurt = enemy and enemy.damage or hurtBy[key] or 0
+            local at = enemy and enemy.damageAt or hurtAt[key] or enemy and enemy.targetingMeAt or 0
             if identity.guid and (not best or hurt > most or hurt == most and (at > latest or at == latest and identity.guid < best.guid)) then
                 best, most, latest = identity, hurt, at
             end
@@ -1098,7 +1194,8 @@ function T.OnDeath(confirmed, viaPet)
             end
         end
         pendingDeath = { at = now, previousAt = lastDeathAt, id = nextID("death"), candidates = candidates,
-            uptime = GL.Clean(GL.Safe(GetTime), "number"), confirmed = confirmed, pet = viaPet,
+            uptime = GL.Clean(GL.Safe(GetTime), "number"), clock = GL.Clean(GL.Safe(time), "number"),
+            confirmed = confirmed, pet = viaPet,
             fight = f or newFight() }
         resolveDeath()
     end
@@ -1109,7 +1206,7 @@ end
 -- seconds. A bidirectional client encounter feed could cover unseen ambushes.
 local function observeOpening(sub, args, me, src, dst, srcName, dstName, srcFlags, dstFlags)
     local idle = fight and fight.idleOpponents or idleOpponents
-    if not idle or not next(idle) or not worldActive or deathHandled then return end
+    if not openingFeed or not idle or not next(idle) or not worldActive or deathHandled then return end
     local pet = GL.Clean(GL.Safe(UnitGUID, "pet"), "string")
     local aura = sub == "SPELL_AURA_APPLIED" or sub == "SPELL_AURA_APPLIED_DOSE" or sub == "SPELL_AURA_REFRESH"
     if aura and GL.Clean(args[15], "string") == "BUFF" then return end
@@ -1276,7 +1373,7 @@ function T.OnSystemMessage(message)
             local other = identity and identity.name
             -- The message names each duellist in full; compare whole names or whole first names.
             local function is(text, name)
-                return text == name or text:match("^(%S+)") == name
+                return text == name or GL.SplitName(text) == name
             end
             if mine and other and ((is(winner, mine) and is(loser, other)) or (is(loser, mine) and is(winner, other))) then
                 GL.RecordDuel(identity, is(winner, mine))
@@ -1359,10 +1456,8 @@ function T.ScanGroup()
                 if not record and identity.guid then
                     -- Keep the same entry from scan to scan: it carries the time spent together.
                     local known = strangers[identity.key]
-                    if known then
-                        known.current = true
-                    else
-                        strangers[identity.key] = { identity = identity, zone = GL.Where(), at = now, current = true }
+                    if not known then
+                        strangers[identity.key] = { identity = identity, zone = GL.Where(), at = now }
                     end
                 end
                 if record then
@@ -1394,17 +1489,18 @@ function T.ScanGroup()
         for key, id in pairs(previous) do if not current[key] then current[key] = id end end
     end
     state.groups[me] = current
+    -- There at the last scan: there until this one, the departure included. A gap between two groups
+    -- does not count.
     for _, stranger in pairs(strangers) do
-        stranger.was, stranger.current = stranger.current, nil
+        if stranger.current and stranger.last then
+            stranger.together = (stranger.together or 0) + math.max(0, now - stranger.last)
+        end
+        stranger.current = nil
     end
     for i = 1, size > 0 and (raid and math.min(size, 40) or 4) or 0 do
         local identity = GL.Identity((raid and "raid" or "party") .. i)
         local stranger = identity and strangers[identity.key]
         if stranger then
-            -- Time between two scans where they were present both times; gaps between groups do not count.
-            if stranger.was and stranger.last then
-                stranger.together = (stranger.together or 0) + math.max(0, now - stranger.last)
-            end
             stranger.current, stranger.last = true, now
         end
     end
@@ -1428,7 +1524,7 @@ function T.Poll()
         return
     end
     resolveDeath()
-    if openingFeed and not fight then
+    if not fight then
         if worldActive and GL.Settings().pvpTracking and not duel and not deathHandled and inside == false and kind == "none"
             and bool(UnitAffectingCombat, "player") == false and bool(UnitIsDeadOrGhost, "player") == false then
             idleOpponents, idleAt = {}, GL.Now()
@@ -1446,6 +1542,9 @@ function T.Poll()
     end
 end
 
+-- What UNIT_COMBAT says when no harm is done, and the actions that are no attack at all.
+local unharmed = { ABSORB = true, BLOCK = true, RESIST = true }
+local kindly = { HEAL = true, ENERGIZE = true, BUFF = true, DEBUFF = true }
 function T.HandleEvent(event, ...)
     if not GL.db then return end
     local arg, second = ...
@@ -1489,9 +1588,17 @@ function T.HandleEvent(event, ...)
             lastFight = nil
             honorBaseline = GL.Clean(GL.Safe(GetPVPSessionStats), "number")
             T.Poll()
+            local strike = fight and fight.strike
+            if strike then
+                fight.strike = nil
+                struck(strike.identity, true, strike.idle)
+            end
         end
+    elseif event == "PLAYER_ENTER_COMBAT" then autoAttack = true
+    elseif event == "PLAYER_LEAVE_COMBAT" then autoAttack = false
     elseif event == "PLAYER_REGEN_ENABLED" then
         idleOpponents, leadLog, pendingCast = nil, nil, nil
+        leadWound, leadStrike = nil, nil
         if fight then fight.endedAt = GL.Now() lastFight = fight fight = nil end
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
         if bool(UnitIsDeadOrGhost, "player") == false then
@@ -1510,10 +1617,24 @@ function T.HandleEvent(event, ...)
     elseif event == "UNIT_AURA" then
         if GL.Clean(arg, "string") == "player" then observeAuras() end
     elseif event == "UNIT_COMBAT" then
-        local amount = GL.Clean((select(4, ...)), "number")
-        if GL.Clean(arg, "string") == "player" and GL.Clean(second, "string") == "WOUND" and amount and amount > 0 then
-            if fight then fight.woundAt = GL.Now() end
-            T.Poll()
+        -- Forever hides every amount (read in its documentation, 0.64.2): a wound is a wound, unless
+        -- the amount is readable and zero, or the flag says nothing went through.
+        local unit, action, flag, raw = GL.Clean(arg, "string"), GL.Clean(second, "string"), (select(3, ...)), (select(4, ...))
+        local amount = GL.Clean(raw, "number")
+        local wound = action == "WOUND" and (amount and amount > 0 or not amount and type(raw) ~= "nil"
+            and not unharmed[GL.Clean(flag, "string") or ""])
+        if unit == "player" then
+            if action and not kindly[action] then incomingAt = GL.Now() end
+            if wound and fight then fight.woundAt = GL.Now() elseif wound then leadWound = GL.Now() end
+        elseif unit == "target" and wound and not openingFeed and enabled() then
+            -- Your auto-attack, or your pet on that target.
+            if bool(UnitIsPlayer, "target") == true and (autoAttack or bool(UnitIsUnit, "pettarget", "target") == true) then
+                local identity = bool(UnitCanAttack, "player", "target") == true and GL.Identity("target", true)
+                if identity and identity.guid and not sameFaction(identity) then
+                    local idle = fight and fight.idleOpponents or not fight and idleOpponents
+                    struck(identity, strikesFirst(identity), idle and idle[identity.guid] ~= nil)
+                end
+            end
         end
     elseif event == "UNIT_TARGET" or event == "UNIT_FLAGS" or event == "UNIT_HEALTH" or event == "UNIT_NAME_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
         arg = GL.Clean(arg, "string")
@@ -1556,13 +1677,13 @@ GL.On("READY", function()
         "UNIT_CONNECTION", "PARTY_MEMBER_ENABLE", "PARTY_MEMBER_DISABLE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
         "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UPDATE_MOUSEOVER_UNIT",
         "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_TARGET", "UNIT_FLAGS", "UNIT_HEALTH", "UNIT_NAME_UPDATE", "PLAYER_GUILD_UPDATE",
-        "PLAYER_PVP_KILLS_CHANGED", "CHAT_MSG_COMBAT_HONOR_GAIN", "CHAT_MSG_SYSTEM", "DUEL_REQUESTED", "DUEL_TO_THE_DEATH_REQUESTED", "DUEL_INBOUNDS", "DUEL_OUTOFBOUNDS", "DUEL_FINISHED",
+        "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT", "PLAYER_PVP_KILLS_CHANGED", "CHAT_MSG_COMBAT_HONOR_GAIN", "CHAT_MSG_SYSTEM", "DUEL_REQUESTED", "DUEL_TO_THE_DEATH_REQUESTED", "DUEL_INBOUNDS", "DUEL_OUTOFBOUNDS", "DUEL_FINISHED",
     }
     T.nativeKillEvent = pcall(frame.RegisterEvent, frame, "PARTY_KILL")
     for _, event in ipairs(events) do pcall(frame.RegisterEvent, frame, event) end
-    for _, event in ipairs({"UNIT_AURA", "UNIT_COMBAT"}) do
-        if frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, event, "player")
-        else pcall(frame.RegisterEvent, frame, event) end
+    for _, watched in ipairs({ { "UNIT_AURA", "player" }, { "UNIT_COMBAT", "player", "target" } }) do
+        if frame.RegisterUnitEvent then pcall(frame.RegisterUnitEvent, frame, unpack(watched))
+        else pcall(frame.RegisterEvent, frame, watched[1]) end
     end
     -- Forever may reject registration even when the getter exists.
     if (C_CombatLog and C_CombatLog.GetCurrentEventInfo) or CombatLogGetCurrentEventInfo then

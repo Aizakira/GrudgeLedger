@@ -408,7 +408,7 @@ function G.Receive(s,me,sender,raw)
         -- A card that names a player you know by another name is refused (25/11).
         local known=knownName(target)
         -- Without blame: a player may have changed name.
-        if known and not sameName(known,name) then return end
+        if known and not GL.NamesAgree(known,name) then return end
 
         if j.withdrawn[key] then
             j.retired=j.retired or {}

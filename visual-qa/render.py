@@ -486,7 +486,7 @@ def new_runtime():
 
 def main():
     normal_lua = new_runtime()
-    views=["journal","journal-readable","journal-transparent","journal-no-paper","journal-no-book","journal-horde-friends","journal-empty","journal-small","journal-small-bottom","journal-readable-small-bottom","note","note-readable","settings","settings-readable","corrections","diagnostic","minimap","minimap-large","alert","alert-after-death","alert-long-guild"]
+    views=["journal","journal-readable","journal-transparent","journal-no-paper","journal-no-book","journal-horde-friends","journal-empty","journal-small","journal-small-bottom","journal-readable-small-bottom","note","note-readable","settings","settings-readable","corrections","diagnostic","bug-report","minimap","minimap-large","alert","alert-after-death","alert-long-guild"]
     views += ["note-edit", "note-delete", "honor", "honor-readable", "honor-small", "honor-empty", "honor-year",
               "chronicle", "chronicle-readable", "chronicle-small", "chronicle-empty", "chronicle-notes"]
     views += ["journal-history", "journal-notes", "journal-history-small", "journal-notes-readable-small",
@@ -503,7 +503,7 @@ def main():
     # The addon alone: no Armory archive, no studio photo. The state every user starts from.
     views += ["dossier-fresh", "dossier-fresh-gear", "dossier-read", "dossier-read-gear", "dossier-read-talents"]
     views += ["relations-overview", "relations-debts", "relations-overview-empty", "relations-debts-empty",
-              "relations-rivals", "relations-rivals-open", "relations-guilds", "relations-lands", "relations-rankings", "relations-guildlog", "relations-guildlog-filters", "recap-1", "recap-2", "recap-3", "recap-4", "recap-5", "recap-6", "recap-7", "recap-8", "recap-9", "recap-1-copy", "relations-enemies", "relations-enemies-wanted", "relations-enemies-horde", "relations-members", "relations-guildsheet", "journal-companion", "bounty-filters", "bounty-list-horde", "bounty-history-list", "bounty-history-filters", "alert-test-ennemi", "alert-test-mefiance", "alert-test-ami", "alert-test-prime", "alert-test-tueur", "alert-test-reperage", "alert-test-aide", "alert-test-signal", "alert-test-revanche", "alert-test-compte", "alert-test-groupe", "alert-test-gagnee", "alert-test-paiement", "alert-test-regler"]
+              "relations-rivals", "relations-rivals-open", "relations-guilds", "relations-lands", "relations-rankings", "relations-guildlog", "relations-guildlog-filters", "relations-friends", "recap-1", "recap-2", "recap-3", "recap-4", "recap-5", "recap-6", "recap-7", "recap-8", "recap-9", "recap-1-copy", "relations-enemies", "relations-enemies-wanted", "relations-enemies-horde", "relations-members", "relations-guildsheet", "journal-companion", "bounty-filters", "bounty-list-horde", "bounty-history-list", "bounty-history-filters", "alert-test-ennemi", "alert-test-mefiance", "alert-test-ami", "alert-test-prime", "alert-test-tueur", "alert-test-reperage", "alert-test-aide", "alert-test-signal", "alert-test-revanche", "alert-test-compte", "alert-test-groupe", "alert-test-gagnee", "alert-test-paiement", "alert-test-regler"]
     views += ["journal-filters", "journal-tags", "journal-tags-all", "journal-tags-all-compact-largeprint-small", "guild-profiles"]
     views += ["journal-reference", "journal-reference-transparent"]
     views += ["journal-reference-hover-open", "journal-reference-hover-enemy", "journal-reference-hover-filter",

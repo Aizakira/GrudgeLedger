@@ -1,4 +1,34 @@
-GRUDGE LEDGER · 0.63.1
+GRUDGE LEDGER · 0.65.0
+
+Signaler un bug ou donner son avis. Le bouton « ! », à côté des réglages dans chaque livre (ou /gl bug), ouvre deux liens à copier : Ctrl+C, puis Ctrl+V dans votre navigateur. Pour un avis, une idée ou une question, la page CurseForge de l’addon. Pour un bug, GitHub, déjà sélectionné : la page de signalement s’ouvre remplie avec ce qu’il faut pour chercher (versions, écran, classe, niveau, zone, dernières erreurs) et aucun nom de joueur. Il ne reste qu’à écrire ce qui s’est passé. Un compte GitHub, gratuit, est nécessaire : le jeu n’autorise aucun addon à envoyer un message sur Internet ni à ouvrir votre navigateur.
+
+Version 0.64.2
+
+Cette version corrige ce qui ne fonctionnait pas, sans rien dire, dans les précédentes. Tout l’addon a été relu contre le vrai fonctionnement de Forever.
+
+Combats. Une attaque à laquelle vous survivez est enfin notée : avant, seules vos morts et vos victoires l’étaient. L’addon sait de nouveau qui a frappé le premier, donc un joueur que vous avez attaqué et qui se défend n’est plus compté comme un agresseur, et les pages Initiative et Revanche se remplissent. Le récapitulatif de mort montre les coups reçus, même si vous avez lancé un sort pendant le combat. Une mort sans coup fatal connu est annoncée à la guilde sous le nom de celui qui vous a fait le plus mal. Un joueur que vous avez frappé et qu’un membre de votre groupe achève compte comme votre victoire. L’équipement et les talents que vous portiez à chaque combat sont de nouveau enregistrés.
+
+Alertes. Une alerte peut s’afficher et se fermer en combat même après une première alerte hors combat. Un clic sur une bannière (prime remportée, revanche, bon groupe) fait ce qu’elle annonce au lieu de cibler le joueur de l’alerte précédente. Le portrait animé ne reste plus vide.
+
+Guilde. Un membre est reconnu quelle que soit la façon dont le jeu écrit son nom. Un appel à l’aide part même juste après l’alerte du même ennemi, et un deuxième appel est bien entendu. Le gagnant d’une prime est désigné même si la nouvelle est d’abord passée par un autre membre. Les totaux du face-à-face de la guilde arrivent à ceux qui se connectent, et deux connexions rapprochées reçoivent chacune tout le rattrapage. Les fiches de guilde ne sont plus refusées quand vous ne connaissez que le prénom du joueur. Si votre personnage principal a quitté la guilde, l’avis de vos autres personnages compte de nouveau.
+
+Interface. Le menu du clic droit sur un ami Battle.net a ses entrées. Les affiches des ennemis de la guilde montrent le visage des joueurs de votre carnet. Les couleurs de qualité apparaissent sur la page Équipement. « Retour » sur la fiche d’un joueur hors de votre carnet revient au livre. La liste « Choisir la cible » suit le joueur que vous ciblez. Les textes trop longs rétrécissent au lieu d’être coupés.
+
+Mettez la guilde et vos amis à jour : les appels à l’aide rapprochés et le rattrapage des connexions demandent la 0.64.2 des deux côtés.
+
+Version 0.64.1
+
+Vos amis sont enfin reconnus. Sur Forever, les amis sont ceux de Battle.net, y compris ceux ajoutés par le nom de leur personnage : l’addon ne lisait que l’ancienne liste du jeu et n’en trouvait aucun. Il lit maintenant les deux, joint chaque ami par Battle.net ou par chuchotement selon ce qui répond, et le reconnaît quel que soit son royaume ou le personnage qu’il joue. Un appel à l’aide part avant les autres messages. Seuls les amis de votre faction reçoivent vos nouvelles.
+
+Vous et vos amis devez avoir la 0.64.1 : une version plus ancienne ne reconnaît pas ses amis et ne répond pas.
+
+Version 0.64.0
+
+Vos amis, même hors de votre guilde. Ceux de votre liste d’amis qui ont l’addon reçoivent vos victoires, vos morts et vos appels à l’aide, et vous les leurs. Le livre Relations a une nouvelle page, le Journal des amis : leurs combats, avec les mêmes listes, recherche et filtres que le Journal de guilde, et le nombre de vos amis qui ont l’addon. Un joueur qui a tué un de vos amis déclenche l’alerte Tueur d’ami quand vous le croisez. Le bouton cor s’appelle maintenant Appel à l’aide : il prévient votre guilde et vos amis. Deux cases dans les réglages, page Relations et JcJ : partager avec mes amis, et leurs nouvelles dans la discussion.
+
+Chaque ami reçoit son propre message : le jeu ne permet pas d’écrire à plusieurs amis d’un coup en dehors de la guilde. Un ami hors ligne ne reçoit rien et ne rattrape rien. Les primes restent celles de la guilde.
+
+Version 0.63.1
 
 Une version publique sans outils de test. Les commandes qui servaient aux essais et aux mesures (/gl test, /gl apercu, /gl avis, /gl carte, /gl sonde, /glprobe) ne font plus partie de l’addon : elles passent dans un petit addon à part, réservé au développement.
 
@@ -682,6 +712,7 @@ COMMANDES (FACULTATIVES, UTILISABLES DANS UNE MACRO)
 /gl guilde mefiance         classe la guilde du joueur ciblé
 /gl settings                ouvre les réglages
 /gl reperage                active barres de noms, icônes et couleurs, hors combat
+/gl bug                     prépare le lien pour signaler un bug (bouton « ! » des livres)
 /gl debug                   ouvre le diagnostic copiable (également dans Réglages)
 /grudges                    alias de /gl
 

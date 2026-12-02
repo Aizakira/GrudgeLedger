@@ -94,7 +94,9 @@ local function ownSocial(target)
     local s=B.GuildScope()
     if s then
         local publisher=s.socialPublisher
-        if type(publisher)~="string" or not ownCharacter(publisher) or not B.Shared(s.shareSocial,publisher) then
+        -- A character that left the guild, or was deleted, no longer speaks for the others (0.64.2).
+        local gone=type(publisher)=="string" and publisher~=me and B.RosterKnown() and B.IsMember(me) and not B.IsMember(publisher)
+        if type(publisher)~="string" or gone or not ownCharacter(publisher) or not B.Shared(s.shareSocial,publisher) then
             publisher=me; s.socialPublisher=me
         end
         if publisher~=me then return {removed=1,at=GL.Now()} end
@@ -550,7 +552,7 @@ end
 -- Sending is opt-in per character and off by default: it reveals the zone you are in.
 -- Nothing is saved: sightings live for the session only.
 local WATCH_EVERY, WATCH_PAUSE, WATCH_ECHO, WATCH_KEPT = 120, 10, 60, 64
-local watchSent, watchLast = {}, 0
+local watchSent, watchLast, helpLast = {}, 0, 0
 local watchCodes = {enemy="e", warning="w"}
 local function unescape(text)
     return (text:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
@@ -558,6 +560,13 @@ end
 -- ASCII letters and digits only, whatever the client's locale says a letter is.
 local function ascii(text)
     return (text:gsub("[^A-Za-z0-9 .,:_%-]", function(c) return ("%%%02X"):format(c:byte()) end))
+end
+-- Letters outside ASCII take three times their room: the map's number says the place already, so the
+-- zone's name goes first when the message is too long (0.64.2).
+local function report(guid, map, code, name, zone)
+    local function text(place) return table.concat({"J",PROTOCOL,"V",guid,map,code,ascii(name),ascii(place)},";") end
+    local message=text(zone)
+    return #message<=250 and message or text("")
 end
 local function playerMap()
     return GL.Clean(C_Map and GL.Safe(C_Map.GetBestMapForUnit, "player"), "number") or 0
@@ -591,7 +600,7 @@ local function relaySighting(identity,relation,bounty)
         or (identity.name and (identity.name..(identity.surname and (" "..identity.surname) or "")))
     name=type(name)=="string" and name:sub(1,48) or ""
     local zone=GL.Where():sub(1,48)
-    local message=table.concat({"J",PROTOCOL,"V",guid,map,code,ascii(name),ascii(zone)},";")
+    local message=report(guid,map,code,name,zone)
     -- Urgent lane: a sighting is only useful now.
     if #message<=250 then
         Transport.Send(s,message)
@@ -606,15 +615,17 @@ GL.On("CALL_FOR_HELP",function(identity,_,_,result)
     local guid=type(identity)=="table" and identity.guid
     if not s or not me or type(guid)~="string" or #guid>32 or not guid:match("^Player%-%w+%-%w+$") or GL.IsPvPInstance() then return end
     local now=GL.Now()
-    if now-watchLast<WATCH_PAUSE then return end
+    -- Its own pause: the automatic report of the same enemy, sent when the alert appeared, held the call
+    -- back for ten seconds (0.64.2).
+    if now-helpLast<WATCH_PAUSE then return end
     local record=GL.Get(identity)
     local name=record and record.fullName or identity.fullName
         or (identity.name and (identity.name..(identity.surname and (" "..identity.surname) or "")))
     name=type(name)=="string" and name:sub(1,48) or ""
-    local message=table.concat({"J",PROTOCOL,"V",guid,playerMap(),"h",ascii(name),ascii(GL.Where():sub(1,48))},";")
+    local message=report(guid,playerMap(),"h",name,GL.Where():sub(1,48))
     if #message<=250 then
         Transport.Send(s,message)
-        watchSent[guid],watchLast=now,now
+        watchSent[guid],watchLast,helpLast=now,now,now
         if type(result)=="table" then result.sent=true end
     end
 end)
@@ -642,11 +653,13 @@ local function shown(text)
 end
 local function receiveSighting(s,sender,target,map,code,name,zone)
     local now,count,oldest=GL.Now(),0,nil
-    -- The sender's own pauses cannot be trusted: one call for help per member every thirty seconds,
-    -- and one report per member and per player every thirty seconds.
+    -- The sender's own pauses cannot be trusted: one call for help per member every ten seconds at most,
+    -- the caller's own pause less the delay of the way (0.64.2: thirty here swallowed a second call that
+    -- its caller believed heard), and for the same player every thirty seconds.
     if code=="h" then
-        if helpFrom[sender] and now-helpFrom[sender]<30 then return end
-        helpFrom[sender]=now
+        local last=helpFrom[sender]
+        if last and (now-last.at<8 or last.target==target and now-last.at<30) then return end
+        helpFrom[sender]={at=now,target=target}
     end
     local previous=sightings[target]
     if previous and previous.actor==sender and code~="h" and now-previous.at<30 then return end
@@ -767,7 +780,7 @@ local function receiveTransfer(s,sender,target,id,text)
     end
     local _,expectedName=allowed(target)
     local publicName=result.identity and result.identity.data.name
-    if publicName and publicName:lower()~=expectedName:lower() then return end
+    if publicName and not GL.NamesAgree(publicName,expectedName) then return end
     local changed=receiveSocial(s,sender,target,tonumber(id),data.social)
     if next(result) then
         local saved=cache(s,target)

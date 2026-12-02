@@ -15,9 +15,8 @@ local SLOTS = {
 }
 
 local function rowsOf(event)
-    local report = type(event.report) == "table" and event.report
-    local rows = report and (report.live or report.recap)
-    return type(rows) == "table" and #rows > 0 and rows or nil
+    local rows = GL.ReportRows(event)
+    return rows and #rows > 0 and rows or nil
 end
 local function spellName(hit)
     if hit.kind == "SWING_DAMAGE" then
@@ -91,8 +90,10 @@ end
 local function contextLine(event, analysis)
     local combat = type(event.combat) == "table" and event.combat or {}
     local parts = {}
-    if analysis.duration then
-        parts[#parts + 1] = L("Durée : %d s"):format(analysis.duration)
+    -- The recap only holds the last seconds: the fight's own clock first.
+    local lasted = GL.Clean(combat.duration, "number") or analysis.duration
+    if lasted then
+        parts[#parts + 1] = L("Durée : %d s"):format(lasted)
     end
     if combat.healthPct then
         parts[#parts + 1] = L("vie au début : %d %%"):format(combat.healthPct)
@@ -178,7 +179,7 @@ local function buildLine(build)
     return #parts > 0 and table.concat(parts, " · ") or L("build non relevé")
 end
 local function itemName(id)
-    local name = GL.Safe(GetItemInfo, id)
+    local name = GL.Safe(C_Item and C_Item.GetItemInfo or GetItemInfo, id)
     return type(name) == "string" and name or L("objet n° %d"):format(id)
 end
 local function gearLine(build)

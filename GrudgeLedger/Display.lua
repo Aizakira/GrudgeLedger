@@ -222,7 +222,8 @@ local function kindOf(frame)
     if frame.banner then
         if frame.banner.kind then return frame.banner.kind end
         bannerKinds = bannerKinds or { [L("Revanche")] = "revenge", [L("Compte réglé")] = "settled", [L("Bon groupe")] = "group",
-            [L("Tueur de guilde")] = "killer", [L("Prime remportée")] = "gain", [L("Paiement envoyé")] = "paid", [L("Prime à régler")] = "due" }
+            [L("Tueur de guilde")] = "killer", [L("Tueur d’ami")] = "killer", [L("Prime remportée")] = "gain",
+            [L("Paiement envoyé")] = "paid", [L("Prime à régler")] = "due" }
         return bannerKinds[frame.banner.title] or "story"
     end
     if frame.sighting then return frame.sighting.help and "help" or "sighting" end
@@ -257,7 +258,9 @@ local function paintFace(frame, record, look, emblem)
     local inSight = unit and (unit:match("^nameplate%d+$") or GL.Safe(UnitIsVisible, unit) == true)
     if inSight and model and model.SetUnit then
         if model.guid == guid and model:IsShown() then face:Hide() return end
-        if pcall(model.SetUnit, model, unit) then
+        -- A model the client has not loaded yet would leave an empty medallion: the still face meanwhile,
+        -- and the alert's next refresh tries again (0.64.2).
+        if (not IsUnitModelReadyForUI or GL.Safe(IsUnitModelReadyForUI, unit) ~= false) and pcall(model.SetUnit, model, unit) then
             GL.Safe(model.SetPortraitZoom, model, 1)
             model.guid = guid
             model:Show()
@@ -537,10 +540,10 @@ local function encounterState(record,unit)
         local seen=nearbyDead[record.guid]
         nearbyDead[record.guid]=nil
         if seen and now>=seen and now-seen<=120 then
-            GL.Print(record.fullName.." vient de ressusciter à proximité.")
+            GL.Print(L("%s vient de ressusciter à proximité."):format(record.fullName))
             followAlerts[record.guid]=now
         elseif watched and (not followAlerts[record.guid] or now-followAlerts[record.guid]>=90) then
-            GL.Print(record.fullName.." est à proximité.")
+            GL.Print(L("%s à proximité"):format(record.fullName))
         end
         if watched then followAlerts[record.guid]=now end
     end
@@ -644,6 +647,7 @@ local function makeToast(preview)
     frame.model = CreateFrame("PlayerModel", nil, frame)
     frame.model:SetPoint("TOPLEFT", 21, -18)
     frame.model:SetSize(84, 84)
+    GL.Safe(frame.model.SetKeepModelOnHide, frame.model, true)
     GL.Safe(frame.model.SetFrameLevel, frame.model, level + 1)
     frame.model:Hide()
     frame.overlay = CreateFrame("Frame", nil, frame)
@@ -871,7 +875,10 @@ local function makeToast(preview)
     end)
     -- Clicking the alert targets the player (owner, 24/11): a secure button of its own does it, out
     -- of combat. In combat the game locks it, and a click opens the player's sheet as before.
-    frame:HookScript("OnHide", function() if GL.DisarmAlertTarget then GL.DisarmAlertTarget() end end)
+    frame:HookScript("OnHide", function(self)
+        self.model.guid = nil
+        if GL.DisarmAlertTarget then GL.DisarmAlertTarget() end
+    end)
     frame:Hide()
     if preview then previewToast = frame else toast = frame end
     return frame
@@ -948,20 +955,30 @@ end
 function GL.DisarmAlertTarget()
     if targeter and not GL.Safe(InCombatLockdown) then
         targeter:Hide()
+        targeter:ClearAllPoints()
         targeter.over = nil
     end
 end
 -- Called once an alert about a player is on screen.
 local function armTarget(frame)
+    -- What the last alert aimed at is never the target of this one.
+    GL.DisarmAlertTarget()
     local name = type(frame.targetName) == "string" and frame.targetName or nil
     if not name or name == "" or name:find("[\r\n;|]") or GL.Safe(InCombatLockdown) then return end
     local b = targetButton(frame)
     if not b then return end
     b.over = frame
     b:ClearAllPoints()
+    -- Laid by its place on the screen, never anchored to the alert (0.64.2): a frame that carries a
+    -- secure one becomes protected with it, and the game then refuses to show or close the alert in
+    -- combat, for the rest of the session.
+    local scale = (GL.Safe(frame.GetEffectiveScale, frame) or 1) / (GL.Safe(UIParent.GetEffectiveScale, UIParent) or 1)
+    local left, bottom = GL.Safe(frame.GetLeft, frame), GL.Safe(frame.GetBottom, frame)
+    if type(left) ~= "number" or type(bottom) ~= "number" then return end
+    b:SetScale(scale)
     -- Over the portrait and the words (owner, 29/11: a click on the banner selects the player in the
     -- world); the column of buttons and the cross, right of the rule, keep their own clicks.
-    b:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
     b:SetSize(446, H)
     b:SetAttribute("macrotext1", "/targetexact " .. name)
     frame.plainHint = frame.hint:GetText()
@@ -978,6 +995,7 @@ lockWatch:SetScript("OnEvent", function(_, event)
         local f = targeter.over
         if f and f.plainHint then f.hint:SetText(f.plainHint) end
         targeter:Hide()
+        targeter:ClearAllPoints()
         targeter.over = nil
     elseif not (targeter.over and targeter.over:IsShown()) then
         targeter:Hide()
@@ -1189,6 +1207,8 @@ local function banner(key, relation, title, name, note, hint, onClick, accent, a
     end
     if previewToast and previewToast:IsShown() then previewToast:Hide() end
     local frame = makeToast()
+    -- It may replace an alert whose click targeted a player: that click is this banner's now (0.64.2).
+    GL.DisarmAlertTarget()
     extra = type(extra) == "table" and extra or {}
     frame.key, frame.relation, frame.source, frame.expires = key, relation, "banner", GL.Now() + 8
     frame.person = extra.person
@@ -1225,6 +1245,9 @@ local function since(at)
 end
 guildKiller = function(identity, record)
     local killer = GL.GuildMap and identity.guid and GL.GuildMap.Killer(identity.guid)
+    -- A friend's killer (Friends.lua, 0.64.0): the same alert, its words say whose death it was.
+    local friend = not killer and GL.Friends and identity.guid and GL.Friends.Killer(identity.guid)
+    if friend then killer = friend end
     if not killer then return false end
     local settings = GL.Settings()
     if not settings.enemyAlerts then return false end
@@ -1234,9 +1257,12 @@ guildKiller = function(identity, record)
     if lastAlert[key] and now - lastAlert[key] < (settings.alertCooldown or 180) then return true end
     lastAlert[key] = now
     GL.Emit("THREAT_SEEN", identity, "enemy", false)
-    local victim = GL.Bounties and GL.Bounties.MemberName and GL.Bounties.MemberName(killer.actor) or L("un membre")
+    local victim = friend and (friend.label or L("un ami"))
+        or GL.Bounties and GL.Bounties.MemberName and GL.Bounties.MemberName(killer.actor) or L("un membre")
     local note = L("A tué %s %s."):format(victim, since(killer.time))
-    if killer.deaths > 1 then note = note .. " " .. L("%d morts dans la guilde."):format(killer.deaths) end
+    if killer.deaths > 1 then
+        note = note .. " " .. (friend and L("%d morts parmi vos amis.") or L("%d morts dans la guilde.")):format(killer.deaths)
+    end
     local who = identity.fullName or identity.name or killer.name or L("Joueur connu")
     -- "Rechercher": a wanted notice without gold, posted from the alert itself.
     local action = GL.Bounties and GL.Bounties.Post and {
@@ -1252,7 +1278,8 @@ guildKiller = function(identity, record)
             end
         end,
     } or nil
-    local frame = banner(identity.key, "enemy", L("Tueur de guilde"), who, note, L("Clic : fiche  •  clic droit : fermer"), function()
+    local title = friend and L("Tueur d’ami") or L("Tueur de guilde")
+    local frame = banner(identity.key, "enemy", title, who, note, L("Clic : fiche  •  clic droit : fermer"), function()
         if GL.OpenPlayerDossier then GL.OpenPlayerDossier(identity.guid, nil, who) end
     end, "killer", action, GL.Clean(identity.faction, "string"))
     if not frame then return true end

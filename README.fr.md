@@ -412,7 +412,7 @@ Dans **Journal → Fiches de guilde**, choisissez un contact puis **Publier cett
 
 Chaque avis de guilde porte le nom du personnage, la date et un identifiant de compte créé par l’addon. La synthèse compte les comptes par étiquette. L’historique conserve les avis divergents et les retraits d’étiquettes. Une fiche masquée pour vous reste masquée après reconnexion. Le compte qui l’a publiée peut aussi la retirer pour toute la guilde. Les membres reconnectés récupèrent le retrait auprès d’un membre qui l’a déjà reçu. Une première copie de la fiche ou d’un avis nécessite la présence du personnage qui en est l’auteur.
 
-Partager le ZIP de l’addon laisse vos notes sur votre poste. Pour un signalement de bug, gardez votre dossier `WTF` et vos SavedVariables privés. Le diagnostic facultatif `/gl debug` exclut les noms des joueurs et des guildes, les notes et les erreurs brutes.
+Partager le ZIP de l’addon laisse vos notes sur votre poste. Pour un signalement de bug, gardez votre dossier `WTF` et vos SavedVariables privés. Le bouton « ! » de chaque livre (`/gl bug`) prépare un lien GitHub avec versions, écran, classe, niveau, zone et dernières erreurs Lua, sans aucun nom ; rien ne sort du jeu tant que vous ne le collez pas dans votre navigateur. Le diagnostic facultatif `/gl debug` exclut les noms des joueurs et des guildes, les notes et les erreurs brutes.
 
 ## Participer ou modifier
 
