@@ -188,19 +188,19 @@ function commands.amisonde(reason)
     if not F then return end
     if lower(reason) == "salut" then F.GreetAll() end
     local s = F.Stats()
-    GL.Print(("Amis : %d avec l'addon, %d en ligne. Chuchotements envoyés %d, en attente du jeu %d, absents %d, refusés %d, en file %d. "
-        .. "Messages lus %d, d'inconnus ignorés %d."):format(s.with, s.online, s.sent, s.waited, s.offline, s.failed, s.queued, s.heard, s.refused))
-    local heard = GL.db and GL.db.friends and GL.db.friends.heard or {}
-    local api = C_FriendList
-    for i = 1, math.min(tonumber(api and GL.Safe(api.GetNumFriends)) or 0, 50) do
-        local info = GL.Safe(api.GetFriendInfoByIndex, i)
-        local name = type(info) == "table" and GL.Clean(info.name, "string")
-        if name then
-            local seen = heard[F.KeyOf(name)]
-            GL.Print(("  %s : %s, %s"):format(name, info.connected and "en ligne" or "hors ligne",
-                type(seen) == "table" and ("addon " .. tostring(seen.version or "?")) or "addon pas entendu"))
+    GL.Print(("Amis : %d avec l'addon, %d en ligne. Envoyés : %d par Battle.net, %d par chuchotement ; en attente du jeu %d, absents %d, refusés %d, "
+        .. "en file %d. Messages lus %d, d'inconnus ignorés %d."):format(s.with, s.online, s.battleNet, s.sent, s.waited, s.offline, s.failed,
+        s.queued, s.heard, s.refused))
+    local away = 0
+    for i, friend in ipairs(F.List()) do
+        if friend.connected and i <= 40 then
+            GL.Print(("  %s (%s) : %s"):format(friend.name, friend.battleNet and "Battle.net" or "liste du jeu",
+                friend.version and ("addon " .. friend.version .. ", répond par " .. (friend.route or "?")) or "addon pas entendu"))
+        elseif not friend.connected then
+            away = away + 1
         end
     end
+    GL.Print(("  Hors ligne ou sur un autre jeu : %d."):format(away))
 end
 
 -- Listed under the public commands, on this client only.

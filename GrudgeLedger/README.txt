@@ -1,4 +1,10 @@
-GRUDGE LEDGER · 0.64.0
+GRUDGE LEDGER · 0.64.1
+
+Vos amis sont enfin reconnus. Sur Forever, les amis sont ceux de Battle.net, y compris ceux ajoutés par le nom de leur personnage : l’addon ne lisait que l’ancienne liste du jeu et n’en trouvait aucun. Il lit maintenant les deux, joint chaque ami par Battle.net ou par chuchotement selon ce qui répond, et le reconnaît quel que soit son royaume ou le personnage qu’il joue. Un appel à l’aide part avant les autres messages. Seuls les amis de votre faction reçoivent vos nouvelles.
+
+Vous et vos amis devez avoir la 0.64.1 : une version plus ancienne ne reconnaît pas ses amis et ne répond pas.
+
+Version 0.64.0
 
 Vos amis, même hors de votre guilde. Ceux de votre liste d’amis qui ont l’addon reçoivent vos victoires, vos morts et vos appels à l’aide, et vous les leurs. Le livre Relations a une nouvelle page, le Journal des amis : leurs combats, avec les mêmes listes, recherche et filtres que le Journal de guilde, et le nombre de vos amis qui ont l’addon. Un joueur qui a tué un de vos amis déclenche l’alerte Tueur d’ami quand vous le croisez. Le bouton cor s’appelle maintenant Appel à l’aide : il prévient votre guilde et vos amis. Deux cases dans les réglages, page Relations et JcJ : partager avec mes amis, et leurs nouvelles dans la discussion.
 

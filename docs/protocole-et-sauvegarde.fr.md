@@ -29,7 +29,7 @@ Depuis la 0.54.0, le carnet est tenu **par faction** : `players`, `aliases`, `gu
 | `mapHideGuild` | Filtre de la carte des combats (0.62.1) : `true` quand vous n'y voulez que vos combats. Ne change rien au partage, réglé dans Réglages, Relations et JcJ | `Relations.lua` | Un booléen |
 | `guildLogSeenAt` | Date du combat le plus récent vu dans le Journal de guilde à votre dernière visite (0.62.1) : le fanion marque ceux arrivés après | `Relations.lua` | Un nombre |
 | `friendsLogSeenAt` | Même chose pour le Journal des amis (0.64.0) | `Relations.lua` | Un nombre |
-| `friends` | Amis (0.64.0). `heard` : par ami (`nom-royaume` en minuscules), la date du dernier message reçu de son addon et sa version ; un ami entendu il y a moins de 60 jours et encore dans votre liste compte comme ayant l'addon. `log` : leurs victoires et morts reçues (`actor`, `label`, `time`, `kind`, `target`, `name`, `mapID`, `zone`, `id`) | `Friends.lua` | `log` : 38 jours, 500 lignes |
+| `friends` | Amis (0.64.0). `heard` : par ami (0.64.1 : une empreinte de son BattleTag, jamais le BattleTag lui-même, ou à défaut le nom de son personnage en minuscules, sans royaume), la date du dernier message reçu de son addon et sa version ; un ami entendu il y a moins de 60 jours et encore dans votre liste compte comme ayant l'addon. `log` : leurs victoires et morts reçues (`actor`, `label`, `time`, `kind`, `target`, `name`, `mapID`, `zone`, `id`) | `Friends.lua` | `log` : 38 jours, 500 lignes |
 | `detectionLog` | Dernières décisions de détection et d'alerte | `Core.lua` | 200 entrées |
 | `battlegroundArchive` | Fiches retirées par le nettoyage des champs de bataille | `Core.lua` | — |
 | `battlegroundCleanupVersion` | Marqueur de la migration 2 | `Core.lua` | — |
@@ -231,7 +231,7 @@ Ces deux champs sont facultatifs : un client 0.13.0 les ignore, et une réceptio
 
 ### Messages entre amis (0.64.0)
 
-Préfixe `GLAmis1`, canal `WHISPER` seulement, un ami à la fois (`Transport.lua`, `T.Whisper`, une file à part, un message par seconde). Forever refuse les messages d'add-on sur les canaux personnalisés depuis son lancement (constat d'Overlord) : rien ne touche plusieurs amis d'un coup. Pas de relais ni de rattrapage.
+Préfixe `GLAmis1`, un ami à la fois (`Transport.lua`, `T.Whisper`, une file à part, un message par seconde, les combats et les appels à l'aide avant les salutations) : chuchotement (`WHISPER`) ou, depuis la 0.64.1, données Battle.net (`SendGameData`, `BN_CHAT_MSG_ADDON`). Les amis de Forever sont ceux de Battle.net ; l'ancienne liste par personnage est lue aussi. Une salutation part par les deux voies ; ensuite, chaque ami est joint par la voie où il a été entendu, Battle.net d'abord. Les noms se comparent sans royaume (`F.KeyOf`). Forever refuse les messages d'add-on sur les canaux personnalisés depuis son lancement (constat d'Overlord) : rien ne touche plusieurs amis d'un coup. Pas de relais ni de rattrapage.
 
 | Forme | Sens |
 | --- | --- |
@@ -240,9 +240,9 @@ Préfixe `GLAmis1`, canal `WHISPER` seulement, un ami à la fois (`Transport.lua
 | `E;1;k\|d;date;GUID adverse;carte;nom adverse;zone` | Votre victoire (`k`) ou votre mort (`d`), confirmée |
 | `A;1;GUID adverse;carte;nom;zone` | Appel à l'aide (bouton cor), montré par l'alerte d'appel de la guilde |
 
-Règles : seul un joueur de votre liste d'amis est écouté ; seuls les amis qui ont répondu reçoivent vos nouvelles ; 25 amis au plus par nouvelle ; 12 messages par minute et par ami au plus à la lecture ; une date à plus de 10 min ou dans le futur est remplacée par l'heure d'arrivée ; un même fait reçu deux fois n'est gardé qu'une fois. Le message « Aucun joueur nommé … » du jeu est masqué pour un ami chuchoté depuis moins de 10 s. Réglages : `friendSharing` (envoyer et recevoir), `friendNews` (lignes dans la discussion).
+Règles : seul un joueur de vos listes d'amis, de votre faction, est écouté ; seuls les amis qui ont répondu reçoivent vos nouvelles ; 25 amis au plus par nouvelle ; 12 messages par minute et par ami au plus à la lecture ; une date à plus de 10 min ou dans le futur est remplacée par l'heure d'arrivée ; un même fait reçu deux fois n'est gardé qu'une fois. Le message « Aucun joueur nommé … » du jeu est masqué pour un ami chuchoté depuis moins de 10 s. Réglages : `friendSharing` (envoyer et recevoir), `friendNews` (lignes dans la discussion).
 
-Compatibilité : une version antérieure n'écoute pas `GLAmis1` et ne répond pas aux salutations. Elle ne reçoit donc rien et ne compte pas parmi les amis équipés.
+Compatibilité : une version antérieure n'écoute pas `GLAmis1` et ne répond pas aux salutations. Elle ne reçoit donc rien et ne compte pas parmi les amis équipés. La 0.64.0 écoute le préfixe mais ne connaît que l'ancienne liste d'amis : sur Forever elle refuse ces messages. Il faut la 0.64.1 des deux côtés.
 
 ### Compatibilité
 

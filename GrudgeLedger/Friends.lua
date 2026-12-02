@@ -2,9 +2,15 @@
 -- whatever their guild. Your victories and deaths, and your calls for help, reach them; theirs reach
 -- you, in the Journal des amis (Relations) and as the alerts the guild already gives.
 --
+-- Forever's friends are Battle.net's, the ones added by a character's name included (0.64.1, owner's
+-- report 02/12: the game's older list by character was the only one read, and it is empty there).
+-- Both lists are read. A friend is greeted by Battle.net and by whisper, then told by the way they
+-- answered. Names are compared without their realm: "First Last" comes with or without it.
+--
 -- Forever refuses addon messages on custom channels since its launch (read in Overlord, 01/12), so
--- nothing reaches a group of friends at once: each friend gets their own whisper. Hence:
---   * only friends of your friend list are heard, and only those who answered our greeting are told;
+-- nothing reaches a group of friends at once: each friend gets their own message. Hence:
+--   * only friends of your lists are heard, and only those who answered our greeting are told;
+--   * only friends of your own faction: a Battle.net friend of the other one would learn your place;
 --   * no relay and no catch-up: a friend away misses the news, as they would miss an alert;
 --   * one whisper a second at most (Transport.lua), RECIPIENTS friends per event;
 --   * a friend may make us read INTAKE messages a minute, no more.
@@ -24,8 +30,12 @@ local INTAKE = 12
 local GREET_AGAIN = 1800
 local HELP_PAUSE, HELP_HEARD = 10, 30
 
-local whispered, intake, helpFrom, greeted = {}, {}, {}, {}
-local stats = { sent = 0, wait = 0, offline = 0, failed = 0, heard = 0, refused = 0 }
+-- The Battle.net project of Forever: the client may still call itself another one (read in Overlord).
+local FOREVER_PROJECT = 18
+local HEARD_FOR = 60 * DAY
+
+local whispered, intake, helpFrom, greeted, route = {}, {}, {}, {}, {}
+local stats = { sent = 0, battleNet = 0, wait = 0, offline = 0, failed = 0, heard = 0, refused = 0 }
 local lastHelp, lastDeath = 0, {}
 local cache, cachedAt
 
@@ -35,18 +45,33 @@ function F.Enabled() return settings().friendSharing ~= false end
 
 local function realm()
     local name = GL.Clean(GL.Safe(GetNormalizedRealmName), "string")
-    if name and name ~= "" then return name end
-    return ((GL.Clean(GL.Safe(GetRealmName), "string") or ""):gsub("[%s%-]", ""))
+    if not name or name == "" then name = GL.Clean(GL.Safe(GetRealmName), "string") or "" end
+    return (name:gsub("[%s%-']", "")):lower()
 end
--- "Name" or "Name-Realm", as the friend list and the chat give them, to one key.
+-- One key for a character, however the game writes it: "First Last", "First Last-Realm" or
+-- "First-Last". The realm never counts: Forever's are numbered shards, and a client may not know its own.
 local function keyOf(name)
-    if type(name) ~= "string" or name == "" or #name > 80 then return nil end
-    local base, server = name:match("^([^%-]+)%-(.+)$")
-    if not base then base, server = name, realm() end
-    return (base .. "-" .. server):lower()
+    if type(name) ~= "string" or #name > 80 then return nil end
+    name = (name:match("^%s*(.-)%s*$") or ""):lower()
+    local character, server = name:match("^(.+)%-([^%-]+)$")
+    if character and (character:find("[%s%-]") or server:find("^camwow") or server:gsub("'", "") == realm()) then
+        name = character
+    end
+    name = name:gsub("[%s%-]+", " ")
+    return name ~= "" and name or nil
 end
 local function baseName(name) return type(name) == "string" and (name:match("^([^%-]+)") or name) or nil end
 F.KeyOf = keyOf
+-- A Battle.net friend between sessions: a mark of their tag, never the tag itself.
+local function markOf(tag)
+    if type(tag) ~= "string" or tag == "" then return nil end
+    local a, b = 5381, 52711
+    for i = 1, #tag do
+        local c = tag:byte(i)
+        a, b = (a * 33 + c) % 4294967291, (b * 31 + c) % 4294967279
+    end
+    return ("bn:%.0f:%.0f"):format(a, b)
+end
 
 -- Words from the network: no formatting, no separator, no control byte, 48 bytes cut on a character.
 local function plain(text)
@@ -72,22 +97,66 @@ local function mapID()
     return GL.Clean(C_Map and GL.Safe(C_Map.GetBestMapForUnit, "player"), "number") or 0
 end
 
--- Your friend list, read again at most every few seconds: key -> name, connected.
-local function friends()
-    local t = now()
-    if cache and cachedAt and t - cachedAt < 5 then return cache end
-    local list, api = {}, C_FriendList
-    local count = api and GL.Safe(api.GetNumFriends)
-    for i = 1, math.min(tonumber(count) or 0, 200) do
-        local info = api and GL.Safe(api.GetFriendInfoByIndex, i)
-        if type(info) == "table" then
-            local name = GL.Clean(info.name, "string")
-            local key = keyOf(name)
-            if key then list[key] = { name = name, connected = info.connected == true } end
+-- A Battle.net game account playing this game, in your faction.
+local function playing(game)
+    if type(game) ~= "table" or GL.Clean(game.isOnline) ~= true then return false end
+    if GL.Clean(game.clientProgram) ~= (BNET_CLIENT_WOW or "WoW") then return false end
+    local project = GL.Clean(game.wowProjectID, "number")
+    if project and project ~= WOW_PROJECT_ID and project ~= FOREVER_PROJECT then return false end
+    local mine, theirs = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string"), GL.Clean(game.factionName, "string")
+    return not (mine and theirs and theirs ~= "" and mine ~= theirs)
+end
+local function readBattleNet(list)
+    local api = C_BattleNet
+    if not (api and api.GetFriendAccountInfo) then return end
+    -- Only the total: the game also gives the online and favourite counts.
+    local total = GL.Safe(BNGetNumFriends)
+    for i = 1, math.min(tonumber(total) or 0, 400) do
+        local account = GL.Safe(api.GetFriendAccountInfo, i)
+        if type(account) == "table" then
+            local id, found = markOf(GL.Clean(account.battleTag, "string")), false
+            local games = GL.Safe(api.GetFriendNumGameAccounts, i)
+            games = math.min(tonumber(games) or 0, 10)
+            for j = 1, math.max(games, 1) do
+                local game = games > 0 and GL.Safe(api.GetFriendGameAccountInfo, i, j) or account.gameAccountInfo
+                local name = playing(game) and GL.Clean(game.characterName, "string")
+                local key = name and keyOf(name)
+                if key then
+                    found = true
+                    list[key] = { key = key, id = id or key, name = name, connected = true, account = GL.Clean(game.gameAccountID, "number") }
+                end
+            end
+            -- Away: no character to name, only someone who may have the addon.
+            if not found and id then list[id] = { key = id, id = id, connected = false } end
         end
     end
+end
+-- Your friends, by character: the game's older list, then Battle.net's, which also reaches any realm.
+-- Read again when a list says it changed, and at most every few seconds for a sender not found.
+local function friends(again)
+    local t = now()
+    if cache and t - cachedAt < (again and 5 or 60) then return cache end
+    local list, api = {}, C_FriendList
+    for i = 1, math.min(tonumber(api and GL.Safe(api.GetNumFriends)) or 0, 200) do
+        local info = GL.Safe(api.GetFriendInfoByIndex, i)
+        local name = type(info) == "table" and GL.Clean(info.name, "string")
+        local key = name and keyOf(name)
+        if key then list[key] = { key = key, id = key, name = name, connected = GL.Clean(info.connected) == true } end
+    end
+    readBattleNet(list)
     cache, cachedAt = list, t
     return list
+end
+-- Who spoke: a character's name, or a Battle.net game account.
+local function friendOf(sender, again)
+    local list = friends(again)
+    if type(sender) ~= "number" then
+        local friend = list[keyOf(sender) or ""]
+        return friend and friend.name and friend or nil
+    end
+    for _, friend in pairs(list) do
+        if friend.account == sender then return friend end
+    end
 end
 local function store()
     local db = GL.db
@@ -99,67 +168,80 @@ local function store()
     return s
 end
 
--- Who of your friends has the addon: heard within sixty days, and still in your list.
+local function hasAddon(s, friend)
+    local heard = s.heard[friend.id]
+    return type(heard) == "table" and type(heard.at) == "number" and now() - heard.at < HEARD_FOR
+end
+-- Who of your friends has the addon: heard within sixty days, and still in your lists. A friend is
+-- one person, whichever character they play.
 function F.Count()
-    local s, list = store(), friends()
-    local with, online = 0, 0
+    local s = store()
     if not s then return 0, 0 end
-    for key, friend in pairs(list) do
-        local heard = s.heard[key]
-        if type(heard) == "table" and type(heard.at) == "number" and now() - heard.at < 60 * DAY then
-            with = with + 1
-            if friend.connected then online = online + 1 end
-        end
+    local people = {}
+    for _, friend in pairs(friends()) do
+        if hasAddon(s, friend) then people[friend.id] = people[friend.id] or friend.connected end
+    end
+    local with, online = 0, 0
+    for _, connected in pairs(people) do
+        with = with + 1
+        if connected then online = online + 1 end
     end
     return with, online
 end
 
--- The whispers leave through the transport (Transport.lua), one a second, on a queue of their own.
-local function enqueue(to, text)
-    return GL.Transport ~= nil and GL.Transport.Whisper(to, text) == true
+-- The messages leave through the transport (Transport.lua), one a second, on a queue of their own.
+local function enqueue(to, text, urgent)
+    return to ~= nil and GL.Transport ~= nil and GL.Transport.Whisper(to, text, urgent) == true
 end
--- One message to every connected friend who has the addon; returns how many will be told.
+-- One message to every connected friend who has the addon, by the way they were last heard; returns
+-- how many will be told.
 local function tell(text)
     local s = store()
     if not s or not F.Enabled() or GL.IsPvPInstance() then return 0 end
     local told = 0
     for key, friend in pairs(friends()) do
         if told >= RECIPIENTS then break end
-        local heard = s.heard[key]
-        if friend.connected and type(heard) == "table" and now() - (heard.at or 0) < 60 * DAY then
-            if enqueue(friend.name, text) then told = told + 1 end
+        if friend.connected and hasAddon(s, friend) then
+            local to = route[key] ~= "whisper" and friend.account or friend.name
+            if enqueue(to, text, true) then told = told + 1 end
         end
     end
     return told
 end
 F.Tell = tell
-local function greet(friend, kind)
-    local key = keyOf(friend.name)
-    if not key or (greeted[key] and now() - greeted[key] < GREET_AGAIN and kind == "H") then return end
-    greeted[key] = now()
-    enqueue(friend.name, table.concat({ kind, PROTOCOL, plain(tostring(GL.version)) }, ";"))
+local function hello(kind) return table.concat({ kind, PROTOCOL, plain(tostring(GL.version)) }, ";") end
+-- By both ways: a Battle.net message may not arrive, and a whisper may not reach another realm.
+local function greet(friend)
+    if greeted[friend.key] and now() - greeted[friend.key] < GREET_AGAIN then return end
+    greeted[friend.key] = now()
+    enqueue(friend.account, hello("H"))
+    enqueue(friend.name, hello("H"))
 end
--- Every connected friend, at your login: who answers has the addon.
--- A friend without the addon never sees these whispers: the game shows addon messages to no one.
+-- Every connected friend, at your login, then each one who logs in: who answers has the addon.
+-- A friend without the addon never sees these messages: the game shows addon messages to no one.
+local started
 local function greetAll()
+    started = true
     if not F.Enabled() or GL.IsPvPInstance() then return end
     for _, friend in pairs(friends()) do
-        if friend.connected then greet(friend, "H") end
+        if friend.connected then greet(friend) end
     end
 end
 
 -- Greets every connected friend now, whenever they were last greeted (developers' /gl amisonde salut).
 function F.GreetAll()
-    greeted = {}
+    greeted, cachedAt = {}, 0
     greetAll()
 end
 
 -- What became of each whisper, told by the transport.
 local function sent(to, outcome)
-    if outcome ~= "wait" then
+    local battleNet = type(to) == "number"
+    if outcome ~= "wait" and not battleNet then
         local key = keyOf(to)
         if key then whispered[key] = now() end
     end
+    if outcome == "sent" and battleNet then outcome = "battleNet" end
     if stats[outcome] then stats[outcome] = stats[outcome] + 1 end
 end
 
@@ -251,14 +333,14 @@ local function heardHelp(key, friend, f)
 end
 function F.Receive(text, sender)
     if type(text) ~= "string" or #text > 255 or not F.Enabled() then return end
-    local key = keyOf(sender)
-    local friend = key and friends()[key]
-    -- Only the players of your own friend list are heard.
+    -- A friend who just logged in may not be read yet: the lists are read again once.
+    local friend = friendOf(sender) or friendOf(sender, true)
+    -- Only the players of your own lists are heard.
     if not friend then
         stats.refused = stats.refused + 1
         return
     end
-    local t = now()
+    local t, key = now(), friend.key
     local window = intake[key]
     if not window or t - window.at >= 60 then
         window = { at = t, n = 0 }
@@ -273,13 +355,15 @@ function F.Receive(text, sender)
     stats.heard = stats.heard + 1
     local s = store()
     if not s then return end
-    -- Any message of theirs says they have the addon.
-    local first = not s.heard[key]
-    local old = type(s.heard[key]) == "table" and s.heard[key] or {}
+    -- Any message of theirs says they have the addon, and by which way they are reached.
+    local battleNet = type(sender) == "number"
+    if battleNet or not route[key] then route[key] = battleNet and "battlenet" or "whisper" end
+    local first = not s.heard[friend.id]
+    local old = type(s.heard[friend.id]) == "table" and s.heard[friend.id] or {}
     local greeting = f[1] == "H" or f[1] == "R"
-    s.heard[key] = { at = t, version = greeting and plain(f[3]):sub(1, 16) or old.version }
+    s.heard[friend.id] = { at = t, version = greeting and plain(f[3]):sub(1, 16) or old.version }
     if f[1] == "H" then
-        greet(friend, "R")
+        enqueue(battleNet and sender or friend.name, hello("R"))
     elseif f[1] == "E" and #f == 8 then
         heardFight(key, friend, f)
     elseif f[1] == "A" and #f == 6 then
@@ -322,7 +406,7 @@ local function hideOffline(_, _, message)
     if not notFound then
         local format = GL.Clean(ERR_CHAT_PLAYER_NOT_FOUND_S, "string")
         if not format then return false end
-        notFound = "^" .. format:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", "(.+)") .. "$"
+        notFound = "^" .. format:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%%d%%%$s", "(.+)"):gsub("%%%%s", "(.+)") .. "$"
     end
     local name = message:match(notFound)
     local key = name and keyOf(name)
@@ -330,28 +414,54 @@ local function hideOffline(_, _, message)
 end
 function F.Stats()
     local with, online = F.Count()
-    return { sent = stats.sent, waited = stats.wait, offline = stats.offline, failed = stats.failed, heard = stats.heard,
+    return { sent = stats.sent, battleNet = stats.battleNet, waited = stats.wait, offline = stats.offline, failed = stats.failed, heard = stats.heard,
         refused = stats.refused, queued = GL.Transport and GL.Transport.Whispers() or 0, with = with, online = online }
+end
+
+-- Each friend read, for the developers' /gl amisonde: the character, the way, the addon's version.
+function F.List()
+    local s, out = store(), {}
+    for key, friend in pairs(friends()) do
+        local heard = s and hasAddon(s, friend) and s.heard[friend.id]
+        out[#out + 1] = { name = friend.name, connected = friend.connected, battleNet = friend.account ~= nil,
+            route = route[key], version = heard and (heard.version or "?") or nil }
+    end
+    table.sort(out, function(a, b)
+        if a.connected ~= b.connected then return a.connected end
+        return (a.name or "") < (b.name or "")
+    end)
+    return out
 end
 
 if GL.Transport and GL.Transport.OnWhisper then GL.Transport.OnWhisper(F.Receive, sent) end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
-frame:RegisterEvent("FRIENDLIST_UPDATE")
-local wasConnected = {}
+for _, event in ipairs({ "FRIENDLIST_UPDATE", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE", "BN_FRIEND_INFO_CHANGED",
+    "BN_FRIEND_LIST_SIZE_CHANGED" }) do
+    pcall(frame.RegisterEvent, frame, event)
+end
+-- Battle.net tells every change of every friend: the lists are read once for a burst of them.
+-- The open page is painted again only when its own figures changed.
+local pending, shown
+local function changed()
+    pending = nil
+    cachedAt = 0
+    if started then greetAll() end
+    local figures = table.concat({ F.Count() }, "/")
+    if figures ~= shown then
+        shown = figures
+        refresh()
+    end
+end
 frame:SetScript("OnEvent", function(_, event)
+    if not (C_Timer and C_Timer.After) then return end
     if event == "PLAYER_LOGIN" then
-        if not (C_Timer and C_Timer.After) then return end
         if ChatFrame_AddMessageEventFilter then ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", hideOffline) end
         -- After the login's own rush of messages. Later, a friend who logs in is greeted when the
-        -- friend list says so (and greets us at their own login).
+        -- lists say so (and greets us at their own login).
         C_Timer.After(20, greetAll)
-        return
-    end
-    cachedAt = nil
-    -- A friend who just logged in is greeted (and greets us: either way, both know).
-    for key, friend in pairs(friends()) do
-        if friend.connected and wasConnected[key] == false and F.Enabled() then greet(friend, "H") end
-        wasConnected[key] = friend.connected
+    elseif not pending then
+        pending = true
+        C_Timer.After(5, changed)
     end
 end)
