@@ -43,11 +43,11 @@ end
 -- pick you before its end. cast.mine: nil until it is judged, then true or false until it ends.
 local function follow(unit, guid, started, targetsYou)
     local casting, spell = castOf(unit)
-    local clock, cast = GetTime(), casts[guid]
     if not casting then
         casts[guid] = nil
         return
     end
+    local clock, cast = GetTime(), casts[guid]
     if started or not cast or clock - cast.last > 1 then
         cast = { at = clock }
         casts[guid] = cast
