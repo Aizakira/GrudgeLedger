@@ -1,4 +1,10 @@
-GRUDGE LEDGER · 0.65.0
+GRUDGE LEDGER · 0.65.1
+
+Primes : les décisions de l’auteur arrivent même quand il est hors ligne. Le gagnant désigné, le retrait, le renouvellement, la consigne modifiée et la prime qui en remplace une autre vous sont transmis par les autres membres de la guilde à votre connexion. Avant, il fallait être connecté en même temps que l’auteur : un chasseur pouvait poursuivre une prime déjà retirée, et un payeur ignorer qu’il devait de l’or. Si l’auteur dit ensuite autre chose, c’est sa parole qui compte. La réception d’un paiement n’est toujours confirmée que par celui qui l’a reçu.
+
+Ceux qui transmettent et ceux qui reçoivent doivent avoir la 0.65.1.
+
+Version 0.65.0
 
 Signaler un bug ou donner son avis. Le bouton « ! », à côté des réglages dans chaque livre (ou /gl bug), ouvre deux liens à copier : Ctrl+C, puis Ctrl+V dans votre navigateur. Pour un avis, une idée ou une question, la page CurseForge de l’addon. Pour un bug, GitHub, déjà sélectionné : la page de signalement s’ouvre remplie avec ce qu’il faut pour chercher (versions, écran, classe, niveau, zone, dernières erreurs) et aucun nom de joueur. Il ne reste qu’à écrire ce qui s’est passé. Un compte GitHub, gratuit, est nécessaire : le jeu n’autorise aucun addon à envoyer un message sur Internet ni à ouvrir votre navigateur.
 
