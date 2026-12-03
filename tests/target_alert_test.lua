@@ -67,9 +67,12 @@ assert(#sounds == 1, "told once")
 -- They cast: the same alert says it, with the spell, and the other sound.
 casting.nameplate1 = { name = "Boule de feu" }
 mock.Fire("UNIT_SPELLCAST_START", "nameplate1")
+assert(#sounds == 1, "not before the game had time to tell a change of target")
+tick(0.5)
 assert(title() == "Vous cible et lance un sort" and alert.spell:IsShown() and alert.spell:GetText() == "Sort : Boule de feu")
 assert(#sounds == 2 and sounds[2] == 8)
 mock.Fire("UNIT_SPELLCAST_START", "nameplate1")
+tick(0.5)
 assert(#sounds == 2, "one cast told per encounter")
 -- The call for help is about this player, not about your target.
 local called
@@ -111,6 +114,8 @@ local lineText
 getmetatable(alert.spell).__index.SetFormattedText = function(self, text, ...) lineText = text self.text = "?" assert(rawequal((...), secret)) end
 targeting.nameplate1, channel.nameplate1 = true, { name = secret }
 tick()
+assert(not alertShown(), "one alert in a moment, not two")
+tick(0.5)
 assert(title() == "Vous cible et lance un sort" and lineText == "Sort : %s" and alert.spell:IsShown(), "a channelled spell too")
 targeting, channel = {}, {}
 tick(60)
@@ -140,7 +145,44 @@ silent("a friend", function() GL.Relation = function() return "friend" end end, 
 casting.nameplate1 = { name = "Couture", craft = true }
 targeting.nameplate1 = true
 mock.Fire("UNIT_SPELLCAST_START", "nameplate1")
+tick(0.5)
 assert(title() == "Vous prend pour cible", "a craft is no spell on you")
+targeting, casting = {}, {}
+tick(60)
+
+-- A spell for someone else (0.66.1, seen in game). They targeted you, take a monster and cast at once:
+-- the cast is told while the game still says they target you.
+heard = #sounds
+targeting.nameplate1 = true
+tick()
+assert(title() == "Vous prend pour cible" and #sounds == heard + 1)
+casting.nameplate1 = { name = "Boule de feu" }
+mock.Fire("UNIT_SPELLCAST_START", "nameplate1")
+tick(0.1)
+targeting.nameplate1 = nil
+mock.Fire("UNIT_TARGET", "nameplate1")
+tick(0.5)
+assert(title() == "Vous prend pour cible" and #sounds == heard + 1, "their spell is for the monster")
+-- They pick you again before that spell ends: still the monster's.
+targeting.nameplate1 = true
+mock.Fire("UNIT_TARGET", "nameplate1")
+tick(0.5)
+tick(0.5)
+assert(title() == "Vous prend pour cible" and #sounds == heard + 1, "a spell started on a monster stays the monster's")
+-- The next one, cast while they target you, is told.
+mock.Fire("UNIT_SPELLCAST_START", "nameplate1")
+tick(0.5)
+assert(title() == "Vous cible et lance un sort" and #sounds == heard + 2, "the next spell is")
+targeting, casting = {}, {}
+tick(60)
+-- Never seen before, casting on a monster, then they pick you: "targets you", without the spell.
+heard = #sounds
+casting.nameplate2 = { name = "Boule de feu" }
+mock.Fire("UNIT_SPELLCAST_START", "nameplate2")
+tick(0.5)
+targeting.nameplate2 = true
+tick(0.1)
+assert(title() == "Vous prend pour cible" and not alert.spell:IsShown() and #sounds == heard + 1)
 targeting, casting = {}, {}
 tick(60)
 
@@ -153,4 +195,4 @@ targeting = {}
 tick(7)
 tick()
 assert(title():find("Compte réglé", 1, true), "the story is told afterwards: " .. tostring(title()))
-print("PASS target alert: targeted then casting, once per encounter, a crowd, a hidden spell name, the silences")
+print("PASS target alert: targeted then casting, once per encounter, a crowd, a hidden spell name, a spell for another, the silences")

@@ -1,4 +1,8 @@
-GRUDGE LEDGER · 0.66.0
+GRUDGE LEDGER · 0.66.1
+
+Un sort lancé sur un autre n’est plus annoncé comme lancé sur vous. Un ennemi qui vous avait ciblé, puis lançait un sort sur un monstre, déclenchait l’alerte « Vous cible et lance un sort » : le jeu annonce le sort avant le changement de cible. L’addon vérifie maintenant, un instant après le début du sort, que l’ennemi vous a toujours pour cible. Un sort déjà commencé sur un autre quand l’ennemi vous sélectionne ne compte pas non plus.
+
+Version 0.66.0
 
 Un ennemi vous cible. Quand un joueur ennemi que vous pouvez voir vous prend pour cible, une alerte le dit, avec son niveau, sa classe, sa guilde et vos morts contre lui. S’il commence à lancer un sort, l’alerte change et affiche le nom du sort quand le jeu le donne. Chaque étape a son propre son, celui que le jeu utilise quand un boss vous vise. Le bouton « Appel à l’aide » prévient votre guilde et vos amis de ce joueur ; hors combat, un clic sur l’alerte le cible.
 

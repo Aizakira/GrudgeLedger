@@ -9,7 +9,11 @@ GL.Threats = T
 -- One "targets you" and one "casts" per player and per encounter: it ends once they have not targeted
 -- you for this long. A crowd (a raid outside) stops after a few alerts.
 local PAUSE, CROWD, CROWD_TIME = 30, 3, 30
-local plates, seen, recent = {}, {}, {}
+-- The game tells a cast before it tells the caster's new target: a player who leaves you for a monster
+-- and casts at once still "targets you" when the cast starts (owner, 03/12). So whom a cast is for is
+-- judged once, this long after its start, on the target they have then.
+local JUDGE = 0.4
+local plates, seen, recent, casts = {}, {}, {}, {}
 
 local function bool(fn, ...) return GL.Clean(GL.Safe(fn, ...), "boolean") end
 local function active()
@@ -35,9 +39,32 @@ local function crowded(now)
     return #recent >= CROWD
 end
 
+-- The cast under way, followed whoever they target: one started on a monster is not for you when they
+-- pick you before its end. cast.mine: nil until it is judged, then true or false until it ends.
+local function follow(unit, guid, started, targetsYou)
+    local casting, spell = castOf(unit)
+    local clock, cast = GetTime(), casts[guid]
+    if not casting then
+        casts[guid] = nil
+        return
+    end
+    if started or not cast or clock - cast.last > 1 then
+        cast = { at = clock }
+        casts[guid] = cast
+    end
+    cast.last = clock
+    if cast.mine == nil and clock - cast.at >= JUDGE then cast.mine = targetsYou end
+    return cast, spell
+end
+
 -- started: the game just said this unit starts a cast.
 function T.Look(unit, started)
-    if not active() or bool(UnitIsPlayer, unit) ~= true or bool(UnitIsUnit, unit .. "target", "player") ~= true then return end
+    if not active() or bool(UnitIsPlayer, unit) ~= true then return end
+    local guid = GL.Clean(GL.Safe(UnitGUID, unit), "string")
+    if not guid then return end
+    local targetsYou = bool(UnitIsUnit, unit .. "target", "player") == true
+    local cast, spell = follow(unit, guid, started, targetsYou)
+    if not targetsYou then return end
     -- Can they hurt you (both sides of the PvP flag)? Never a duel nor a player of your own side.
     if bool(UnitCanAttack, unit, "player") ~= true or bool(UnitIsDeadOrGhost, unit) == true then return end
     local identity = GL.Identity(unit, true)
@@ -57,10 +84,12 @@ function T.Look(unit, started)
         return
     end
     if GL.Relation(GL.Get(identity) or identity) == "friend" then return end
-    local casting, spell = castOf(unit)
-    -- The cast the event speaks of may not be readable yet; a craft is.
-    if started and type(spell) == "nil" then casting = true end
+    -- A cast not judged yet: one alert in a moment rather than two in a row.
+    if cast and cast.mine == nil then return end
+    local casting = cast ~= nil and cast.mine
     if not casting and told.target then return end
+    -- Never "spell or nil": a hidden name cannot even be tested.
+    if not casting then spell = nil end
     if not told.target and crowded(now) then return end
     if not GL.Display.DangerAlert(casting and "casting" or "targeted", identity, unit, spell) then return end
     if not told.target then recent[#recent + 1] = now end
@@ -78,7 +107,7 @@ local frame = CreateFrame("Frame", "GrudgeLedgerThreats")
 local STARTS = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true }
 frame:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_ENTERING_WORLD" then
-        plates, seen, recent = {}, {}, {}
+        plates, seen, recent, casts = {}, {}, {}, {}
         local list = C_NamePlate and GL.Safe(C_NamePlate.GetNamePlates)
         for _, plate in ipairs(type(list) == "table" and list or {}) do
             local token = GL.Clean(plate.namePlateUnitToken, "string")
@@ -107,6 +136,7 @@ frame:SetScript("OnUpdate", function(_, delta)
     if not lastPrune or now - lastPrune >= 300 or now < lastPrune then
         lastPrune = now
         for guid, told in pairs(seen) do if now - told.at > PAUSE then seen[guid] = nil end end
+        for guid, cast in pairs(casts) do if GetTime() - cast.last > PAUSE then casts[guid] = nil end end
     end
 end)
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_TARGET",

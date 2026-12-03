@@ -227,7 +227,17 @@ function commands.vise()
             count(aim.events, event .. " " .. token)
             if readable and event ~= "UNIT_TARGET" and GL.Safe(UnitIsPlayer, readable) and not GL.Safe(UnitIsUnit, readable, "player") then
                 local fight = InCombatLockdown() and "en combat" or "hors combat"
-                count(aim.casts, ("sort (%s) : nom %s, sur moi %s"):format(fight, ask(UnitCastingInfo, readable), ask(PlayerIsSpellTarget, readable)))
+                count(aim.casts, ("sort (%s) : nom %s, sur moi %s, cible du sort %s"):format(fight, ask(UnitCastingInfo, readable),
+                    ask(PlayerIsSpellTarget, readable), ask(UnitSpellTargetName, readable)))
+                -- Is their new target known when the cast is told, or only later (0.66.1)?
+                local function onMe() return GL.Safe(UnitIsUnit, readable .. "target", "player") == true and "me cible" or "ne me cible pas" end
+                local before, guid = onMe(), GL.Clean(GL.Safe(UnitGUID, readable), "string")
+                if guid and C_Timer then
+                    C_Timer.After(0.4, function()
+                        if GL.Clean(GL.Safe(UnitGUID, readable), "string") ~= guid then return end
+                        count(aim.casts, ("au départ du sort %s, 0,4 s après %s"):format(before, onMe()))
+                    end)
+                end
             end
         end)
         aim:SetScript("OnUpdate", function(_, delta)
