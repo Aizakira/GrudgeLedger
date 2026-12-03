@@ -29,6 +29,8 @@ local defaults = {
     listSort = "recent", listDetail = "seen", readingScale = 1, compactMode = false, guideSeen = false,
     -- Friends (0.64.0): your fights and calls for help told to your friends who run the addon, and theirs to you.
     friendSharing = true, friendNews = true,
+    -- An enemy player targets you, then casts (0.66.0, Threats.lua).
+    targetAlerts = true,
 }
 local listSorts = { recent = true, name = true, reputation = true, kills = true, deaths = true, encounters = true }
 local listDetails = { seen = true, identity = true, guild = true, pvp = true, notes = true }

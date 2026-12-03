@@ -3,6 +3,19 @@ local GL = GrudgeLedger
 local L = GL.L
 local bar
 local NOT_SENT = "Appel non envoyé : ni guilde ni ami avec l’addon en ligne, ou un appel vient de partir. Réessayez dans un instant."
+-- The horn button, and the button of the alert "targets you" (0.66.0): the guild and the friends are
+-- told of this player, and the chat says who heard it.
+function GL.CallForHelp(identity)
+    local result = {}
+    if identity then GL.Emit("CALL_FOR_HELP", identity, nil, nil, result) end
+    local name = identity and identity.fullName:gsub("|", "||")
+    local friends = result.friends or 0
+    GL.Print(not identity and L("Sélectionnez un joueur.")
+        or result.sent and friends > 0 and L("Guilde et %d amis prévenus : %s."):format(friends, name)
+        or result.sent and L("Guilde prévenue : %s."):format(name)
+        or friends > 0 and L("%d amis prévenus : %s."):format(friends, name)
+        or L(NOT_SENT))
+end
 local function position()
     bar:ClearAllPoints()
     local saved = GL.db.gesturePosition
@@ -48,17 +61,7 @@ GL.On("READY", function()
             if self.dragged then self.dragged = nil return end
             if GL.Safe(IsControlKeyDown) then return end
             if token == "HELP" then
-                local identity = GL.Identity("target")
-                local result = {}
-                if identity then GL.Emit("CALL_FOR_HELP", identity, nil, nil, result) end
-                -- Who heard it (0.64.0): the guild, your friends who run the addon, or both.
-                local name = identity and identity.fullName:gsub("|", "||")
-                local friends = result.friends or 0
-                GL.Print(not identity and L("Sélectionnez un joueur.")
-                    or result.sent and friends > 0 and L("Guilde et %d amis prévenus : %s."):format(friends, name)
-                    or result.sent and L("Guilde prévenue : %s."):format(name)
-                    or friends > 0 and L("%d amis prévenus : %s."):format(friends, name)
-                    or L(NOT_SENT))
+                GL.CallForHelp(GL.Identity("target"))
                 return
             end
             GL.SendGesture(token)

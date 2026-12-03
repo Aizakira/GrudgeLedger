@@ -10,7 +10,7 @@ GL.DevCommands = commands
 -- The alerts' tests by other names: English, and the French with its accents.
 local testAliases = { enemy = "ennemi", warning = "mefiance", watch = "mefiance", ["méfiance"] = "mefiance", friend = "ami",
     bounty = "prime", wanted = "prime", killer = "tueur", sighting = "reperage", ["repérage"] = "reperage", help = "aide",
-    revenge = "revanche", group = "groupe", won = "gagnee", ["gagnée"] = "gagnee", due = "regler", ["régler"] = "regler",
+    targeted = "cible", casting = "sort", cast = "sort", revenge = "revanche", group = "groupe", won = "gagnee", ["gagnée"] = "gagnee", due = "regler", ["régler"] = "regler",
     settled = "compte", paid = "paiement", payment = "paiement",
     all = "tout" }
 local function lower(text) return ((text or ""):gsub("[A-Z]", string.lower)) end
@@ -203,5 +203,63 @@ function commands.amisonde(reason)
     GL.Print(("  Hors ligne ou sur un autre jeu : %d."):format(away))
 end
 
+-- An enemy player targets you, then casts (0.66.0): what this client really says. "/gl vise" starts
+-- counting, "/gl vise" again prints. To measure with a player of the other side (or any player for the
+-- casts), out of combat then in combat. Counts and kinds only, never a name.
+local aim
+local function kind(value)
+    if type(value) == "nil" then return "nil" end
+    return (issecretvalue and issecretvalue(value) and "secret " or "lisible ") .. type(value)
+end
+local function ask(fn, ...)
+    if type(fn) ~= "function" then return "absente" end
+    local ok, value = pcall(fn, ...)
+    return ok and kind(value) or "erreur"
+end
+local function count(list, key) list[key] = (list[key] or 0) + 1 end
+function commands.vise()
+    if not aim then
+        aim = CreateFrame("Frame")
+        aim.elapsed = 0
+        aim:SetScript("OnEvent", function(_, event, unit)
+            local readable = GL.Clean(unit, "string")
+            local token = readable and readable:gsub("%d+", "N") or "unité " .. kind(unit)
+            count(aim.events, event .. " " .. token)
+            if readable and event ~= "UNIT_TARGET" and GL.Safe(UnitIsPlayer, readable) and not GL.Safe(UnitIsUnit, readable, "player") then
+                local fight = InCombatLockdown() and "en combat" or "hors combat"
+                count(aim.casts, ("sort (%s) : nom %s, sur moi %s"):format(fight, ask(UnitCastingInfo, readable), ask(PlayerIsSpellTarget, readable)))
+            end
+        end)
+        aim:SetScript("OnUpdate", function(_, delta)
+            aim.elapsed = aim.elapsed + delta
+            if aim.elapsed < 0.25 then return end
+            aim.elapsed = 0
+            for i = 1, 40 do
+                local unit = "nameplate" .. i
+                if GL.Safe(UnitIsPlayer, unit) and GL.Safe(UnitCanAttack, unit, "player") then
+                    local fight = InCombatLockdown() and "en combat" or "hors combat"
+                    local mine = GL.Safe(UnitIsUnit, unit .. "target", "player") == true and " (me cible)" or ""
+                    count(aim.targets, ("cible (%s) : %s%s"):format(fight, ask(UnitIsUnit, unit .. "target", "player"), mine))
+                end
+            end
+        end)
+        aim:Hide()
+    end
+    if not aim:IsShown() then
+        aim.events, aim.casts, aim.targets = {}, {}, {}
+        for _, event in ipairs({ "UNIT_TARGET", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START" }) do aim:RegisterEvent(event) end
+        aim:Show()
+        local far = GL.Safe(C_CVar and C_CVar.GetCVar or GetCVar, "nameplateMaxDistance")
+        GL.Print(("Mesure lancée (barres de nom visibles jusqu'à : %s). /gl vise pour lire le résultat."):format(tostring(far)))
+        return
+    end
+    aim:UnregisterAllEvents()
+    aim:Hide()
+    GL.Print("Mesure arrêtée :")
+    for _, list in ipairs({ aim.events, aim.targets, aim.casts }) do
+        for key, n in pairs(list) do GL.Print(("  %s : %d"):format(key, n)) end
+    end
+end
+
 -- Listed under the public commands, on this client only.
-GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /glprobe")
+GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /glprobe")

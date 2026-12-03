@@ -1,4 +1,14 @@
-GRUDGE LEDGER · 0.65.1
+GRUDGE LEDGER · 0.66.0
+
+Un ennemi vous cible. Quand un joueur ennemi que vous pouvez voir vous prend pour cible, une alerte le dit, avec son niveau, sa classe, sa guilde et vos morts contre lui. S’il commence à lancer un sort, l’alerte change et affiche le nom du sort quand le jeu le donne. Chaque étape a son propre son, celui que le jeu utilise quand un boss vous vise. Le bouton « Appel à l’aide » prévient votre guilde et vos amis de ce joueur ; hors combat, un clic sur l’alerte le cible.
+
+Une seule annonce de chaque par joueur et par rencontre, trois au plus par demi-minute dans une foule, rien pour un joueur noté ami ni pour celui que vous combattez déjà. À couper dans les réglages, page Alertes : « Un ennemi me cible ».
+
+Ce que le jeu ne permet pas : il faut que la barre de nom du joueur soit visible (ou l’avoir pour cible, en focalisation ou sous la souris), un sort instantané ne s’annonce pas, et l’addon sait que l’ennemi vous cible et lance un sort, pas que ce sort est pour vous.
+
+Redémarrez le jeu après l’installation (nouveau fichier).
+
+Version 0.65.1
 
 Primes : les décisions de l’auteur arrivent même quand il est hors ligne. Le gagnant désigné, le retrait, le renouvellement, la consigne modifiée et la prime qui en remplace une autre vous sont transmis par les autres membres de la guilde à votre connexion. Avant, il fallait être connecté en même temps que l’auteur : un chasseur pouvait poursuivre une prime déjà retirée, et un payeur ignorer qu’il devait de l’or. Si l’auteur dit ensuite autre chose, c’est sa parole qui compte. La réception d’un paiement n’est toujours confirmée que par celui qui l’a reçu.
 

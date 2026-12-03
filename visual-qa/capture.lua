@@ -889,6 +889,8 @@ function QA.capture(name)
         if name == "settings-appearance-markers" then GL.SetSetting("iconSize", 40) end
         if name == "settings-data-experimental" then f.experimental:Click() end
         return f
+    elseif name == "alert-targeted" then GL.Display.TestAlert("cible") return GrudgeLedgerNearbyAlert
+    elseif name == "alert-casting" then GL.Display.TestAlert("sort") return GrudgeLedgerNearbyAlert
     elseif name == "alert-preview" then GL.Display.PreviewAlert("enemy") return GrudgeLedgerAlertPreview
     elseif name == "guide" then GL.ShowGuide() return GrudgeLedgerGuide
     elseif name == "corrections" or name == "correction-voided" or name == "kill-details" or name == "combat-report" then

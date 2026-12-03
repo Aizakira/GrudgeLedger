@@ -2409,9 +2409,18 @@ showSettings = function()
         settingText(p, L("Le repérage utilise les barres de nom compatibles."), 590, 586, 315, 13, theme.inkMuted)
         check("appearance", "compactTooltips", L("Infobulle compacte (Maj pour les détails)"), 626)
         p = f.pages.alerts
-        check("alerts", "friendAlerts", L("Signaler un ami"), 217, 268)
-        check("alerts", "enemyAlerts", L("Signaler une menace"), 251, 268)
-        check("alerts", "sounds", L("Jouer un son"), 285, 268)
+        check("alerts", "friendAlerts", L("Signaler un ami"), 210, 268)
+        check("alerts", "enemyAlerts", L("Signaler une menace"), 237, 268)
+        local targetHelp = "Prévient quand un joueur ennemi vous prend pour cible, puis quand il lance un sort. "
+            .. "Il faut voir sa barre de nom : le jeu ne dit rien d’un joueur plus loin, et un sort instantané ne s’annonce pas."
+        local targeted = check("alerts", "targetAlerts", L("Un ennemi me cible"), 264, 268)
+        targeted:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(L(targetHelp), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        targeted:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        check("alerts", "sounds", L("Jouer un son"), 291, 268)
         check("alerts", "indirectAlerts", L("Signaux indirects de menace"), 318, 268)
         -- Guild watch: receive on by default; sending reveals your zone, so it is opt-in.
         settingText(p, L("Veille de guilde"), 356, 478, 275, 16)

@@ -7,7 +7,7 @@
 ## Notes-deDE: Persönliches Journal für Freunde, Groll, Begegnungen und PvP-Verlauf.
 ## Notes-ptBR: Diário pessoal de amizades, rancores, encontros e histórico JxJ.
 ## Author: Grudge Ledger contributors
-## Version: 0.65.1
+## Version: 0.66.0
 ## OptionalDeps: GrudgeLedgerPortraits
 ## SavedVariables: GrudgeLedgerDB
 ## IconTexture: Interface\AddOns\GrudgeLedger\Media\LedgerBook
@@ -25,6 +25,7 @@ Tags.lua
 ZoneTime.lua
 Tracker.lua
 Display.lua
+Threats.lua
 ChatBadges.lua
 UITheme.lua
 NativePortrait.lua

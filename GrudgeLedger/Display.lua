@@ -210,7 +210,9 @@ local LOOKS = { friend = "Ami", warning = "Mefiance", enemy = "Ennemi", neutral 
 -- handshake and triangle stay the seals of a good group and of a call for help.
 local BADGES = { friend = styles.friend.icon, warning = styles.warning.icon, enemy = styles.enemy.icon, neutral = styles.neutral.icon }
 local SEALS = { revenge = "SceauRevanche", settled = "SceauCompteRegle", group = "SceauBonGroupe", killer = "SceauTueur",
-    bounty = "SceauPrime", help = "BadgeEnnemi" }
+    bounty = "SceauPrime", help = "BadgeEnnemi", targeted = "BadgeEnnemi", casting = "BadgeEnnemi" }
+-- What speaks of a threat whoever the player is to you (owner, 29/11 and 03/12): the enemy's frame and colour.
+local DANGERS = { killer = true, targeted = true, casting = true }
 local EMBLEMS = { gain = "EmblemePrimeGagnee", paid = "EmblemePaiement", due = "EmblemeARegler" }
 local INSIGNIAS = { Alliance = "InsigneAlliance", Horde = "InsigneHorde" }
 -- The kit's colours for the alert's type line, and for the text.
@@ -280,9 +282,9 @@ end
 -- Three rows under the name (guild or source, context, summary): what the alert knows, in order; the
 -- last line may take the rows left below it. The amount strip keeps the last row for itself.
 local ROWS = { 57, 70.5, 83.5 }
-local function layRows(frame, items, strip)
+local function layRows(frame, items, strip, spell)
     local rows = { frame.guild, frame.context, frame.summary }
-    local free = strip and 2 or 3
+    local free = (strip or spell) and 2 or 3
     local n = math.min(#items, free)
     -- Above the strip (from 81) two rows of 12 keep clear of it.
     local tops, step = strip and { 56.5, 68.5, ROWS[3] } or ROWS, strip and 12 or 13
@@ -364,7 +366,7 @@ local function dress(frame, record)
     local person = personOf(frame, record)
     -- A guild killer is a threat whoever they are to you (owner, 29/11): the enemy's frame, the
     -- badge still saying your own relation.
-    local look = gold and "Neutre" or missive and "Missive" or kind == "killer" and "Ennemi" or LOOKS[person]
+    local look = gold and "Neutre" or missive and "Missive" or DANGERS[kind] and "Ennemi" or LOOKS[person]
     frame.kind, frame.look, frame.personRelation, frame.dressed = kind, look, person, look
     for _, piece in ipairs({ frame.border, frame.bg, frame.leather, frame.stripe, frame.iconBacking, frame.icon, frame.divider,
         frame.hint, frame.note }) do shown(piece, false) end
@@ -391,7 +393,7 @@ local function dress(frame, record)
     if event and person ~= "neutral" then
         frame.title:SetText((frame.titleText or "") .. " · " .. L(styles[person].label))
     end
-    local tone = gold and "neutral" or (kind == "help" or kind == "killer") and "enemy" or person
+    local tone = gold and "neutral" or (kind == "help" or DANGERS[kind]) and "enemy" or person
     frame.title:SetTextColor(unpack(TYPE_COLORS[tone]))
     frame.name:SetTextColor(0.933, 0.863, 0.702)
     if frame.banner then frame.name:SetText(frame.banner.name or "")
@@ -407,7 +409,13 @@ local function dress(frame, record)
         local amount = frame.banner and GL.Clean(frame.banner.amount, "number")
         strip = gold and amount and amount > 0 and money(amount) or nil
     end
-    layRows(frame, items, strip)
+    -- The spell an enemy casts: the game may forbid the addon to read its name, never to show it.
+    -- It is only handed over to a line of its own, which nothing measures nor reads back.
+    local spell = frame.banner and frame.banner.spell
+    local spelled = type(spell) ~= "nil" and pcall(frame.spell.SetFormattedText, frame.spell, L("Sort : %s"), spell)
+    if not spelled then frame.spell:SetText("") end
+    shown(frame.spell, spelled)
+    layRows(frame, items, strip, spelled)
     shown(frame.strip, strip ~= nil)
     frame.fullNote = joined("\n", table.concat(items, "\n"), strip)
     -- The buttons: the sheet for a player, the errand of the alert; the close cross on every one.
@@ -754,9 +762,12 @@ local function makeToast(preview)
     frame.guild = textLine("GameFontHighlightSmall", 135, 57, 309, 13, 1, 0.804, 0.741, 0.627)
     frame.context = textLine("GameFontHighlightSmall", 135, 70.5, 309, 13, 1, 0.824, 0.769, 0.675)
     frame.summary = textLine("GameFontHighlight", 135, 83.5, 309, 13, 1, 0.933, 0.851, 0.651)
+    -- Its own line, in the place of the summary: see dress.
+    frame.spell = textLine("GameFontHighlight", 135, 83.5, 309, 13, 1, 1, 0.941, 0.749)
     frame.guild:Hide()
     frame.context:Hide()
     frame.summary:Hide()
+    frame.spell:Hide()
     -- The type, the name and the lines in the book's fonts, the name fitted to its width.
     local theme = GL.UITheme
     if theme and theme.journalFont then
@@ -1026,6 +1037,9 @@ local function alertSound(relation)
     if relation == "killer" then
         return sounds.PVP_THROUGH_QUEUE or sounds.RAID_BOSS_EMOTE_WARNING or sounds.ALARM_CLOCK_WARNING_3 or sounds.RAID_WARNING
     end
+    -- The game's own sounds for "a boss targets you" and for what a boss announces (owner, 03/12).
+    if relation == "targeted" then return sounds.UI_RAID_BOSS_WHISPER_WARNING or sounds.RAID_BOSS_EMOTE_WARNING or sounds.RAID_WARNING end
+    if relation == "casting" then return sounds.RAID_BOSS_EMOTE_WARNING or sounds.ALARM_CLOCK_WARNING_3 or sounds.RAID_WARNING end
     if relation == "story" then return sounds.UI_QUEST_ROLLING_FORWARD_01 or sounds.IG_QUEST_LIST_COMPLETE or sounds.IG_QUEST_LOG_OPEN end
     return sounds.RAID_WARNING
 end
@@ -1079,6 +1093,12 @@ alert = function(identity, unit)
     local key = record.key .. ":" .. relation .. ":" .. source .. ":" .. (guildKey or "") .. (groupGuild and ":group" or "")
     if relation ~= "friend" and lastAlert[key] and now - lastAlert[key] < (settings.alertCooldown or 180) then GL.Trace("cooldown", identity, unit) return end
     validateToast()
+    -- "Targets you" is not replaced by "is nearby"; of the same player, it has been told.
+    if toast and toast:IsShown() and toast.banner and toast.banner.danger then
+        if toast.key == record.key and not bounty then lastAlert[key] = now end
+        GL.Trace("priority", identity, unit)
+        return
+    end
     -- Guild crowds must not displace an equally serious personal/PvP warning.
     if toast and toast:IsShown() and not toast.signal and (styles[toast.relation].priority > style.priority
         or (groupGuild and relation ~= "friend" and not toast.guildBurst and styles[toast.relation].priority == style.priority)) then GL.Trace("priority", identity, unit) return end
@@ -1199,27 +1219,27 @@ local waitingBanners = {}
 -- the journal does not hold.
 local function banner(key, relation, title, name, note, hint, onClick, accent, action, faction, extra)
     if GL.IsPvPInstance() then return end
-    if toast and toast:IsShown() and toast.banner and toast.key ~= key and GL.Now() < (toast.expires or 0) then
-        if #waitingBanners < 5 then
-            waitingBanners[#waitingBanners + 1] = { key, relation, title, name, note, hint, onClick, accent, action, faction, extra }
-        end
+    local args = { key, relation, title, name, note, hint, onClick, accent, action, faction, extra }
+    extra = type(extra) == "table" and extra or {}
+    if toast and toast:IsShown() and toast.banner and not extra.danger and (toast.key ~= key or toast.banner.danger)
+        and GL.Now() < (toast.expires or 0) then
+        if #waitingBanners < 5 then waitingBanners[#waitingBanners + 1] = args end
         return toast
     end
     if previewToast and previewToast:IsShown() then previewToast:Hide() end
     local frame = makeToast()
     -- It may replace an alert whose click targeted a player: that click is this banner's now (0.64.2).
     GL.DisarmAlertTarget()
-    extra = type(extra) == "table" and extra or {}
     frame.key, frame.relation, frame.source, frame.expires = key, relation, "banner", GL.Now() + 8
-    frame.person = extra.person
+    frame.person, frame.unit = extra.person, extra.unit
     frame.guildKey, frame.guildBurst, frame.signal, frame.signalAt, frame.sighting = nil, nil, nil, nil, nil
     frame.bounty, frame.bountyIdentity = nil, nil
     frame.banner = { title = title, name = name, note = note, onClick = onClick, action = action, faction = faction,
-        amount = extra.amount, kind = extra.kind }
+        amount = extra.amount, kind = extra.kind, danger = extra.danger, spell = extra.spell, args = args }
     frame.targetName, frame.targetGUID = nil, nil
     frame.hint:SetText(hint or L("Clic : fiche  •  clic droit : fermer"))
     styleToast(frame, styles[relation], accent)
-    refreshToastText(frame)
+    refreshToastText(frame, extra.record)
     frame:Show()
     return frame
 end
@@ -1234,6 +1254,38 @@ GL.On("REVENGE", function(record, before, after)
     if sound and GL.Settings().sounds then GL.Safe(PlaySound, sound, "Master") end
 end)
 GL.ShowStoryBanner = banner
+-- An enemy player targets you ("targeted"), or targets you and casts ("casting"): Threats.lua says when.
+-- The cast updates the same player's alert in place. Another player's waits two seconds, so each can
+-- be read; a story told less than four seconds ago comes back afterwards. False when it must wait.
+function D.DangerAlert(kind, identity, unit, spell)
+    if GL.IsPvPInstance() then return false end
+    local now = GL.Now()
+    local current = toast and toast:IsShown() and toast.banner
+    if current and current.danger then
+        if toast.key ~= identity.key and toast.expires - now > 4 then return false end
+    elseif current and toast.expires - now > 4 and #waitingBanners < 5 then
+        table.insert(waitingBanners, 1, current.args)
+    end
+    local record = GL.Get(identity)
+    local who = identity.fullName or identity.name or L("Joueur connu")
+    local deaths = record and type(record.pvp) == "table" and GL.Clean(record.pvp.deaths, "number") or 0
+    -- Who it is at a glance: level and class; then, if they killed you before, how often.
+    local about = joined("   ", joined(" · ", identity.level and identity.level > 0 and L("Niveau %d"):format(identity.level) or nil,
+        identity.className), deaths > 0 and L("Vos morts : %d"):format(deaths) or nil)
+    local frame = banner(identity.key, "enemy", kind == "casting" and L("Vous cible et lance un sort") or L("Vous prend pour cible"),
+        who, about or "", L("Clic : fiche  •  clic droit : fermer"), function()
+            if GL.OpenPlayerDossier then GL.OpenPlayerDossier(identity.guid, nil, who) end
+        end, nil, GL.CallForHelp and { label = L("Appel à l’aide"), run = function() GL.CallForHelp(identity) end } or nil,
+        identity.faction, { kind = kind, danger = true, spell = spell, unit = unit, person = GL.Relation(record or identity),
+            record = { guid = identity.guid, guild = identity.guild or record and record.guild, faction = identity.faction,
+                fullName = who } })
+    frame.expires = now + 6
+    frame.targetName, frame.targetGUID = who, identity.guid
+    armTarget(frame)
+    local sound = alertSound(kind)
+    if sound and GL.Settings().sounds then GL.Safe(PlaySound, sound, "Master") end
+    return true
+end
 -- A player who killed a member of the guild (guild vision, GuildMap.lua): a banner of its own and
 -- a sound of its own, even when this player is not in your journal. Your own enemies keep your
 -- own alert.
@@ -1371,7 +1423,7 @@ GL.On("GUILD_SIGHTING", guildSighting)
 -- about a player use the preview's frame (the same frame, never checked against the journal); the
 -- banners, the real one.
 D.TestKinds = { "ennemi", "mefiance", "ami", "prime", "tueur", "reperage", "aide", "signal", "revanche", "compte",
-    "groupe", "gagnee", "paiement", "regler" }
+    "groupe", "gagnee", "paiement", "regler", "cible", "sort" }
 local ENEMY, FRIEND, MEMBER = "Bastian Griseforge", "Célestine Longuebrise", "Thalya"
 local function sides()
     local mine = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string") == "Horde" and "Horde" or "Alliance"
@@ -1457,6 +1509,20 @@ local tests = {
             L("La guilde vous doit %s. Le courrier arrivera dans votre boîte aux lettres."):format(gold(500000)),
             L("Clic : la prime  •  clic droit : fermer"), nil, "wanted", nil, select(2, sides()), { amount = 500000 })
         return "bounty"
+    end,
+    cible = function()
+        banner("test:targeted", "enemy", L("Vous prend pour cible"), ENEMY, L("Niveau %d"):format(60) .. "   " .. L("Vos morts : %d"):format(3),
+            nil, nil, nil, { label = L("Appel à l’aide"), run = function() GL.Print(L("Test : rien n’a été ouvert.")) end }, select(2, sides()),
+            { kind = "targeted", danger = true, person = "neutral" })
+        return "targeted"
+    end,
+    -- A real spell's name, as the game writes it (Fireball).
+    sort = function()
+        banner("test:casting", "enemy", L("Vous cible et lance un sort"), ENEMY, L("Niveau %d"):format(60) .. "   " .. L("Vos morts : %d"):format(3),
+            nil, nil, nil, { label = L("Appel à l’aide"), run = function() GL.Print(L("Test : rien n’a été ouvert.")) end }, select(2, sides()),
+            { kind = "casting", danger = true, person = "neutral",
+                spell = GL.Safe(C_Spell and C_Spell.GetSpellName or GetSpellInfo, 133) or "Fireball" })
+        return "casting"
     end,
     regler = function()
         banner("test:due", "warning", L("Prime à régler"), ENEMY,

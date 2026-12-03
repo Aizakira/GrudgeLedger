@@ -47,6 +47,7 @@ function methods:GetFrameLevel() return self.level or 1 end
 function methods:SetFrameLevel(value) self.level = value end
 function methods:SetScript(event, fn) self.scripts[event] = fn end
 function methods:GetScript(event) return self.scripts[event] end
+function methods:SetFormattedText(text, ...) self:SetText(text:format(...)) end
 function methods:SetText(text)
     self.text = tostring(text or "")
     if self.fontString then self.fontString:SetText(self.text) end
