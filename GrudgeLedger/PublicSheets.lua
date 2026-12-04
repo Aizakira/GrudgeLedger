@@ -203,7 +203,7 @@ function GL.LoadPublicSheets()
     local region = GL.ArmoryRegion()
     if not region then return end
     local start = GL.Safe(debugprofilestop)
-    GL.Safe(C_AddOns and C_AddOns.LoadAddOn or LoadAddOn, "GrudgeLedgerData_" .. region:upper())
+    GL.Safe(C_AddOns and C_AddOns.LoadAddOn, "GrudgeLedgerData_" .. region:upper())
     loading = start and (GL.Safe(debugprofilestop) or start) - start
     local found = GrudgeLedgerPublicData
     if type(found) ~= "table" or found.format ~= 1 or found.region ~= region or GL.Now() - found.made > KEEP then
