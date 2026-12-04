@@ -83,6 +83,18 @@ with TemporaryDirectory() as tmp, patch.object(portraits, "fetch", side_effect=f
     assert portraits.lua(guid) + ']="native"' in (folder / "Portraits.lua").read_text()
     assert native.read_bytes() == before
 
+    # Blizzard's longer address (04/12: 12 killers refused): same check, on the last number.
+    longer = url.replace("/42/42-", "/6001/42/42-")
+    with patch.dict(character, {"avatar": {"url": longer}}):
+        assert portraits.character_profile("eu", "Test Keeper", guid)["characterHex"] == "2a"
+    for wrong in (longer.replace("42-avatar", "43-avatar"), longer.replace("/6001/", "/6001/7/"), longer.replace("/6001/", "/x/")):
+        with patch.dict(character, {"avatar": {"url": wrong}}):
+            try:
+                portraits.character_profile("eu", "Test Keeper", guid)
+            except ValueError:
+                continue
+        raise AssertionError(wrong)
+    requests.reset_mock()
     for field, invalid in (("region", "us"), ("surname", "Other"), ("avatar", {"url": url.replace("42-avatar", "43-avatar")}),
                            ("avatar", {"url": "https://render.worldofwarcraft.com/raceicon.png"})):
         with patch.dict(character, {field: invalid}):
