@@ -1,4 +1,10 @@
-GRUDGE LEDGER · 0.67.0
+GRUDGE LEDGER · 0.68.0
+
+L’équipement, les talents et les caractéristiques de vos ennemis, livrés avec l’addon. Le jeu refuse de les montrer et un addon n’a pas accès à internet : un dossier GrudgeLedgerData_EU est donc installé à côté de Grudge Ledger, avec les fiches publiques de l’Armurerie des joueurs d’Europe qui ont le plus de victoires honorables. Il n’y a rien à lancer. Ouvrez la fiche d’un joueur : s’il en fait partie, tout y est, avec la date du relevé. La silhouette de sa fiche porte ce qu’on voit de lui en jeu, transmogrification comprise.
+
+Ces fiches viennent de l’API officielle de Blizzard. Une fiche est montrée trente jours au plus après sa lecture : chaque version en apporte de nouvelles. Elles ne sont ni écrites dans votre carnet ni envoyées à votre guilde. Un joueur qui n’en fait pas partie s’affiche comme avant. Seule l’Europe est couverte pour l’instant.
+
+Version 0.67.0
 
 Les tueurs de la guilde, connus de toute la guilde. Dès qu’un joueur tue un membre, sa fiche est partagée sans avis de recherche ni fiche de guilde à créer : race, classe, niveau, guilde, l’avis de ceux qui l’ont combattu et leurs derniers combats contre lui, plus l’équipement, les talents et les statistiques quand un membre les possède. L’affiche prend sa tête et sa tenue dès que la fiche arrive.
 

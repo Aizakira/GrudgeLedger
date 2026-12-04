@@ -1,14 +1,24 @@
-"""Build a checked ZIP from the selected repository's committed addon files."""
+"""Build a checked ZIP from the selected repository's committed addon files.
+
+Usage: python tools/package_addon.py [repository] [--data folder]
+--data: where tools/pack_players.py wrote GrudgeLedgerData_<region>, added next to the addon. Without it, the
+addon is complete but comes without public sheets.
+"""
+import argparse
 from pathlib import Path
 import re
 import stat
 import subprocess
-import sys
+import time
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
-repo = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("repository", nargs="?", default=".")
+parser.add_argument("--data", type=Path)
+args = parser.parse_args()
+repo = Path(args.repository)
 commit = subprocess.check_output(
     ["git", "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"], text=True
 ).strip()
@@ -46,6 +56,26 @@ with TemporaryDirectory(dir=dist) as temp:
         for required in ["LICENSE", "CREDITS.txt", *entries]:
             if f"GrudgeLedger/{required}" not in files:
                 raise ValueError(f"Missing or empty addon file: {required}")
+    sheets = sorted(args.data.glob("GrudgeLedgerData_*")) if args.data else []
+    if args.data and not sheets:
+        raise ValueError(f"No GrudgeLedgerData_<region> folder in {args.data}")
+    with ZipFile(archive, "a", ZIP_DEFLATED) as package:
+        for folder in sheets:
+            name = folder.name
+            if not re.fullmatch(r"GrudgeLedgerData_(?:EU|US|KR|TW)", name) or {p.name for p in folder.iterdir()} != {"Data.lua", f"{name}.toc"}:
+                raise ValueError(f"Unexpected data folder: {name}")
+            if f"## Version: {versions[0]}" not in (folder / f"{name}.toc").read_text(encoding="utf-8").splitlines():
+                raise ValueError(f"{name} was not packed for version {versions[0]}")
+            body = (folder / "Data.lua").read_text(encoding="utf-8")
+            made = int(re.search(r"^format = 1, .*?made = (\d+)", body, re.M)[1])
+            # Sheets live thirty days after their reading: a version starts with fresh ones.
+            if not 0 <= time.time() - made < 3 * 86400:
+                raise ValueError(f"{name} was not packed in the last three days: run tools/pack_players.py again")
+            for file in (f"{name}.toc", "Data.lua"):
+                entry = ZipInfo(f"{name}/{file}", time.gmtime(made)[:6])
+                entry.compress_type, entry.external_attr = ZIP_DEFLATED, 0o644 << 16
+                package.writestr(entry, (folder / file).read_bytes())
+                files.add(entry.filename)
     target = dist / f"GrudgeLedger-{versions[0]}.zip"
     archive.replace(target)
 print(f"Verified {target} ({len(files)} files, commit {commit})")

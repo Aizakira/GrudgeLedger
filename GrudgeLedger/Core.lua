@@ -2649,13 +2649,20 @@ local function localArmoryProfile(record, remember)
     end
     return imported
 end
-function GL.ArmoryProfile(record, remember, localOnly)
+-- The sheets that came with the addon register here: fn(record, own profile or nil) returns the one to show.
+local packagedSheet
+function GL.SetPackagedSheets(fn) packagedSheet=fn end
+-- kept: "own" is only what this client read itself, "shared" adds the guild's sheets. Both leave out the
+-- sheets that came with the addon (PublicSheets.lua), never saved nor sent. Without it: everything.
+function GL.ArmoryProfile(record, remember, kept)
     local profile=localArmoryProfile(record,remember)
-    if record and not localOnly and GL.SharedDossiers then return GL.SharedDossiers.Merge(record,profile) end
+    if not record or kept=="own" then return profile end
+    if not kept and packagedSheet then profile=packagedSheet(record,profile) end
+    if GL.SharedDossiers then return GL.SharedDossiers.Merge(record,profile) end
     return profile
 end
-function GL.ArmoryItem(record,slot)
-    local profile=GL.ArmoryProfile(record)
+function GL.ArmoryItem(record,slot,kept)
+    local profile=GL.ArmoryProfile(record,false,kept)
     local item=profile and profile.gear and profile.gear[slot]
     if type(item)=="table" then return item end
     return item and GrudgeLedgerArmory and GrudgeLedgerArmory.items and GrudgeLedgerArmory.items[item]

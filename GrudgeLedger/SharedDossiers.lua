@@ -325,7 +325,7 @@ end
 local raceIDs={Human=1,Orc=2,Dwarf=3,NightElf=4,Scourge=5,Tauren=6,Gnome=7,Troll=8}
 local function localFields(target,name)
     local record=GL.Get("guid:"..target) or {guid=target,fullName=name}
-    local p=GL.ArmoryProfile(record,false,true) or {}
+    local p=GL.ArmoryProfile(record,false,"own") or {}
     local me=GL.Safe(UnitGUID,"player")
     local fields={}
     for key in pairs(schema) do

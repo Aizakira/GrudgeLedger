@@ -206,7 +206,7 @@ local function animatedHead(row, record, unit, refreshUnit)
         if gear and (gear[index] or not inspection.partialGear) then return gear[index] end
         local item = GL.ArmoryItem(record, slot)
         if not item and slot == "shoulder" then item = GL.ArmoryItem(record, "shoulders") end
-        return type(item) == "table" and (item.ref or (item.id and ("item:" .. item.id))) or nil
+        return type(item) == "table" and (item.look or item.ref or (item.id and ("item:" .. item.id))) or nil
     end
     local head, shoulders = piece("head", 1), piece("shoulder", 3)
     local model = row.headshot

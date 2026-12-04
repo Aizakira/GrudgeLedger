@@ -42,6 +42,12 @@ Open the cog or use `/gl settings` to set the font, text size and spacing. The f
 
 The index opens with the most recent interaction first. A new encounter, fight, gesture, trade or note can move a contact up. Submitting a search restores the preferred result order. Clearing it returns the index to chronological order.
 
+### Gear, talents and statistics of enemies
+
+The game never lets an addon inspect a player of the other side, and an addon cannot reach the internet. So the sheets come with the addon: the folder `GrudgeLedgerData_EU` holds the public Armory sheets of the players with the most honorable kills, read from Blizzard's official API shortly before each version. There is nothing to install and nothing to run. Open the sheet of a player you met: if they are in it, their gear, talents and statistics are there, with the date of the reading. A player who is not in it shows as before. A sheet is shown for thirty days at most, so keep the addon up to date. See [PRIVACY.md](PRIVACY.md).
+
+`tools/pack_players.py` writes this folder, and `tools/package_addon.py --data` adds it to the ZIP. A copy taken from this repository has no sheets.
+
 ### Keeping portraits when players leave view
 
 The companion also accepts full-name contacts added from chat. It verifies their full name, region and individual Armory identity. Journal contacts retain their latest usable equipment, talents and character stats across sessions. In watch mode, save the new contact with `/reload` or logout. Once the import finishes, reload the interface to display it. A recent valid profile is reused for seven days.

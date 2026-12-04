@@ -271,7 +271,6 @@ function commands.vise()
     end
 end
 
--- Listed under the public commands, on this client only.
 -- The guild's enemies' faces (0.66.2): what this client knows of killers you may never have met. The
 -- rank of the poster and the game's words, never a name. The game may have to ask its server: the same
 -- question again ten seconds later, by itself (04/12: the first answer alone said nothing).
@@ -387,4 +386,35 @@ watcher:SetScript("OnEvent", function()
         enemyDone = found > 0 or enemyTries >= 3
     end)
 end)
-GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /gl visages, /gl tenue, /glprobe")
+-- The sheets that come with the addon (0.68.0): loaded, how heavy, and how many of the players of this book
+-- they cover. Numbers only.
+function commands.armurerie()
+    local count, made, loading = GL.PublicSheetsInfo()
+    local region = GL.ArmoryRegion()
+    local folder = "GrudgeLedgerData_" .. (region or "?"):upper()
+    if not count then
+        local _, reason = GL.Safe(C_AddOns and C_AddOns.IsAddOnLoadable, folder)
+        GL.Print(("Armurerie : %s n’est pas chargé (%s)."):format(folder, tostring(reason or "sans raison donnée")))
+        return
+    end
+    GL.Safe(UpdateAddOnMemoryUsage)
+    local memory = GL.Clean(GL.Safe(GetAddOnMemoryUsage, folder), "number")
+    GL.Print(("Armurerie : %d fiches du %s, %s Ko, chargées en %s ms."):format(count, GL.Safe(date, "%d/%m/%Y", made) or "?",
+        memory and ("%.0f"):format(memory) or "?", loading and ("%.0f"):format(loading) or "?"))
+    local mine, players, found, fighters, known = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string"), 0, 0, 0, 0
+    local clock = debugprofilestop
+    local start = GL.Safe(clock)
+    for _, record in pairs(GL.db.players) do
+        if record.guid and record.faction and record.faction ~= mine then
+            local sheet = GL.PublicSheet(record)
+            local fought = record.pvp and ((record.pvp.deaths or 0) > 0 or (record.pvp.kills or 0) > 0)
+            players, found = players + 1, found + (sheet and 1 or 0)
+            if fought then fighters, known = fighters + 1, known + (sheet and 1 or 0) end
+        end
+    end
+    local spent = start and GL.Safe(clock)
+    GL.Print(("Ennemis de ce carnet : %d, dont %d avec une fiche ; ceux que vous avez combattus : %d, dont %d avec une fiche (%s ms pour tous)."):format(
+        players, found, fighters, known, spent and ("%.1f"):format(spent - start) or "?"))
+end
+-- Listed under the public commands, on this client only.
+GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /gl visages, /gl tenue, /gl armurerie, /glprobe")
