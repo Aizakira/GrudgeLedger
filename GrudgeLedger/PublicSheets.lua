@@ -48,7 +48,8 @@ local function pieceAt(index)
         number(data.pieces, at + 6, 2), number(data.pieces, at + 8, 2)
     local bonuses = bonus > 0 and data.bonuses[bonus] or ""
     local count = bonuses == "" and "" or select(2, bonuses:gsub(":", ":")) + 1
-    local ref = ("item:%d:%s:::::::::%s:%s:%s"):format(id, enchant > 0 and enchant or "", context > 0 and context or "", count, bonuses)
+    -- The game's link: item, enchantment, nine fields left empty, context, number of bonuses, bonuses.
+    local ref = ("item:%d:%s:" .. (":"):rep(9) .. "%s:%s:%s"):format(id, enchant > 0 and enchant or "", context > 0 and context or "", count, bonuses)
     return setmetatable({ id = id, ref = (ref:gsub(":+$", "")) }, item)
 end
 

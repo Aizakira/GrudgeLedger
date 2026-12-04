@@ -50,8 +50,16 @@ for name, value in pairs({ HEALTH = 3535, MANA = 5838, ARMOR = 929, BONUSARMOR =
     assert(math.abs((p.stats[name] or -1) - value) < 0.011, name .. " " .. tostring(p.stats[name]))
 end
 assert(p.stats.ENERGY == nil and p.stats.PARRY == nil)
-assert(p.gear.head.id == 226935 and p.gear.head.ref == "item:226935:2544:::::::::11", p.gear.head.ref)
-assert(p.gear.neck.ref == "item:22403" and p.gear.wrist.ref == "item:11764::::::::::1:2:12975:13899", p.gear.wrist.ref)
+-- The fields of a game link by their place: 1 item, 2 enchantment, 12 context, 13 number of bonuses, then them.
+local function fields(ref)
+    local list = {}
+    for value in (ref:sub(6) .. ":"):gmatch("([^:]*):") do list[#list + 1] = value end
+    return list
+end
+local head, wrist = fields(p.gear.head.ref), fields(p.gear.wrist.ref)
+assert(p.gear.head.id == 226935 and head[1] == "226935" and head[2] == "2544" and head[12] == "11" and #head == 12, p.gear.head.ref)
+assert(wrist[2] == "" and wrist[12] == "1" and wrist[13] == "2" and wrist[14] == "12975" and wrist[15] == "13899" and #wrist == 15, p.gear.wrist.ref)
+assert(p.gear.neck.ref == "item:22403")
 assert(p.gear.head.look == "item:134110" and p.gear.weapon.look == "item:19019" and p.gear.neck.look == nil)
 assert(p.gear.leftfinger.id == 17045 and p.gear.rightfinger == nil and p.gear.weapon.ref == "item:276632:8217")
 assert(p.gear.head.icon == 226940 and p.gear.head.name == nil and p.gear.head.quality == nil)
@@ -117,11 +125,11 @@ assert(text(f, "Armurerie Blizzard, relevé du "), "the source is named")
 local view
 for _, frame in pairs(f.equipment) do if type(frame) == "table" and rawget(frame, "buttons") then view = frame end end
 view = view or f.equipment
-local head = view.buttons[1]
-assert(head.item.id == 226935 and head.title:GetText() == "—", tostring(head.title:GetText()))
+local first = view.buttons[1]
+assert(first.item.id == 226935 and first.title:GetText() == "—", tostring(first.title:GetText()))
 cached = true
 view.scripts.OnEvent(view, "ITEM_DATA_LOAD_RESULT", 226935, true)
-assert(head.title:GetText() == "Objet 226935" and view.buttons[2].title:GetText() == "—", "a name arrives with its item")
+assert(first.title:GetText() == "Objet 226935" and view.buttons[2].title:GetText() == "—", "a name arrives with its item")
 f.tabs.talents.scripts.OnClick(f.tabs.talents)
 assert(text(f, "8 pts"), "the first tree")
 
