@@ -275,23 +275,42 @@ end
 -- The guild's enemies' faces (0.66.2): what this client knows of killers you may never have met. The
 -- rank of the poster and the game's words, never a name. The game may have to ask its server: the same
 -- question again ten seconds later, by itself (04/12: the first answer alone said nothing).
+-- Then the whole list in four figures (04/12): the Armory needs the first name and the surname, so a
+-- killer told by the first name alone is never looked up, unless the game gives the whole name.
+local function wholeName(name) return type(name) == "string" and select(2, GL.SplitName(name)) ~= nil end
 local function tellFaces(list, when)
     GL.Print(("Ennemis de la guilde, 30 jours : %d (%s)"):format(#list, when))
-    for i = 1, math.min(8, #list) do
+    local n = { face = 0, armory = 0, short = 0, given = 0, waiting = 0 }
+    for i = 1, #list do
         local target = list[i].target
         if not target then
-            GL.Print(("  %d : nom seul, sans identifiant"):format(i))
+            if i <= 8 then GL.Print(("  %d : nom seul, sans identifiant"):format(i)) end
         else
-            local ok, _, class, _, race, sex = pcall(GetPlayerInfoByGUID, target)
+            local ok, _, class, _, race, sex, name = pcall(GetPlayerInfoByGUID, target)
+            name = ok and GL.Clean(name, "string") or nil
             local record = GL.Get("guid:" .. target)
             local facts = GL.PlayerFacts(target)
+            local known = record and record.fullName or list[i].name
             local profile = GL.ArmoryProfile and GL.ArmoryProfile(record or { guid = target, key = "guid:" .. target, name = list[i].name })
+            local sheet = profile and (next(profile.gear or {}) or next(profile.stats or {})) and true or false
             local display = GL.MannequinDisplay(record or facts or {}, profile and profile.identity)
-            GL.Print(("  %d : %s, jeu : %s %s %s, Armurerie : %s, visage : %s"):format(i, record and "dans le carnet" or "jamais vu",
-                tostring(ok and GL.Clean(class)), tostring(ok and GL.Clean(race)), tostring(ok and GL.Clean(sex)),
-                profile and "oui" or "non", display and "oui" or "non"))
+            if display then n.face = n.face + 1 end
+            if sheet then n.armory = n.armory + 1
+            elseif wholeName(known) then n.waiting = n.waiting + 1
+            else
+                n.short = n.short + 1
+                if wholeName(name) then n.given = n.given + 1 end
+            end
+            if i <= 8 then
+                GL.Print(("  %d : %s, jeu : %s %s %s, équipement ou stats : %s, visage : %s, nom : %s"):format(i,
+                    record and "dans le carnet" or "jamais vu",
+                    tostring(ok and GL.Clean(class)), tostring(ok and GL.Clean(race)), tostring(ok and GL.Clean(sex)),
+                    sheet and "oui" or "non", display and "oui" or "non", wholeName(known) and "complet" or "prénom seul"))
+            end
         end
     end
+    GL.Print(("Bilan : %d visages, %d fiches d’équipement, %d en attente de l’Armurerie, %d au prénom seul (dont %d complétés par le jeu)."):format(
+        n.face, n.armory, n.waiting, n.short, n.given))
 end
 function commands.visages()
     local R = GL.RelationsPages

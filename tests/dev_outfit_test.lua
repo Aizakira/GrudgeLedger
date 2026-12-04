@@ -52,8 +52,10 @@ local class
 GetPlayerInfoByGUID = function() if class then return "Mage", class, "Orc", "Orc", 2, "Bastian", "" end end
 GL.RelationsPages.GuildEnemies = function() return { { target = "Player-1-0000000A", name = "Bastian Griseforge" }, { name = "Ulric" } } end
 GL.DevCommands.visages()
-assert(printed[#printed - 1] == "  1 : jamais vu, jeu : nil nil nil, Armurerie : non, visage : non", printed[#printed - 1])
+local function said(text) for _, line in ipairs(printed) do if line == text then return true end end end
+assert(said("  1 : jamais vu, jeu : nil nil nil, équipement ou stats : non, visage : non, nom : complet"), printed[#printed - 2])
 class = "MAGE"
 run()
-assert(printed[#printed - 1] == "  1 : jamais vu, jeu : MAGE Orc 2, Armurerie : non, visage : oui", printed[#printed - 1])
+assert(said("  1 : jamais vu, jeu : MAGE Orc 2, équipement ou stats : non, visage : oui, nom : complet"), printed[#printed - 2])
+assert(last():find("1 visages, 0 fiches d’équipement, 1 en attente de l’Armurerie, 0 au prénom seul", 1, true), last())
 print("PASS developers' outfit measure: the first enemy by itself, never an ally, told again")
