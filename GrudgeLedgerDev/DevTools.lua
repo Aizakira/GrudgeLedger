@@ -272,4 +272,23 @@ function commands.vise()
 end
 
 -- Listed under the public commands, on this client only.
-GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /glprobe")
+-- The guild's enemies' faces (0.66.2): what this client knows of killers you may never have met. The
+-- rank of the poster and the game's words, never a name. Once, then again a few seconds later.
+function commands.visages()
+    local R = GL.RelationsPages
+    local list = R and R.GuildEnemies and R.GuildEnemies(30 * 86400) or {}
+    GL.Print(("Ennemis de la guilde, 30 jours : %d"):format(#list))
+    for i = 1, math.min(8, #list) do
+        local target = list[i].target
+        if not target then
+            GL.Print(("  %d : nom seul, sans identifiant"):format(i))
+        else
+            local ok, _, class, _, race, sex = pcall(GetPlayerInfoByGUID, target)
+            local facts = GL.PlayerFacts(target)
+            GL.Print(("  %d : %s, jeu : %s %s %s, modèle : %s"):format(i, GL.Get("guid:" .. target) and "dans le carnet" or "jamais vu",
+                tostring(ok and GL.Clean(class)), tostring(ok and GL.Clean(race)), tostring(ok and GL.Clean(sex)),
+                tostring(facts and GL.MannequinDisplay(facts) or "aucun")))
+        end
+    end
+end
+GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /gl visages, /glprobe")

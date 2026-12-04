@@ -3780,6 +3780,8 @@ local function enemyRecord(page, enemy)
         stranger = { key = enemy.key, guid = enemy.target, name = enemy.name, fullName = enemy.name, race = enemy.race, class = enemy.class }
         page.strangers[enemy.key] = stranger
     end
+    -- The identifier may come after the name, from another member's report or a bounty.
+    stranger.guid = enemy.target or stranger.guid
     return stranger
 end
 local function paintPortrait(page, p, enemy, side)

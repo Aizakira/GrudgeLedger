@@ -670,6 +670,38 @@ local function factsFromGUID(guid)
     return { className = GL.Clean(className), class = GL.Clean(class), raceName = GL.Clean(raceName),
         race = GL.Clean(race), sex = GL.Clean(sex) }
 end
+-- The same for a player only the guild met (owner, 04/12: the guild's enemies without a face). The
+-- guild says who, never what they look like. The game may have to ask its server first: asked again
+-- after 1, 3 and 7 seconds, then at the next look a minute later. PLAYER_FACTS when an answer came late.
+local playerFacts, factsAsked = {}, {}
+local FACTS_AGAIN = { 1, 2, 4 }
+function GL.PlayerFacts(guid)
+    guid = GL.Clean(guid, "string")
+    if not guid or not guid:match("^Player%-%w+%-%w+$") or type(GetPlayerInfoByGUID) ~= "function" then return nil end
+    if playerFacts[guid] then return playerFacts[guid] end
+    local now = GL.Now()
+    if factsAsked[guid] and now - factsAsked[guid] < 60 and now >= factsAsked[guid] then return nil end
+    factsAsked[guid] = now
+    local function ask()
+        local found = factsFromGUID(guid)
+        if not found then return nil end
+        found.class, found.className = cleanName(found.class), cleanName(found.className)
+        found.race, found.raceName = cleanName(found.race), cleanName(found.raceName)
+        if found.sex ~= 2 and found.sex ~= 3 then found.sex = nil end
+        found.faction = raceFaction[found.race]
+        playerFacts[guid] = found
+        return found
+    end
+    local function again(try)
+        if not FACTS_AGAIN[try] or not (C_Timer and C_Timer.After) then return end
+        C_Timer.After(FACTS_AGAIN[try], function()
+            if ask() then GL.Emit("PLAYER_FACTS", guid) else again(try + 1) end
+        end)
+    end
+    local found = ask()
+    if not found then again(1) end
+    return found
+end
 
 function GL.Remember(identity, inspect)
     if not GL.db or type(identity) ~= "table" then return nil end

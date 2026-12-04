@@ -425,7 +425,19 @@ local function portraitBackdrop(row, record)
     local overlay = row.portraitOverlay
     if texture and row.raceIcon:IsShown() and (not overlay or overlay:IsShown()) then back:Show() else back:Hide() end
 end
+-- A player known by name and identifier only (the guild's enemies, a bounty): the game gives the race,
+-- the sex and the class, and so the head. What the sheet already says stays.
+local FACTS = { "class", "className", "race", "raceName", "sex", "faction" }
+local function completeFacts(record)
+    if record.class and record.sex and (record.race or record.raceID) then return end
+    local facts = GL.PlayerFacts(record.guid)
+    if not facts or (record.race and record.race ~= facts.race) or (record.class and record.class ~= facts.class) then return end
+    for _, field in ipairs(FACTS) do
+        if record[field] == nil then record[field] = facts[field] end
+    end
+end
 local function identityIcons(row, record)
+    completeFacts(record)
     row.classIcon:SetDrawLayer("OVERLAY")
     portraitRows[row] = record
     paintPortrait(row, record, portraitUnit(record))
@@ -495,6 +507,14 @@ function GL.EngravingFor(record)
     return data.names[foldName(record.lastZone) or ""] or data.names[foldName(record.lastEncounterZone) or ""]
 end
 GL.PaintBookPortrait = identityIcons
+-- The game answered late: the faces already on screen are painted again.
+GL.On("PLAYER_FACTS", function(guid)
+    local late = {}
+    for row, record in pairs(portraitRows) do
+        if record.guid == guid and row.raceIcon:IsVisible() then late[row] = record end
+    end
+    for row, record in pairs(late) do identityIcons(row, record) end
+end)
 -- The same folding for every search of names (the Rivalités search, 25/11).
 GL.FoldName = foldName
 GL.VisiblePortraitUnit = portraitUnit

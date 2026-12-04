@@ -1,4 +1,8 @@
-GRUDGE LEDGER · 0.66.1
+GRUDGE LEDGER · 0.66.2
+
+Les ennemis de la guilde ont un visage. Un tueur que seul un autre membre avait croisé était affiché avec l’icône de l’addon : la guilde dit son nom, pas son apparence. L’addon demande maintenant sa race, son sexe et sa classe au jeu et montre une tête de cette race, avec l’icône de sa classe. C’est une tête type, pas son vrai visage : celui-ci n’est connu qu’en le croisant. La réponse peut prendre quelques secondes ; l’icône de l’addon reste si le jeu ne connaît pas ce joueur. Il en va de même pour la cible d’une prime.
+
+Version 0.66.1
 
 Un sort lancé sur un autre n’est plus annoncé comme lancé sur vous. Un ennemi qui vous avait ciblé, puis lançait un sort sur un monstre, déclenchait l’alerte « Vous cible et lance un sort » : le jeu annonce le sort avant le changement de cible. L’addon vérifie maintenant, un instant après le début du sort, que l’ennemi vous a toujours pour cible. Un sort déjà commencé sur un autre quand l’ennemi vous sélectionne ne compte pas non plus.
 
