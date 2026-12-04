@@ -137,6 +137,7 @@ end
 function methods:CreateTexture() return newRegion(self) end
 function methods:CreateMaskTexture() return newRegion(self) end
 function methods:CreateFontString() return newRegion(self) end
+hooksecurefunc = hooksecurefunc or function() end
 function CreateFrame(_, name, parent) return newRegion(parent, name) end
 UIParent = newRegion(nil)
 UIParent:SetSize(1920, 1080)

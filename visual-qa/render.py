@@ -490,10 +490,11 @@ def main():
     views += ["note-edit", "note-delete", "honor", "honor-readable", "honor-small", "honor-empty", "honor-year",
               "chronicle", "chronicle-readable", "chronicle-small", "chronicle-empty", "chronicle-notes"]
     views += ["journal-history", "journal-notes", "journal-history-small", "journal-notes-readable-small",
-              "settings-alerts", "settings-relations", "settings-shortcuts", "settings-data", "settings-readable-alerts-small",
+              "settings-alerts", "settings-relations", "settings-shortcuts", "settings-shortcuts-chosen", "settings-data", "settings-readable-alerts-small",
               "honor-story", "guide"]
     views += ["journal-largeprint", "journal-history-largeprint-small",
-              "honor-largeprint-small", "settings-readable-alerts-largeprint-small"]
+              "honor-largeprint-small", "settings-readable-alerts-largeprint-small",
+              "settings-shortcuts-chosen-largeprint"]
     views += ["journal-compact", "journal-history-page2", "journal-history-filter", "correction-voided",
               "honor-annual", "honor-annual-copy", "honor-annual-empty", "honor-annual-largeprint-small", "honor-podium",
               "honor-races", "honor-classes", "honor-zones", "honor-subzones", "honor-initiative",

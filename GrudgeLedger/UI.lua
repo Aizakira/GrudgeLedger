@@ -570,13 +570,6 @@ local function realmLabel(realm)
     end
     return plain(realm)
 end
-local gestureNames = {
-    KISS = L("Bisou"), WINK = L("Clin d'œil"), HUG = L("Étreinte"), WAVE = L("Signe de la main"), THANK = L("Remerciement"),
-    BOW = L("Révérence"), SALUTE = L("Salut"), CHEER = L("Encouragement"), APPLAUD = L("Applaudissement"), SMILE = L("Sourire"),
-    LOVE = L("Déclaration d'amour"), COMFORT = L("Réconfort"), PAT = L("Tape amicale"), SOOTHE = L("Geste apaisant"),
-    RUDE = L("Geste grossier"), INSULT = L("Insulte"), TAUNT = L("Provocation"), MOCK = L("Moquerie"), SPIT = L("Crachat"),
-    SLAP = L("Gifle"), GLARE = L("Regard noir"), ANGRY = L("Colère"), FROWN = L("Froncement de sourcils"), BOO = L("Huée"), SNUB = L("Dédain"),
-}
 local function groupDurationText(seconds)
     local minutes = math.floor(seconds / 60)
     if minutes < 1 then return "< 1 min" end
@@ -611,7 +604,7 @@ local function eventTitle(event)
     if event.kind == "reputation" then
         if event.source == "emote" then
             local token = type(event.evidence) == "string" and event.evidence:match("/([A-Za-z]+)$")
-            return L("Geste demandé : ") .. (token and gestureNames[token:upper()] or L("émote"))
+            return L("Geste demandé : ") .. (token and GL.GestureName and GL.GestureName(token:upper()) or L("émote"))
         end
         return (event.delta or 0) > 0 and L("Vous avez ajouté un avis positif")
             or (event.delta or 0) < 0 and L("Vous avez ajouté un avis négatif") or L("Votre avis est inchangé")
@@ -2308,6 +2301,132 @@ local function delayText(seconds)
     return minutes .. " min" .. (tail ~= 0 and (" " .. tail .. " s") or "")
 end
 
+-- The page of the gestures (owner, 04/12): the list, then everything that can be changed on the chosen one.
+-- What it counts for holds for the emote typed in the chat too (Social.lua).
+function UI.BuildGestures(f, page)
+    local g = CreateFrame("Frame", nil, page)
+    g:SetAllPoints()
+    local RULES = { { 1, "+1" }, { -1, "−1" }, { "side", L("Selon la faction") }, { 0, L("Aucun effet") } }
+    local SHORT = { [1] = "+1", [-1] = "−1", side = "±1", [0] = "" }
+    local function hint(control, write)
+        control:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            write(self)
+            GameTooltip:Show()
+        end)
+        control:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    -- An icon to click, with the game's own highlight.
+    local function slot(x, y, size)
+        local b = CreateFrame("Button", nil, g)
+        b:SetPoint("TOPLEFT", x, -y) b:SetSize(size, size)
+        local edge = math.floor(size / 10 + 0.5)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetPoint("TOPLEFT", edge, -edge) b.icon:SetPoint("BOTTOMRIGHT", -edge, edge)
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        return b
+    end
+    local function choose(token) f.gesture = token f:PaintGestures() end
+    f.gestureSlots = {}
+    for i = 1, 2 do
+        local b = slot(474 + (i - 1) * 46, 188, 40)
+        f.gestureSlots[i] = b
+        b:SetScript("OnClick", function() choose(GL.GestureButton(i)) end)
+        hint(b, function()
+            GameTooltip:AddLine(i == 1 and L("Bouton de gauche") or L("Bouton de droite"))
+            GameTooltip:AddLine(GL.GestureName(GL.GestureButton(i)), 1, 1, 1)
+        end)
+    end
+    local place = button(g, L("Replacer les boutons"), 576, -196, 170, function() GL.ResetGesturePosition() end, nil, true)
+    hint(place, function()
+        GameTooltip:AddLine(L("Ctrl + glisser pour les déplacer. Par défaut, ils se trouvent au-dessus du chat."), 1, 1, 1, true)
+    end)
+    f.resetGestures = button(g, L("Tout rétablir"), 752, -196, 138, function() GL.ResetGestures() end, nil, true)
+    hint(f.resetGestures, function()
+        GameTooltip:AddLine(L("Remet les gestes, leurs effets et leurs icônes d’origine. Les avis déjà notés ne changent pas."), 1, 1, 1, true)
+    end)
+    f.gestureRows = {}
+    for i, token in ipairs(GL.Gestures) do
+        local b = button(g, GL.GestureName(token), 244 + ((i - 1) % 4) * 162, -240 - math.floor((i - 1) / 4) * 27, 159,
+            function() choose(token) end, true, true)
+        f.gestureRows[token] = b
+        b:SetHeight(25)
+        b.icon = b:CreateTexture(nil, "OVERLAY")
+        b.icon:SetSize(18, 18) b.icon:SetPoint("LEFT", 7, 0)
+        b.value = label(b, "", nil, 0, 0, 22)
+        b.value:ClearAllPoints() b.value:SetPoint("RIGHT", -7, 0)
+        b.value:SetJustifyH("RIGHT")
+        journalFont(b.value, "GameFontHighlight", 13)
+        b.caption:ClearAllPoints()
+        b.caption:SetPoint("LEFT", 30, 0)
+        b.caption:SetSize(102, 22)
+        b.caption:SetJustifyH("LEFT")
+        b.caption.fitInset = 57
+        UI.fitOneLine(b.caption)
+        function b:PaintValue()
+            local rule = GL.GestureRule(token)
+            self.value:SetText(SHORT[rule])
+            self.value:SetTextColor(unpack((self.active or self.hovered) and { 1, 1, 1 }
+                or rule == 1 and inkColors.friend or rule == -1 and inkColors.enemy or theme.ink))
+        end
+        b:HookScript("OnEnter", b.PaintValue)
+        b:HookScript("OnLeave", b.PaintValue)
+    end
+    local rule = surface(g, theme.gold)
+    rule:ClearAllPoints()
+    rule:SetPoint("TOPLEFT", 250, -462) rule:SetSize(636, 1)
+    rule:SetAlpha(0.6)
+    -- The chosen gesture: who it is and where, what it counts for, its icon.
+    local shown = slot(250, 474, 52)
+    shown:EnableMouse(false)
+    local name = settingText(g, "", 312, 476, 144, 17)
+    local commands = settingText(g, "", 312, 500, 144, 12, theme.inkMuted)
+    f.gesturePlaces = {}
+    for i = 1, 2 do
+        f.gesturePlaces[i] = button(g, i == 1 and L("Bouton de gauche") or L("Bouton de droite"), 250, -544 - (i - 1) * 29, 190,
+            function() GL.SetGestureButton(i, f.gesture) end, true, true)
+    end
+    UI.oneLine(settingText(g, L("Effet sur votre avis"), 462, 476, 200, 14))
+    f.gestureRules = {}
+    for i, entry in ipairs(RULES) do
+        f.gestureRules[entry[1]] = button(g, entry[2], 462 + ((i - 1) % 2) * 101, -498 - math.floor((i - 1) / 2) * 29, 98,
+            function() GL.SetGestureRule(f.gesture, entry[1]) end, true, true)
+    end
+    local meaning = settingText(g, "", 462, 556, 200, 12, theme.inkMuted)
+    settingText(g, L("Icône"), 682, 476, 200, 14)
+    f.gestureIcons = {}
+    for i, owner in ipairs(GL.Gestures) do
+        local b = slot(682 + ((i - 1) % 8) * 26, 498 + math.floor((i - 1) / 8) * 26, 24)
+        f.gestureIcons[owner] = b
+        b.icon:SetTexture(GL.GestureIcon(owner, true))
+        b.ring = surface(b, theme.red)
+        b:SetScript("OnClick", function() GL.SetGestureIcon(f.gesture, owner) end)
+    end
+    UI.oneLine(settingText(g, L("Vaut aussi pour un geste tapé dans la discussion."), 250, 607, 340, 12, theme.inkMuted))
+    local typed = settingText(g, L("Commandes : /gl · /gl note · /gl + · /gl -"), 600, 607, 236, 12, theme.inkMuted)
+    typed:SetJustifyH("RIGHT")
+    UI.oneLine(typed)
+    function f:PaintGestures()
+        self.gesture = self.gesture or GL.GestureButton(1)
+        local token = self.gesture
+        for i = 1, 2 do
+            self.gestureSlots[i].icon:SetTexture(GL.GestureIcon(GL.GestureButton(i)))
+            UI.selectButton(self.gesturePlaces[i], GL.GestureButton(i) == token)
+        end
+        for key, b in pairs(self.gestureRows) do
+            UI.selectButton(b, key == token)
+            b.icon:SetTexture(GL.GestureIcon(key))
+            b:PaintValue()
+        end
+        for value, b in pairs(self.gestureRules) do UI.selectButton(b, GL.GestureRule(token) == value) end
+        for owner, b in pairs(self.gestureIcons) do showIf(b.ring, GL.GestureIconOwner(token) == owner) end
+        shown.icon:SetTexture(GL.GestureIcon(token))
+        name:SetText(GL.GestureName(token))
+        commands:SetText(GL.GestureCommands(token))
+        meaning:SetText(GL.GestureMeaning(token))
+    end
+end
+
 showSettings = function()
     if not settingsWindow then
         local f = bookWindow("GrudgeLedgerSettings", "Grudge Ledger", true)
@@ -2530,17 +2649,8 @@ showSettings = function()
         local publicHelp = L("Sans rien cocher, seuls vos relevés publics (Armurerie, inspection) répondent à la guilde.")
         settingText(p, publicHelp, 356, 582, 548, 12, theme.inkMuted)
         p = f.pages.shortcuts
-        check("shortcuts", "quickGestures", L("Afficher les boutons bisou et crachat"), 219)
-        for i, entry in ipairs({{media.."GestureKiss", L("Envoyer un baiser · +1")}, {"Interface\\Icons\\Spell_Nature_CorrosiveBreath", L("Cracher · −1")}}) do
-            local x = 358 + (i-1)*280
-            sheetIcon(p, x+6, 284, 64, entry[1])
-            settingText(p, entry[2], x, 362, 260, 16)
-        end
-        settingText(p, L("Sélectionnez d’abord un joueur. Les deux gestes utilisent votre cible actuelle."), 356, 419, 547, 15)
-        sheetButton(p, L("Replacer les boutons"), 356, -494, 245, function() if GL.ResetGesturePosition then GL.ResetGesturePosition() end end, nil, true)
-        settingText(p, L("Ctrl + glisser pour les déplacer. Par défaut, ils se trouvent au-dessus du chat."), 616, 487, 288, 13)
-        settingText(p, L("Glissez le livre autour de la minimap. Clic gauche : Journal. Clic droit : Réglages."), 356, 564, 544, 14)
-        settingText(p, L("Commandes : /gl · /gl note · /gl + · /gl -"), 356, 632, 546, 13, theme.inkMuted)
+        check("shortcuts", "quickGestures", L("Boutons à l’écran"), 198, 196)
+        UI.BuildGestures(f, p)
         p = f.pages.data
         settingText(p, L("Vos rencontres et vos notes sont enregistrées localement, dans les données de votre compte."), 356, 213, 548, 14)
         check("data", "detectionLog", L("Conserver les traces de détection (200 lignes)"), 279)
@@ -2579,6 +2689,7 @@ showSettings = function()
             self.shareGuild:SetText(guild and L("Partage avec %s"):format(UI.plain(guild)) or L("Partage de guilde · hors guilde"))
             self.readingLabel:SetText(L("Lecture : %d %%"):format(math.floor(settings.readingScale*100 + .5)))
             for key, slider in pairs(self.sliders) do slider:Sync(settings[key]) end
+            self:PaintGestures()
             self:DrawMarkers(settings.iconSize)
             UI.selectButton(self.classic, settings.readableFont)
             UI.selectButton(self.grimoire, not settings.readableFont)
@@ -2605,10 +2716,9 @@ function GL.ShowGuide()
         settingText(f, L("1. Sélectionnez un joueur"), 282, 236, 600, 20)
         settingText(f, L("Cliquez sur son personnage ou sur son portrait."), 282, 272, 600, 15)
         settingText(f, L("2. Donnez votre avis"), 282, 326, 600, 20)
-        bookIcon(f, 284, 364, 44, media .. "GestureKiss")
-        settingText(f, L("Bisou  +1"), 340, 377, 200, 17)
-        bookIcon(f, 562, 364, 44, "Interface\\Icons\\Spell_Nature_CorrosiveBreath")
-        settingText(f, L("Crachat  −1"), 618, 377, 230, 17)
+        -- The player's own two buttons, whatever they chose for them.
+        f.gestures = { { bookIcon(f, 284, 364, 44), settingText(f, "", 340, 377, 200, 17) },
+            { bookIcon(f, 562, 364, 44), settingText(f, "", 618, 377, 230, 17) } }
         settingText(f, L("Le clic droit sur le portrait permet aussi de choisir un statut."), 282, 424, 600, 14)
         -- The first thing a new player must know: the book fills itself in PvP, nothing to set up.
         settingText(f, L("3. Le reste se fait seul"), 282, 474, 600, 20)
@@ -2618,6 +2728,12 @@ function GL.ShowGuide()
         UI.selectButton(f.openJournal, true)
         local revisit = settingText(f, L("Retrouvez ce guide dans les réglages, sous Données et diagnostic."), 262, 614, 620, 12, theme.inkMuted)
         revisit:SetJustifyH("CENTER")
+    end
+    for i, shown in ipairs(guideWindow.gestures) do
+        local token = GL.GestureButton(i)
+        local rule = GL.GestureRule(token)
+        shown[1]:SetTexture(GL.GestureIcon(token))
+        shown[2]:SetText(GL.GestureName(token) .. (rule == 1 and "  +1" or rule == -1 and "  −1" or rule == "side" and "  ±1" or ""))
     end
     if not GL.Settings().guideSeen then GL.SetSetting("guideSeen", true) end
     -- Keep the calling page underneath so closing this guide returns to it.
@@ -3864,7 +3980,8 @@ SlashCmdList.GRUDGELEDGER = function(message)
     end
 end
 -- Opens the settings, on one of their pages when asked ("relations": sharing with the guild).
-function GL.ShowSettings(category)
+function GL.ShowSettings(category, gesture)
     showSettings()
+    if gesture then settingsWindow.gesture = gesture settingsWindow:PaintGestures() end
     if category and settingsWindow and settingsWindow.SelectCategory then settingsWindow:SelectCategory(category) end
 end

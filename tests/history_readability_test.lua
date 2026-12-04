@@ -11,6 +11,7 @@ C_QuestLog = {
 assert(loadfile(TEST_ROOT .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(TEST_ROOT .. "/UITheme.lua"))()
 assert(loadfile(TEST_ROOT .. "/UI.lua"))()
+assert(loadfile(TEST_ROOT .. "/Social.lua"))()
 local GL = GrudgeLedger
 GL.InitDB()
 -- These assertions were written with the weights of before 0.42.0; they are pinned here.

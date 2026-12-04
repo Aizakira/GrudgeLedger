@@ -1,6 +1,6 @@
 """Write the data addon of a region: the public sheets of the players who fight the most, packed for the game.
 
-Usage: python tools/pack_players.py survey.sqlite output-folder [--region eu] [--most 20000] [--without ids.txt]
+Usage: python tools/pack_players.py survey.sqlite output-folder [--region eu] [--most 45000] [--without ids.txt]
 
 The survey is made with Blizzard's official API (its table "joueurs": number, level, class, race, sex, side,
 guild, honorable kills, rank, and the sheet as JSON [gear, trees, stats, looks]). The game cannot reach the
@@ -144,7 +144,7 @@ def main():
     parser.add_argument("survey", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--region", choices=("eu", "us", "kr", "tw"), default="eu")
-    parser.add_argument("--most", type=int, default=20000)
+    parser.add_argument("--most", type=int, default=45000)
     parser.add_argument("--without", type=Path)
     args = parser.parse_args()
     now = int(time.time())

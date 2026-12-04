@@ -4,6 +4,12 @@ L’équipement, les talents et les caractéristiques de vos ennemis, livrés av
 
 Ces fiches viennent de l’API officielle de Blizzard. Une fiche est montrée trente jours au plus après sa lecture : chaque version en apporte de nouvelles. Elles ne sont ni écrites dans votre carnet ni envoyées à votre guilde. Un joueur qui n’en fait pas partie s’affiche comme avant. Seule l’Europe est couverte pour l’instant.
 
+Vos gestes, à votre façon. La page Raccourcis des réglages est refaite : 32 gestes au choix, et pour chacun son effet sur votre avis (+1, −1, +1 pour votre faction et −1 pour l’autre, ou aucun), son icône, et sa place sur le bouton de gauche ou de droite. Un bisou ironique peut donc compter −1, et un crachat laisser la place à une moquerie ou à un bras d’honneur. La règle vaut pour le bouton comme pour la commande tapée dans la discussion (/kiss, /bisou). Les avis déjà notés ne changent pas.
+
+Un clic droit sur un bouton de geste ouvre cette page. Les trois boutons peuvent aussi recevoir une touche, dans les raccourcis clavier du jeu, rubrique AddOns.
+
+Redémarrez le jeu après l’installation (nouveaux fichiers).
+
 Version 0.67.0
 
 Les tueurs de la guilde, connus de toute la guilde. Dès qu’un joueur tue un membre, sa fiche est partagée sans avis de recherche ni fiche de guilde à créer : race, classe, niveau, guilde, l’avis de ceux qui l’ont combattu et leurs derniers combats contre lui, plus l’équipement, les talents et les statistiques quand un membre les possède. L’affiche prend sa tête et sa tenue dès que la fiche arrive.

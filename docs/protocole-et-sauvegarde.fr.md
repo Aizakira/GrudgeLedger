@@ -49,6 +49,7 @@ Depuis la 0.54.0, le carnet est tenu **par faction** : `players`, `aliases`, `gu
 | `zoneExposure` | Temps passé par zone, si le réglage est activé | `ZoneTime.lua` | Archives bornées |
 | `partyWarningLastAttempt` | Dernier avertissement envoyé au groupe, par personnage | `Display.lua` | — |
 | `gesturePosition` | Position des boutons de gestes | `QuickGestures.lua` | — |
+| `gestures` | Gestes changés par le joueur : `rules` (effet, +1, −1, 0 ou `side`), `icons` (geste dont l’icône est empruntée), `buttons` (gestes des deux boutons) ; rien n’est gardé de ce qui est d’origine | `Social.lua` | — |
 | `minimapProbe` | Dernier résultat de l'essai de minimap | `MinimapProbe.lua` | — |
 | `druidRadarTests` | Résultats des essais du radar druide | `DruidRadar.lua` | — |
 

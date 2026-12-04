@@ -5,6 +5,7 @@ C_AddOns = { IsAddOnLoaded = function(name) return name == "TidyPlates_ThreatPla
 assert(loadfile(TEST_ROOT .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(TEST_ROOT .. "/UITheme.lua"))()
 assert(loadfile(TEST_ROOT .. "/UI.lua"))()
+assert(loadfile(TEST_ROOT .. "/Social.lua"))()
 local GL = GrudgeLedger
 GL.InitDB()
 assert(not GrudgeLedgerCorrections and not GrudgeLedgerDiagnostic, "no automatic popup")
