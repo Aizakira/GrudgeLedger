@@ -60,8 +60,12 @@ local function allowed(target)
     local s=B.GuildScope()
     if not s or (s.journal and s.journal.hidden[target]) then return end
     local card=GL.GuildProfiles.ForTarget(target)
+    if card then return s,card.name end
     local order=B.OpenFor(target)
-    if card or (order and order.state=="open") then return s,(card and card.name or order.name) end
+    if order and order.state=="open" then return s,order.name end
+    -- A player who killed a member (0.67.0, owner 04/12: know them as well as the member who met them).
+    local foe=GL.GuildMap and GL.GuildMap.Foe and GL.GuildMap.Foe(target)
+    if foe then return s,foe.name or (GL.Get("guid:"..target) or {}).fullName end
 end
 local relations={friend=true,warning=true,enemy=true,neutral=true}
 local socialKinds={kill=true,death=true,aggression=true,reputation=true,reaction=true,grouped=true,group=true,trade=true}
@@ -318,6 +322,7 @@ local function inspectionFields(fields, inspected, by)
     merge(fields,"trees",inspected.trees,inspected.talentsAt,"inspection",by)
     merge(fields,"stats",inspected.stats,inspected.statsAt,"inspection",by)
 end
+local raceIDs={Human=1,Orc=2,Dwarf=3,NightElf=4,Scourge=5,Tauren=6,Gnome=7,Troll=8}
 local function localFields(target,name)
     local record=GL.Get("guid:"..target) or {guid=target,fullName=name}
     local p=GL.ArmoryProfile(record,false,true) or {}
@@ -335,6 +340,12 @@ local function localFields(target,name)
     -- Audit 0.12.0, problem 8: nothing from the personal journal answers a request. Its race,
     -- class, level and guild dated by our last sighting told the guild that we know this player
     -- and when we met them. Only Armory snapshots and inspections are public observations.
+    -- Except for a player who killed a member (0.67.0): the fight is already told, by the same box.
+    if record.lastSeen and GL.GuildMap and GL.GuildMap.Foe and GL.GuildMap.Foe(target) then
+        merge(fields,"identity",{name=record.fullName,race=record.raceName,raceID=record.raceID or raceIDs[record.race],sex=record.sex,
+            class=record.className,classFile=record.class,faction=record.faction,guild=record.guild},record.lastSeen,"inspection",me)
+        merge(fields,"level",GL.ValidLevel(record.level),record.lastSeen,"inspection",me)
+    end
     return fields
 end
 local function cache(s,target)
@@ -832,6 +843,27 @@ function S.Receive(s,sender,raw)
         receiveTransfer(s,sender,target,id,text)
     end
 end
+-- The guild's killers (0.67.0): the latest ones are asked about every quarter of an hour, the others when
+-- their poster or their sheet opens. All of them join the companion's list, for a member who runs it:
+-- what it finds (gear, talents, statistics) then goes to the guild like any other sheet.
+local FOES_ASKED, FOES_EVERY, FOES_ARMORY = 12, 900, 60
+local armoryFoes
+local function considerFoes(consider)
+    local foes=GL.GuildMap and GL.GuildMap.Foes and GL.GuildMap.Foes()
+    if not foes then return end
+    for i=1,math.min(FOES_ASKED,#foes.list) do
+        local last=requested[foes.list[i].target]
+        if not last or GL.Now()-last>=FOES_EVERY then consider(foes.list[i].target) end
+    end
+    if foes==armoryFoes then return end
+    armoryFoes=foes
+    for i=1,math.min(FOES_ARMORY,#foes.list) do
+        local foe=foes.list[i]
+        local record=GL.Get("guid:"..foe.target)
+        GL.RequestArmory("guid:"..foe.target,record and record.fullName or foe.name,foe.target)
+    end
+    for named in pairs(foes.named) do GL.RequestArmory("name:"..named:lower(),named) end
+end
 function S.Refresh()
     local s,me=B.GuildScope()
     reset(s)
@@ -869,6 +901,7 @@ function S.Refresh()
     end
     for _,card in ipairs(GL.GuildProfiles.List()) do consider(card.target) end
     for _,order in pairs(B.List()) do if order.state=="open" then consider(order.target) end end
+    considerFoes(consider)
     local order={}
     for target,last in pairs(due) do order[#order+1]={target,last} end
     table.sort(order,function(a,b) return a[2]<b[2] or a[2]==b[2] and a[1]<b[1] end)

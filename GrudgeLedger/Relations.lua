@@ -3771,7 +3771,14 @@ local function buildEnemies(host)
     return page
 end
 -- The record a portrait is painted from: the sheet when you know the player, else what the guild says.
+-- A poster on screen asks the guild for the sheet, five minutes apart at least (SharedDossiers.lua).
+local sheetAsked = {}
 local function enemyRecord(page, enemy)
+    local S, now = GL.SharedDossiers, GL.Now()
+    if enemy.target and S and S.Request and not R.preview and now - (sheetAsked[enemy.target] or 0) >= 300 then
+        sheetAsked[enemy.target] = now
+        S.Request(enemy.target)
+    end
     local record = enemy.target and GL.Get("guid:" .. enemy.target)
     if record then return record end
     page.strangers = page.strangers or {}
@@ -4573,3 +4580,15 @@ function R.Refresh()
     end
 end
 GL.On("CHANGED", function() R.Refresh() end)
+-- A sheet received from the guild: the posters take its head and its gear, once a second at most.
+local postersQueued
+GL.On("DOSSIER_UPDATED", function()
+    if postersQueued or not (C_Timer and C_Timer.After) then return end
+    postersQueued = true
+    C_Timer.After(1, function()
+        postersQueued = nil
+        for _, f in pairs(R.books) do
+            if f:IsShown() and f.page == "enemies" then R.Refresh() return end
+        end
+    end)
+end)

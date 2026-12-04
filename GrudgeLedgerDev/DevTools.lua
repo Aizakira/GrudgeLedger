@@ -291,4 +291,39 @@ function commands.visages()
         end
     end
 end
-GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /gl visages, /glprobe")
+-- What an enemy wears (0.67.0): the game refuses to inspect them, but it dresses a model of them. Does it
+-- tell which pieces the model wears? Target a player of the other side in sight, then /gl tenue.
+local dressed
+function commands.tenue()
+    local unit = "target"
+    if GL.Safe(UnitIsPlayer, unit) ~= true then GL.Print("Ciblez un joueur, puis /gl tenue.") return end
+    if not dressed then
+        dressed = CreateFrame("DressUpModel", nil, UIParent)
+        dressed:SetSize(220, 320)
+        dressed:SetPoint("LEFT", 40, 0)
+    end
+    local hostile = GL.Safe(UnitCanAttack, unit, "player") == true
+    GL.Print(("Tenue de la cible (%s) :"):format(hostile and "ennemie" or "non ennemie"))
+    dressed:Show()
+    GL.Safe(dressed.ClearModel, dressed)
+    local ok, loaded = pcall(dressed.SetUnit, dressed, unit)
+    if not ok or loaded == false then GL.Print("  modèle refusé par le jeu") return end
+    C_Timer.After(2, function()
+        local read, list = pcall(dressed.GetItemTransmogInfoList, dressed)
+        if not read or type(list) ~= "table" then GL.Print("  pièces : refusées par le jeu") return end
+        local found = 0
+        for slot = 1, 19 do
+            local info = list[slot]
+            local id = type(info) == "table" and GL.Clean(info.appearanceID, "number") or 0
+            if id > 0 then
+                found = found + 1
+                local item = C_TransmogCollection and GL.Safe(C_TransmogCollection.GetSourceItemID, id)
+                local name = item and GL.Safe(C_Item and C_Item.GetItemNameByID, item)
+                GL.Print(("  emplacement %d : apparence %d, objet %s %s"):format(slot, id, tostring(item), tostring(name or "")))
+            end
+        end
+        GL.Print(("  pièces lues : %d"):format(found))
+        C_Timer.After(8, function() dressed:Hide() end)
+    end)
+end
+GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /gl visages, /gl tenue, /glprobe")

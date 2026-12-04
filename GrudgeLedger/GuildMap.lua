@@ -635,6 +635,31 @@ function M.Points(withMine)
     sorted[withMine and 1 or 2] = { key = key, points = points }
     return points
 end
+-- The players who killed a member, you included, the latest first (0.67.0): their sheets are the guild's,
+-- without a card nor a bounty (SharedDossiers.lua). named: those known by name only. The same tables
+-- come back as long as the fights do not change.
+local foes, foesFrom
+function M.Foes()
+    local points = M.Points(true)
+    if foes and foesFrom == points then return foes end
+    foes, foesFrom = { list = {}, byGuid = {}, named = {} }, points
+    for _, point in ipairs(points) do
+        if point.kind == "death" and point.target then
+            local foe = foes.byGuid[point.target]
+            if not foe then
+                foe = { target = point.target, name = point.name, time = point.time }
+                foes.byGuid[point.target] = foe
+                foes.list[#foes.list + 1] = foe
+            elseif point.name and #point.name > #(foe.name or "") then
+                foe.name = point.name
+            end
+        elseif point.kind == "death" and point.name then
+            foes.named[point.name] = true
+        end
+    end
+    return foes
+end
+function M.Foe(target) return M.Foes().byGuid[target] end
 -- Whether this player killed members of the guild: how many deaths, and the latest one (which
 -- member, when, on which map). Your own deaths are your journal's business, not counted here.
 function M.Killer(target)

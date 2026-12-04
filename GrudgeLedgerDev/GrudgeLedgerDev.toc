@@ -3,7 +3,7 @@
 ## Notes: Test and measurement commands for the developers of Grudge Ledger. Not part of the public release.
 ## Notes-frFR: Commandes de test et de mesure pour le développement de Grudge Ledger. Absent de la version publique.
 ## Author: Grudge Ledger contributors
-## Version: 0.66.2
+## Version: 0.67.0
 ## Dependencies: GrudgeLedger
 ## X-License: GPL-3.0
 

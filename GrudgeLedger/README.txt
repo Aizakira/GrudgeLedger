@@ -1,4 +1,12 @@
-GRUDGE LEDGER · 0.66.2
+GRUDGE LEDGER · 0.67.0
+
+Les tueurs de la guilde, connus de toute la guilde. Dès qu’un joueur tue un membre, sa fiche est partagée sans avis de recherche ni fiche de guilde à créer : race, classe, niveau, guilde, l’avis de ceux qui l’ont combattu et leurs derniers combats contre lui, plus l’équipement, les talents et les statistiques quand un membre les possède. L’affiche prend sa tête et sa tenue dès que la fiche arrive.
+
+Le jeu refuse de montrer l’équipement et les talents d’un ennemi, même à celui qui le combat. Ils viennent de l’Armurerie de Blizzard, par le compagnon, un programme à part qui n’est pas dans l’addon : il suffit qu’un membre de la guilde l’utilise pour que les autres reçoivent ces fiches.
+
+Les fiches partent avec vos combats : la case « Partager mes victoires et morts avec ma guilde » les arrête, la case « Partager mes faits datés et mon avis de guilde » arrête votre avis et vos combats datés. Ceux qui envoient et ceux qui reçoivent doivent avoir la 0.67.0.
+
+Version 0.66.2
 
 Les ennemis de la guilde ont un visage. Un tueur que seul un autre membre avait croisé était affiché avec l’icône de l’addon : la guilde dit son nom, pas son apparence. L’addon demande maintenant sa race, son sexe et sa classe au jeu et montre une tête de cette race, avec l’icône de sa classe. C’est une tête type, pas son vrai visage : celui-ci n’est connu qu’en le croisant. La réponse peut prendre quelques secondes ; l’icône de l’addon reste si le jeu ne connaît pas ce joueur. Il en va de même pour la cible d’une prime.
 

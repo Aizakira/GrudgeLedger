@@ -187,8 +187,8 @@ Ordre des dates d'une demande : `identity`, `gear`, `trees`, `stats`, `level`, `
 
 Échange :
 
-1. Un membre demande chaque cible partagée ou primée, au plus une fois toutes les 5 minutes, en annonçant les dates de ce qu'il détient.
-2. Un détenteur ne répond qu'avec des relevés publics : fiches Armurerie et inspections. Rien de son carnet personnel n'y figure, ni la date de sa dernière rencontre (audit 0.12.0, problème 8). Il ne répond qu'avec les champs plus récents que ceux annoncés. S'il n'a rien de plus récent, il se tait. Un arrivant qui n'a rien est donc servi à sa première demande.
+1. Un membre demande chaque cible partagée ou primée, au plus une fois toutes les 5 minutes, en annonçant les dates de ce qu'il détient. Depuis la 0.67.0, les joueurs qui ont tué un membre (combats `M` gardés) sont des cibles sans fiche ni prime : les 12 derniers sont demandés toutes les 15 minutes, les autres quand leur affiche ou leur fiche s'ouvre. Une version plus ancienne ignore ces demandes.
+2. Un détenteur ne répond qu'avec des relevés publics : fiches Armurerie et inspections. Rien de son carnet personnel n'y figure, ni la date de sa dernière rencontre (audit 0.12.0, problème 8). Seule exception, décidée par le propriétaire (0.67.0) : pour un joueur qui a tué un membre, l'identité, le niveau et la guilde du carnet sont envoyés, datés de la dernière rencontre ; `shareMap` décoché arrête cet envoi. Il ne répond qu'avec les champs plus récents que ceux annoncés. S'il n'a rien de plus récent, il se tait. Un arrivant qui n'a rien est donc servi à sa première demande.
 3. La réponse attend de 0 à 7 secondes, selon le membre et la cible. Quand un autre membre commence une réponse `r` pour la même cible, une réponse encore en attente est annulée. Les champs qui manqueraient arrivent à la demande suivante.
 4. Le témoignage de l'expéditeur accompagne chaque réponse `r`. Sans données publiques à envoyer, il part seul (`t`) s'il a changé ou s'il n'a pas été diffusé depuis 30 minutes.
 5. Un fragment n'ouvre un transfert que s'il en est la partie 1. Un expéditeur n'a qu'un transfert ouvert à la fois ; les parties doivent arriver dans l'ordre.
