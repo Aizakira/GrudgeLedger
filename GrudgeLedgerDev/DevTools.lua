@@ -416,5 +416,11 @@ function commands.armurerie()
     GL.Print(("Ennemis de ce carnet : %d, dont %d avec une fiche ; ceux que vous avez combattus : %d, dont %d avec une fiche (%s ms pour tous)."):format(
         players, found, fighters, known, spent and ("%.1f"):format(spent - start) or "?"))
 end
+-- The players seen by this client, for the survey of the public sheets (Census.lua).
+function commands.recensement()
+    local players, names, guilds = GL.CensusInfo()
+    if not players then GL.Print("Recensement : région inconnue.") return end
+    GL.Print(("Recensement : %d joueurs vus avec leur numéro, %d noms donnés par /qui, %d guildes nommées."):format(players, names, guilds))
+end
 -- Listed under the public commands, on this client only.
-GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /gl visages, /gl tenue, /gl armurerie, /glprobe")
+GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /gl visages, /gl tenue, /gl armurerie, /gl recensement, /glprobe")

@@ -125,6 +125,10 @@ Depuis la 0.23.0, les migrations sont numérotées dans `migrations` (numéro �
 
 Migration 5 (0.54.0), un carnet par faction. À la première connexion, la faction de chaque personnage qui a signé des faits est retrouvée : connue pour les personnages vus depuis la 0.54.0, sinon déduite de ses faits (on combat l'autre faction, on groupe et on échange avec la sienne). Chaque fait et chaque note va au carnet de la faction de son auteur. Une fiche qui a des faits des deux côtés est copiée, chaque copie gardant les siens et recomptant ses victoires, morts et agressions. Les faits sans auteur connu suivent la faction de l'adversaire : un combat va au carnet de la faction opposée à la sienne, un groupe au carnet de la sienne ; sans faction connue, ils restent dans le carnet en cours. Chaque copie d'une fiche garde le dernier avis de son propre historique, ou aucun (0.58.5). L'honneur sans adversaire (`unassignedHonor`) suit le personnage qui l'a gagné. Les avis sur les guildes sont copiés dans les deux carnets. Rien n'est effacé.
 
+### Sauvegarde de l'addon de développement `GrudgeLedgerDevCensus`
+
+L'addon « outils de test » (`GrudgeLedgerDev`, jamais dans le paquet public) tient un recensement depuis la 0.68.0 : par région (`eu`, `us`…), `players` (numéro du personnage en hexadécimal, comme dans son GUID → « Prénom Nom », suivi d'une tabulation et de la guilde quand le jeu la montre) et `names` (ce que donne /qui, sans numéro : nom complet en minuscules → guilde, vide sans guilde). Seulement ce que le jeu montre à tous : plaques, cible, survol, focalisation, groupe, discussion, /qui. Rien n'est envoyé. Le relevé des fiches publiques (`collecte.py --carnet`, lancé par le propriétaire sur son PC) y prend des noms de guildes et de joueurs à demander à Blizzard. 200 000 entrées au plus. `/gl recensement` en donne les nombres.
+
 ## 2. Messages de guilde
 
 Tous les messages passent par le canal addon de la guilde, avec le préfixe `GLBounty1`. Un seul fichier les envoie et les reçoit : `Transport.lua`. Les autres modules lui confient des messages terminés ; `Bounties.lua` interprète les primes et les fiches de guilde, `SharedDossiers.lua` les relevés.

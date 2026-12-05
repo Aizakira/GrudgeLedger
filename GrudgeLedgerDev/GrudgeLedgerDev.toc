@@ -5,7 +5,9 @@
 ## Author: Grudge Ledger contributors
 ## Version: 0.68.0
 ## Dependencies: GrudgeLedger
+## SavedVariables: GrudgeLedgerDevCensus
 ## X-License: GPL-3.0
 
 DevTools.lua
 MinimapProbe.lua
+Census.lua
