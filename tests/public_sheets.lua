@@ -140,6 +140,14 @@ GL.Print = function(line) printed[#printed + 1] = line end
 record.faction = UnitFactionGroup("player") == "Horde" and "Alliance" or "Horde"
 GL.DevCommands.armurerie()
 assert(printed[1]:find("2502 fiches", 1, true) and printed[2]:find("combattus : 1, dont 1 avec", 1, true), printed[2])
+assert(printed[3] == nil, "nothing to explain when every enemy has a sheet")
+-- An enemy whose sheet says another class: told apart from one absent from the sheets.
+local class = record.class
+record.class = GL.PublicSheet(record).identity.classFile == "MAGE" and "ROGUE" or "MAGE"
+printed = {}
+GL.DevCommands.armurerie()
+assert(printed[3] and printed[3]:find("0 absents", 1, true) and printed[3]:find("1 d’une autre classe", 1, true), tostring(printed[3]))
+record.class = class
 
 -- Thirty days: the sheet goes, then the whole folder is dropped at login.
 now = p.updated + 30 * 86400 + 1

@@ -402,6 +402,9 @@ function commands.armurerie()
     GL.Print(("Armurerie : %d fiches du %s, %s Ko, chargées en %s ms."):format(count, GL.Safe(date, "%d/%m/%Y", made) or "?",
         memory and ("%.0f"):format(memory) or "?", loading and ("%.0f"):format(loading) or "?"))
     local mine, players, found, fighters, known = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string"), 0, 0, 0, 0
+    -- Why an enemy has none: absent from the sheets (and among them, below level 40, where only fighters are read),
+    -- or present under another class than the one this book knows.
+    local absent, young, otherClass = 0, 0, 0
     local clock = debugprofilestop
     local start = GL.Safe(clock)
     for _, record in pairs(GL.db.players) do
@@ -410,11 +413,21 @@ function commands.armurerie()
             local fought = record.pvp and ((record.pvp.deaths or 0) > 0 or (record.pvp.kills or 0) > 0)
             players, found = players + 1, found + (sheet and 1 or 0)
             if fought then fighters, known = fighters + 1, known + (sheet and 1 or 0) end
+            if not sheet and GL.PublicSheet({ guid = record.guid }) then
+                otherClass = otherClass + 1
+            elseif not sheet then
+                absent = absent + 1
+                if (tonumber(record.level) or 0) < 40 then young = young + 1 end
+            end
         end
     end
     local spent = start and GL.Safe(clock)
     GL.Print(("Ennemis de ce carnet : %d, dont %d avec une fiche ; ceux que vous avez combattus : %d, dont %d avec une fiche (%s ms pour tous)."):format(
         players, found, fighters, known, spent and ("%.1f"):format(spent - start) or "?"))
+    if absent + otherClass > 0 then
+        GL.Print(("Sans fiche : %d absents des fiches livrées (dont %d sous le niveau 40 ou de niveau inconnu), %d d’une autre classe que dans ce carnet."):format(
+            absent, young, otherClass))
+    end
 end
 -- The players seen by this client, for the survey of the public sheets (Census.lua).
 function commands.recensement()
