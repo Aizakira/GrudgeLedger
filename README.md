@@ -25,7 +25,7 @@ It is a small hobby project, shared as it is, and it may evolve with playtesting
 - **Visible reminders:** green hearts for friends, orange watchful eyes for caution and red broken hearts for enemies on visible player nameplates; optional name coloring and tooltip notes.
 - **Faction filters and character details:** combine friends/caution/enemies with Alliance or Horde, with a count of the matching people. Race and class appear under each name and in the selected record, with native icons when available. Unknown factions have their own filter; older records fill in on the next observed encounter. Race never determines faction.
 - **PvP memory:** records observed aggression and deaths. Each result counts once and can be corrected without erasing your personal notes.
-- **Friendly and unfriendly gestures:** your own targeted emotes can adjust camaraderie, including toward the opposing faction. Repeated emotes are rate-limited.
+- **Friendly and unfriendly gestures:** your own targeted emotes can adjust camaraderie, including toward the opposing faction. Repeated emotes are rate-limited. You decide what each of 32 emotes counts for (+1, −1, by faction, or nothing), its icon, and which two the on-screen buttons send; the same rule applies to the emote typed in chat.
 - **Guild opinions:** mark an entire guild, with individual exceptions.
 - **Guild history:** keep the last observed guild and snapshot it separately for each new PvP event, including its realm and observation time. Missing replies do not erase known guilds; later membership changes never rewrite old encounters. Unknown guilds stay unknown. Guild rankings use these event snapshots to count each death once per guild.
 - **Nearby encounter alerts:** a small popup above the main chat in the lower-left area, with distinct sounds, cooldowns and grouped guild alerts. It follows the chat's position, leaving room above its tabs. Friends in your party or raid never trigger these alerts. Other friends alert on first sighting, then only after more than ten minutes without an observed presence; every sighting renews this window, including across UI reloads. Encounter clocks are separate for each of your characters.
@@ -41,6 +41,12 @@ The leather, cloth and parchment share a decorative background. The medallion, t
 Open the cog or use `/gl settings` to set the font, text size and spacing. The first-use guide can be opened again from **Données et aide**.
 
 The index opens with the most recent interaction first. A new encounter, fight, gesture, trade or note can move a contact up. Submitting a search restores the preferred result order. Clearing it returns the index to chronological order.
+
+### Gear, talents and statistics of enemies
+
+The game never lets an addon inspect a player of the other side, and an addon cannot reach the internet. So the sheets come with the addon: the folder `GrudgeLedgerData_EU` holds the public Armory sheets of the players with the most honorable kills, read from Blizzard's official API shortly before each version. There is nothing to install and nothing to run. Open the sheet of a player you met: if they are in it, their gear, talents and statistics are there, with the date of the reading. A player who is not in it shows as before. A sheet is shown for thirty days at most, so keep the addon up to date. See [PRIVACY.md](PRIVACY.md).
+
+`tools/pack_players.py` writes this folder, and `tools/package_addon.py --data` adds it to the ZIP. A copy taken from this repository has no sheets.
 
 ### Keeping portraits when players leave view
 

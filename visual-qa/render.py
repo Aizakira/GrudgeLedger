@@ -490,15 +490,16 @@ def main():
     views += ["note-edit", "note-delete", "honor", "honor-readable", "honor-small", "honor-empty", "honor-year",
               "chronicle", "chronicle-readable", "chronicle-small", "chronicle-empty", "chronicle-notes"]
     views += ["journal-history", "journal-notes", "journal-history-small", "journal-notes-readable-small",
-              "settings-alerts", "settings-relations", "settings-shortcuts", "settings-data", "settings-readable-alerts-small",
+              "settings-alerts", "settings-relations", "settings-shortcuts", "settings-shortcuts-chosen", "settings-data", "settings-readable-alerts-small",
               "honor-story", "guide"]
     views += ["journal-largeprint", "journal-history-largeprint-small",
-              "honor-largeprint-small", "settings-readable-alerts-largeprint-small"]
+              "honor-largeprint-small", "settings-readable-alerts-largeprint-small",
+              "settings-shortcuts-chosen-largeprint"]
     views += ["journal-compact", "journal-history-page2", "journal-history-filter", "correction-voided",
               "honor-annual", "honor-annual-copy", "honor-annual-empty", "honor-annual-largeprint-small", "honor-podium",
               "honor-races", "honor-classes", "honor-zones", "honor-subzones", "honor-initiative",
               "honor-initiative-empty", "honor-initiative-largeprint-small", "chronicle-honor", "journal-history-honor",
-              "settings-appearance-markers", "settings-data-experimental", "alert-preview", "kill-details", "combat-report", "death-report", "death-export"]
+              "settings-appearance-markers", "settings-data-experimental", "alert-preview", "alert-targeted", "alert-casting", "kill-details", "combat-report", "death-report", "death-export"]
     views += ["bounty-list", "bounty-form", "bounty-target", "bounty-contract", "bounty-history", "dossier-overview", "dossier-facts", "dossier-habits", "dossier-ally", "dossier-combat", "dossier-gear", "dossier-photos", "dossier-stats", "dossier-talents", "dossier-shared", "dossier-relations"]
     # The addon alone: no Armory archive, no studio photo. The state every user starts from.
     views += ["dossier-fresh", "dossier-fresh-gear", "dossier-read", "dossier-read-gear", "dossier-read-talents"]

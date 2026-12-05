@@ -7,6 +7,7 @@ local cvars = mock.cvars
 assert(loadfile(addon .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(addon .. "/UITheme.lua"))()
 assert(loadfile(addon .. "/UI.lua"))()
+assert(loadfile(addon .. "/Social.lua"))()
 assert(loadfile(addon .. "/Menu.lua"))()
 local GL = GrudgeLedger
 GL.InitDB()

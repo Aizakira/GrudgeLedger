@@ -29,6 +29,7 @@ Minimap:SetSize(160, 160)
 assert(loadfile(TEST_ROOT .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(TEST_ROOT .. "/UITheme.lua"))()
 assert(loadfile(TEST_ROOT .. "/UI.lua"))()
+assert(loadfile(TEST_ROOT .. "/Social.lua"))()
 local GL = GrudgeLedger
 GL.InitDB()
 local translucent = GL.UITheme.surface(UIParent, { 0.45, 0.29, 0.12, 0.09 })
@@ -308,6 +309,7 @@ function modernMethods:SetPoint(...) self.anchor = { ... } end
 assert(loadfile(TEST_ROOT .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(TEST_ROOT .. "/UITheme.lua"))()
 assert(loadfile(TEST_ROOT .. "/UI.lua"))()
+assert(loadfile(TEST_ROOT .. "/Social.lua"))()
 GrudgeLedger.InitDB()
 local modernButton = GrudgeLedgerMinimapButton
 assert(modernButton:GetWidth() == 31 and modernButton.icon:GetWidth() == 20)

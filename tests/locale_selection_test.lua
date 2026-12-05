@@ -42,6 +42,14 @@ for line in io.lines(TEST_ROOT .. "/GrudgeLedger.toc") do
         end
     end
 end
+-- The gestures' names are in a list, not in a call.
+local gestureFile = assert(io.open(TEST_ROOT .. "/Social.lua")):read("*a")
+local named = 0
+for name in gestureFile:gmatch('{ "%u+", "([^"]+)", %-?%d') do
+    named = named + 1
+    assert(english[name], "Social.lua: missing localized gesture " .. name)
+end
+assert(named == 32, named)
 print("PASS client language selection, language fallback, catalog parity and format arguments")
 
 -- Load a fresh copy of the real TOC for each client. Exercise visible buttons,

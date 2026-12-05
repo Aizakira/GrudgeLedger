@@ -29,6 +29,8 @@ local defaults = {
     listSort = "recent", listDetail = "seen", readingScale = 1, compactMode = false, guideSeen = false,
     -- Friends (0.64.0): your fights and calls for help told to your friends who run the addon, and theirs to you.
     friendSharing = true, friendNews = true,
+    -- An enemy player targets you, then casts (0.66.0, Threats.lua).
+    targetAlerts = true,
 }
 local listSorts = { recent = true, name = true, reputation = true, kills = true, deaths = true, encounters = true }
 local listDetails = { seen = true, identity = true, guild = true, pvp = true, notes = true }
@@ -667,6 +669,38 @@ local function factsFromGUID(guid)
     if not ok or not cleanName(class) then return nil end
     return { className = GL.Clean(className), class = GL.Clean(class), raceName = GL.Clean(raceName),
         race = GL.Clean(race), sex = GL.Clean(sex) }
+end
+-- The same for a player only the guild met (owner, 04/12: the guild's enemies without a face). The
+-- guild says who, never what they look like. The game may have to ask its server first: asked again
+-- after 1, 3 and 7 seconds, then at the next look a minute later. PLAYER_FACTS when an answer came late.
+local playerFacts, factsAsked = {}, {}
+local FACTS_AGAIN = { 1, 2, 4 }
+function GL.PlayerFacts(guid)
+    guid = GL.Clean(guid, "string")
+    if not guid or not guid:match("^Player%-%w+%-%w+$") or type(GetPlayerInfoByGUID) ~= "function" then return nil end
+    if playerFacts[guid] then return playerFacts[guid] end
+    local now = GL.Now()
+    if factsAsked[guid] and now - factsAsked[guid] < 60 and now >= factsAsked[guid] then return nil end
+    factsAsked[guid] = now
+    local function ask()
+        local found = factsFromGUID(guid)
+        if not found then return nil end
+        found.class, found.className = cleanName(found.class), cleanName(found.className)
+        found.race, found.raceName = cleanName(found.race), cleanName(found.raceName)
+        if found.sex ~= 2 and found.sex ~= 3 then found.sex = nil end
+        found.faction = raceFaction[found.race]
+        playerFacts[guid] = found
+        return found
+    end
+    local function again(try)
+        if not FACTS_AGAIN[try] or not (C_Timer and C_Timer.After) then return end
+        C_Timer.After(FACTS_AGAIN[try], function()
+            if ask() then GL.Emit("PLAYER_FACTS", guid) else again(try + 1) end
+        end)
+    end
+    local found = ask()
+    if not found then again(1) end
+    return found
 end
 
 function GL.Remember(identity, inspect)
@@ -2615,13 +2649,20 @@ local function localArmoryProfile(record, remember)
     end
     return imported
 end
-function GL.ArmoryProfile(record, remember, localOnly)
+-- The sheets that came with the addon register here: fn(record, own profile or nil) returns the one to show.
+local packagedSheet
+function GL.SetPackagedSheets(fn) packagedSheet=fn end
+-- kept: "own" is only what this client read itself, "shared" adds the guild's sheets. Both leave out the
+-- sheets that came with the addon (PublicSheets.lua), never saved nor sent. Without it: everything.
+function GL.ArmoryProfile(record, remember, kept)
     local profile=localArmoryProfile(record,remember)
-    if record and not localOnly and GL.SharedDossiers then return GL.SharedDossiers.Merge(record,profile) end
+    if not record or kept=="own" then return profile end
+    if not kept and packagedSheet then profile=packagedSheet(record,profile) end
+    if GL.SharedDossiers then return GL.SharedDossiers.Merge(record,profile) end
     return profile
 end
-function GL.ArmoryItem(record,slot)
-    local profile=GL.ArmoryProfile(record)
+function GL.ArmoryItem(record,slot,kept)
+    local profile=GL.ArmoryProfile(record,false,kept)
     local item=profile and profile.gear and profile.gear[slot]
     if type(item)=="table" then return item end
     return item and GrudgeLedgerArmory and GrudgeLedgerArmory.items and GrudgeLedgerArmory.items[item]
