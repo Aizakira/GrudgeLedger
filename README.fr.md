@@ -46,7 +46,7 @@ La colonne de gauche présente les contacts du plus récemment au plus anciennem
 
 ### Équipement, talents et caractéristiques des ennemis
 
-Le jeu ne laisse jamais un addon inspecter un joueur de l’autre camp, et un addon n’a pas accès à internet. Les fiches sont donc livrées avec l’addon : le dossier `GrudgeLedgerData_EU` contient les fiches publiques de l’Armurerie des joueurs qui ont le plus de victoires honorables, lues par l’API officielle de Blizzard peu avant chaque version. Il n’y a rien à installer ni à lancer. Ouvrez la fiche d’un joueur rencontré : s’il en fait partie, son équipement, ses talents et ses caractéristiques y sont, avec la date du relevé. Sinon, sa fiche reste comme avant. Une fiche est montrée trente jours au plus : gardez l’addon à jour. Voir [PRIVACY.md](PRIVACY.md).
+Le jeu ne laisse jamais un addon inspecter un joueur de l’autre camp, et un addon n’a pas accès à internet. Les fiches sont donc livrées avec l’addon : un dossier par région (`GrudgeLedgerData_EU`, `_US`, `_KR`, `_TW`, seul celui de votre région est chargé) contient les fiches publiques de l’Armurerie des joueurs qui ont le plus de victoires honorables, lues par l’API officielle de Blizzard peu avant chaque version. Il n’y a rien à installer ni à lancer. Ouvrez la fiche d’un joueur rencontré : s’il en fait partie, son équipement, ses talents et ses caractéristiques y sont, avec la date du relevé. Sinon, sa fiche reste comme avant. Une fiche est montrée trente jours au plus : gardez l’addon à jour. Voir [PRIVACY.md](PRIVACY.md).
 
 `tools/pack_players.py` écrit ce dossier et `tools/package_addon.py --data` l’ajoute au ZIP. Une copie prise dans ce dépôt n’a pas de fiches.
 

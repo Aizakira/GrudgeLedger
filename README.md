@@ -44,7 +44,7 @@ The index opens with the most recent interaction first. A new encounter, fight, 
 
 ### Gear, talents and statistics of enemies
 
-The game never lets an addon inspect a player of the other side, and an addon cannot reach the internet. So the sheets come with the addon: the folder `GrudgeLedgerData_EU` holds the public Armory sheets of the players with the most honorable kills, read from Blizzard's official API shortly before each version. There is nothing to install and nothing to run. Open the sheet of a player you met: if they are in it, their gear, talents and statistics are there, with the date of the reading. A player who is not in it shows as before. A sheet is shown for thirty days at most, so keep the addon up to date. See [PRIVACY.md](PRIVACY.md).
+The game never lets an addon inspect a player of the other side, and an addon cannot reach the internet. So the sheets come with the addon: one folder per region (`GrudgeLedgerData_EU`, `_US`, `_KR`, `_TW`, only yours is loaded) holds the public Armory sheets of the players with the most honorable kills, read from Blizzard's official API shortly before each version. There is nothing to install and nothing to run. Open the sheet of a player you met: if they are in it, their gear, talents and statistics are there, with the date of the reading. A player who is not in it shows as before. A sheet is shown for thirty days at most, so keep the addon up to date. See [PRIVACY.md](PRIVACY.md).
 
 `tools/pack_players.py` writes this folder, and `tools/package_addon.py --data` adds it to the ZIP. A copy taken from this repository has no sheets.
 
