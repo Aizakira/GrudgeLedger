@@ -15,3 +15,7 @@ visual-qa/renders/
 dist/
 .env
 .env.*
+
+# The survey's databases hold real players: never in the repository (tools/collecte.py --bases).
+*.sqlite
+*.sqlite-journal
