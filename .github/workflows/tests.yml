@@ -27,6 +27,7 @@ jobs:
       - run: python tests/run_tests.py
       - run: python tests/portrait_import_test.py
       - run: python tests/native_portraits_test.py
+      - run: python tests/survey_test.py
       - name: Check UI geometry on Windows
         if: runner.os == 'Windows'
         run: python visual-qa/render.py
