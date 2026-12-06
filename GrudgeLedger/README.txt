@@ -1,4 +1,8 @@
-GRUDGE LEDGER · 0.68.0
+GRUDGE LEDGER · 0.68.1
+
+Les fiches de l’Armurerie se renouvellent toutes seules. Tous les trois jours, Grudge Ledger arrive sur CurseForge avec des fiches fraîches : il suffit d’appuyer sur « Mettre à jour » dans l’application CurseForge. Quand vos fiches ont plus de dix jours, l’addon vous le rappelle une fois par jour dans la discussion. À trente jours, elles ne sont plus montrées (règle de Blizzard) et l’addon vous dit pourquoi.
+
+Version 0.68.0
 
 L’équipement, les talents et les caractéristiques de vos ennemis, livrés avec l’addon. Le jeu refuse de les montrer et un addon n’a pas accès à internet : un dossier par région (Europe, Amériques, Corée, Taïwan) est donc installé à côté de Grudge Ledger, avec les fiches publiques de l’Armurerie des joueurs qui ont le plus de victoires honorables. Le jeu ne charge que celui de votre région. Il n’y a rien à lancer. Ouvrez la fiche d’un joueur : s’il en fait partie, tout y est, avec la date du relevé. La silhouette de sa fiche porte ce qu’on voit de lui en jeu, transmogrification comprise.
 
