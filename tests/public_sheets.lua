@@ -149,10 +149,19 @@ GL.DevCommands.armurerie()
 assert(printed[3] and printed[3]:find("0 absents", 1, true) and printed[3]:find("1 d’une autre classe", 1, true), tostring(printed[3]))
 record.class = class
 
+-- Ten days after the packing, the player is told to update the addon, once a day.
+local made = select(2, GL.PublicSheetsInfo())
+printed, now = {}, made + 11 * 86400
+GL.LoadPublicSheets()
+assert(printed[1] and printed[1]:find("ont 11 jours", 1, true) and printed[1]:find("CurseForge", 1, true), tostring(printed[1]))
+GL.LoadPublicSheets()
+assert(#printed == 1 and GL.PublicSheetsInfo() == 2502, "once a day, and the sheets are still there")
+
 -- Thirty days: the sheet goes, then the whole folder is dropped at login.
 now = p.updated + 30 * 86400 + 1
 assert(not GL.PublicSheet(mage) and GL.PublicSheet({ guid = guid(1000000) }))
 now = now + 40 * 86400
 GL.LoadPublicSheets()
 assert(GL.PublicSheetsInfo() == nil and GrudgeLedgerPublicData == nil and not GL.PublicSheet({ guid = guid(1000000) }))
+assert(printed[2] and printed[2]:find("plus de 30 jours", 1, true), "why the sheets are gone")
 print("PASS public sheets: packed, found, read, never saved nor sent, gone after thirty days")

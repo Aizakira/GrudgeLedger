@@ -5,6 +5,10 @@
 -- a sheet from here is neither written in the player's save nor sent to the guild.
 local GL = GrudgeLedger
 local KEEP = 30 * 86400
+-- New sheets come every three days (owner, 06/12): past ten, the player is told once a day to update the addon.
+local STALE = 10 * 86400
+local OLD = "Les fiches de l’Armurerie ont %d jours. Mettez Grudge Ledger à jour dans l’application CurseForge pour en recevoir de nouvelles."
+local GONE = "Les fiches de l’Armurerie ont plus de 30 jours et ne sont plus montrées. Mettez Grudge Ledger à jour dans l’application CurseForge."
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", false, "SHAMAN", "MAGE", "WARLOCK", false, "DRUID" }
 local SIDES = { "Alliance", "Horde" }
 -- The power numbers are the game's own, plus one.
@@ -199,6 +203,13 @@ function GL.PublicSheetsInfo()
     if data then return data.count, data.made, loading end
 end
 
+local function warnOld(made, gone)
+    local db = GL.db
+    if type(db) ~= "table" or (tonumber(db.sheetsWarnedAt) or 0) > GL.Now() - 86400 then return end
+    db.sheetsWarnedAt = GL.Now()
+    GL.Print(gone and GL.L(GONE) or GL.L(OLD):format(math.floor((GL.Now() - made) / 86400)))
+end
+
 function GL.LoadPublicSheets()
     local region = GL.ArmoryRegion()
     if not region then return end
@@ -206,13 +217,16 @@ function GL.LoadPublicSheets()
     GL.Safe(C_AddOns and C_AddOns.LoadAddOn, "GrudgeLedgerData_" .. region:upper())
     loading = start and (GL.Safe(debugprofilestop) or start) - start
     local found = GrudgeLedgerPublicData
-    if type(found) ~= "table" or found.format ~= 1 or found.region ~= region or GL.Now() - found.made > KEEP then
+    local ours = type(found) == "table" and found.format == 1 and found.region == region and type(found.made) == "number"
+    if not ours or GL.Now() - found.made > KEEP then
+        if ours then warnOld(found.made, true) end
         -- Nothing of it can be shown any more: the memory is given back.
         GrudgeLedgerPublicData = nil
         data = nil
         return
     end
     data, cache, cached = found, {}, 0
+    if GL.Now() - found.made > STALE then warnOld(found.made) end
 end
 
 local frame = CreateFrame("Frame")

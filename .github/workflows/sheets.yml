@@ -1,0 +1,159 @@
+name: Public sheets every three days
+
+# The Armory sheets that come with the addon (owner, 06/12): read from Blizzard's official API, packed with the code of
+# the latest version (its tag vX.Y.Z), sent to CurseForge. Players press Update in the CurseForge app.
+# The databases hold real players: they live in this workflow's cache, never in the repository.
+# Secrets: BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET (a key for this server only), CURSEFORGE_TOKEN, RETIRES (optional,
+# the numbers of the players who asked to be left out). Variables: CURSEFORGE_PROJECT, CURSEFORGE_GAME_VERSION.
+on:
+  schedule:
+    - cron: "17 2 */3 * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes per survey job (empty for the usual ones)
+        required: false
+        type: string
+      publish:
+        description: Send the result to CurseForge
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-sheets
+  cancel-in-progress: false
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  survey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      # One region after the other: Blizzard's quota is shared. Each job starts from what the previous one saved.
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        include:
+          - { region: eu, minutes: 300 }
+          - { region: us, minutes: 300 }
+          - { region: kr, minutes: 60 }
+          - { region: tw, minutes: 20 }
+          - { region: eu, minutes: 300 }
+          - { region: us, minutes: 300 }
+    permissions:
+      contents: write # read the draft release that seeds the very first survey
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.11'
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bases
+          key: sheets-db-${{ github.run_id }}-${{ strategy.job-index }}
+          restore-keys: sheets-db-
+      - name: Seed the first survey
+        if: steps.cache.outputs.cache-matched-key == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p bases
+          if gh release download graines-releve --repo "$GITHUB_REPOSITORY" --pattern 'bases.tar.gz' --dir seed; then
+            tar -xzf seed/bases.tar.gz -C bases
+          else
+            echo "No seed: the survey starts from the guild words."
+          fi
+      - name: Survey ${{ matrix.region }}
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: >
+          python -X utf8 tools/collecte.py --bases bases --region ${{ matrix.region }} --fiches 75000
+          --minutes ${{ inputs.minutes || matrix.minutes }}
+      - if: always() && hashFiles('bases/*.sqlite') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bases
+          key: sheets-db-${{ github.run_id }}-${{ strategy.job-index }}
+
+  publish:
+    needs: survey
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.publish) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # delete the seed once used
+      actions: write # keep the schedule alive (GitHub pauses it after 60 days without activity)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.11'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bases
+          key: sheets-db-${{ github.run_id }}-publish
+          restore-keys: sheets-db-
+          fail-on-cache-miss: true
+      - name: Code of the latest version
+        id: release
+        run: |
+          tag=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
+          test -n "$tag"
+          git worktree add release "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - name: Pack the sheets of every region
+        env:
+          RETIRES: ${{ secrets.RETIRES }}
+        run: |
+          printf '%s\n' "$RETIRES" > retires.txt
+          for region in eu us kr tw; do
+            base=bases/joueurs-$region.sqlite
+            [ "$region" = eu ] && base=bases/joueurs.sqlite
+            [ -f "$base" ] || continue
+            python -X utf8 release/tools/pack_players.py "$base" paquet --region "$region" --without retires.txt --most 75000
+          done
+      - name: Build the ZIP
+        id: zip
+        run: |
+          python -I release/tools/package_addon.py release --data paquet
+          name="dist/GrudgeLedger-${{ steps.release.outputs.version }}-fiches-${{ steps.release.outputs.day }}.zip"
+          mv "dist/GrudgeLedger-${{ steps.release.outputs.version }}.zip" "$name"
+          echo "path=$name" >> "$GITHUB_OUTPUT"
+      - name: Never publish fewer sheets by mistake
+        id: counts
+        run: python -X utf8 tools/sheets_guard.py paquet bases/publie.json
+      - name: Send to CurseForge
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: >
+          python -X utf8 tools/upload_curseforge.py "${{ steps.zip.outputs.path }}"
+          --project "${{ vars.CURSEFORGE_PROJECT }}" --game-version "${{ vars.CURSEFORGE_GAME_VERSION }}"
+          --name "Grudge Ledger ${{ steps.release.outputs.version }} · ${{ steps.release.outputs.day }}"
+          --changelog "${{ steps.counts.outputs.changelog }}"
+      - name: Remember what was published
+        run: python -X utf8 tools/sheets_guard.py paquet bases/publie.json --write
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bases
+          key: sheets-db-${{ github.run_id }}-publish
+      - name: Keep the schedule alive, drop the seed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/sheets.yml/enable"
+          gh release delete graines-releve --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
