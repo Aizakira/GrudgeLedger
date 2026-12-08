@@ -1,6 +1,6 @@
 """Relevé des joueurs de Forever pour les fiches livrées avec l'addon, par l'API officielle de Blizzard.
 
-Usage : python -X utf8 tools/collecte.py --bases DOSSIER [--region eu] [--minutes 15] [--fiches 75000] [--mots liste.txt]
+Usage : python -X utf8 tools/collecte.py --bases DOSSIER [--region eu] [--minutes 15] [--fiches 150000] [--mots liste.txt]
                                          [--sans-guildes] [--carnet --jeu DOSSIER_FOREVER] [--bilan]
   --bases   le dossier des bases, une par région (joueurs.sqlite pour l'Europe, joueurs-us.sqlite...). Jamais dans
             le dépôt : ce sont de vrais joueurs (GitHub Actions les garde dans son cache).
@@ -163,10 +163,12 @@ class Collector:
             self.db.commit()
 
     def fighters(self, pool):
-        """Honorable kills of everyone, the highest levels first."""
+        """Honorable kills, the highest levels first. Those who can be met in PvP (level FIGHT_LEVEL or more, or a kill
+        already) are read again every week; the others, far more numerous since the snowball (08/12: 448 070 players in
+        Europe), every four weeks: a week for everyone no longer fits in the time of a survey."""
         now = int(time.time())
-        rows = self.db.execute("select id, slug from joueurs where releve < ? order by releve, niveau desc, id",
-                               (now - 7 * 86400,)).fetchall()
+        rows = self.db.execute("""select id, slug from joueurs where releve < case when niveau >= ? or vh > 0 then ? else ? end
+                                  order by releve, niveau desc, id""", (FIGHT_LEVEL, now - 7 * 86400, now - 25 * 86400)).fetchall()
         for part in chunks(rows):
             if self.late():
                 return
@@ -436,7 +438,8 @@ def main():
             work.add_guilds(seen_guilds, "vus")
         # A player read since has changed guild: the new one may be unknown to the words.
         work.add_guilds([g for g, in work.db.execute("select distinct guilde from joueurs where guilde is not null")], "joueurs")
-        with ThreadPoolExecutor(12) as pool:
+        # GitHub's machines are far from Blizzard's: twelve requests in flight made five a second (08/12), not nine.
+        with ThreadPoolExecutor(24) as pool:
             # An equal share of what time is left, so that a short run already says something about every step.
             end = work.end
             # The journal's players come after the guilds: only those no roster gave are asked by name.

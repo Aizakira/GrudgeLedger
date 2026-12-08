@@ -77,7 +77,7 @@ jobs:
           BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
           BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
         run: >
-          python -X utf8 tools/collecte.py --bases bases --region ${{ matrix.region }} --fiches 75000
+          python -X utf8 tools/collecte.py --bases bases --region ${{ matrix.region }} --fiches 150000
           --minutes ${{ inputs.minutes || matrix.minutes }}
       - if: always() && hashFiles('bases/*.sqlite') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -125,7 +125,7 @@ jobs:
             base=bases/joueurs-$region.sqlite
             [ "$region" = eu ] && base=bases/joueurs.sqlite
             [ -f "$base" ] || continue
-            python -X utf8 release/tools/pack_players.py "$base" paquet --region "$region" --without retires.txt --most 75000
+            python -X utf8 release/tools/pack_players.py "$base" paquet --region "$region" --without retires.txt --most 150000
           done
       - name: Build the ZIP
         id: zip
@@ -151,6 +151,13 @@ jobs:
         with:
           path: bases
           key: sheets-db-${{ github.run_id }}-publish
+      - name: Drop the older caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key sheets-db- --limit 100 --json key --jq '.[].key' |
+            grep -vx "sheets-db-${{ github.run_id }}-publish" |
+            while read -r key; do gh cache delete "$key" --repo "$GITHUB_REPOSITORY"; done
       - name: Keep the schedule alive, drop the seed
         env:
           GH_TOKEN: ${{ github.token }}
