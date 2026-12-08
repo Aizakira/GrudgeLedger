@@ -9,7 +9,7 @@ local function client(saved)
     env.UnitLevel=function(unit) return unit=="player" and 36 or 30 end
     env.UnitHealthMax=function(unit) return unit=="player" and 1500 or 1000 end
     env.GetAverageItemLevel=function() return 31, 30 end
-    env.GetInventoryItemID=function(unit,slot) if unit=="player" and slot==1 then return 555 end end
+    env.GetInventoryItemID=function(unit,slot) if unit=="player" and slot==1 then return 555, 0 end end -- two values, as the game
     return {env=env,GL=env.GrudgeLedger,m=mock}
 end
 local c=client()
@@ -67,7 +67,18 @@ assert(build.opponent.gear.head==200 and build.opponent.spec=="31/0/20" and buil
 assert(build.opponent.source=="armory")
 assert(build.me.level==36 and build.me.stats.HEALTH==1500 and build.me.gear.head==555 and build.me.ilvl==30,"our own build")
 local text=GL.FightBuildText(event)
+assert(not build.me.spec,"no talents read without the game's talents")
 assert(text:find("Affliction 31/0/20",1,true) and text:find("vie 1500",1,true),text)
+-- Our own talents come from Forever's traits (0.64.2: GetTalentTabInfo is gone from the client).
+c.env.UnitClass=function() return "Chaman","SHAMAN",7 end
+c.env.C_SpecializationInfo={GetActiveSpecGroup=function() return 2 end,
+    GetCombatConfigIDForSpecGroup=function(group) assert(group==2) return 901 end}
+local first,second=GL.DossierTalentData.SHAMAN[1].nodes[1][1],GL.DossierTalentData.SHAMAN[2].nodes[1][1]
+c.env.C_Traits={GetConfigInfo=function(id) assert(id==901) return {treeIDs={7}} end,GetTreeNodes=function() return {1,2} end,
+    GetNodeInfo=function(_,node) return {activeEntry={entryID=node},ranksPurchased=node==1 and 5 or 2} end,
+    GetEntryInfo=function(_,entry) return {definitionID=entry==1 and first or second} end}
+local _,modern=GL.RecordPvP(identity,"death","confirmed","fixture","history-own-talents")
+assert(modern.build.me.spec=="5/2/0",tostring(modern.build.me.spec))
 -- A later change of gear does not alter the fight's memory.
 now=now+86400
 snapshot(now,40,"New Guild",300,{31,0,20})

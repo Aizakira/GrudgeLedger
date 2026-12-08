@@ -10,15 +10,28 @@ local tags = {
     "MENU_UNIT_FRIEND_OFFLINE", "MENU_UNIT_COMMUNITIES_GUILD_MEMBER",
     "MENU_UNIT_COMMUNITIES_WOW_MEMBER", "MENU_UNIT_GUILD", "MENU_UNIT_GUILD_OFFLINE",
     "MENU_UNIT_CHAT_ROSTER",
+    -- Forever's friend list is Battle.net's: its menus are the ones a friend opens (0.64.2).
+    "MENU_UNIT_BN_FRIEND", "MENU_UNIT_RECENT_ALLY", "MENU_UNIT_RECENT_ALLY_OFFLINE",
 }
+
+-- A Battle.net friend: the menu only knows the account, the game says which character is playing.
+local function fromBattleNet(account)
+    local info = C_BattleNet and GL.Safe(C_BattleNet.GetAccountInfoByID, account)
+    local game = type(info) == "table" and GL.Clean(info.gameAccountInfo, "table")
+    local name, guid = game and GL.Clean(game.characterName, "string"), game and GL.Clean(game.playerGuid, "string")
+    -- Another game's character has no identifier of a player here.
+    if not name or name == "" or not guid or not guid:match("^Player%-") then return nil end
+    return name, guid
+end
 
 local function fromName(full, suffix, guid)
     full = GL.Clean(full, "string")
     suffix = GL.Clean(suffix, "string")
     guid = GL.Clean(guid, "string")
     if not full or full == "" then return nil end
-    local first, last = full:match("^(%S+)%s+(.+)$")
-    if first then full, suffix = first, last end
+    -- The chat's links write "First-Last", sometimes with the realm behind.
+    local first, last = GL.SplitName(full)
+    if last then full, suffix = first, last end
     local mine = GL.Clean(GL.Safe(UnitGUID, "player"), "string")
     if guid and mine and guid == mine then return nil end
     local identity = GL.IdentityFromName(full, suffix, guid)
@@ -43,6 +56,11 @@ local function fromContext(data)
         local guid = GL.Safe(C_ChatInfo.GetChatLineSenderGUID, lineID)
         local identity = fromName(sender, nil, guid)
         if identity then return identity end
+    end
+    local account = GL.Clean(data.bnetIDAccount, "number")
+    if account then
+        local name, guid = fromBattleNet(account)
+        return name and fromName(name, nil, guid) or nil
     end
     return fromName(data.name, GL.Clean(data.surname, "string") or GL.Clean(data.server, "string"), data.guid)
 end
@@ -97,7 +115,10 @@ local function onMenu(_, root, data)
             local reaction = choice[2]
             root:CreateButton(L(choice[1]), function() GL.SetGuildReaction(captured, reaction) end)
         end
-        root:CreateButton(L("Guilde : gérer / ajouter une note"), function() GL.ShowGuilds(captured) end)
+        root:CreateButton(L("Guilde : gérer / ajouter une note"), function()
+            -- The guild's sheet (0.63.0): what the guild thinks of it, and your own opinion at its foot.
+            GL.OpenGuildSheet(captured)
+        end)
     end
 end
 

@@ -316,7 +316,6 @@ assert(modernButton.background:GetWidth() == 24 and modernButton.border:GetWidth
 assert(modernButton.icon.texture == GrudgeLedger.minimapIcon and GrudgeLedger.minimapIcon ~= GrudgeLedger.icon)
 GrudgeLedger.ShowLedger()
 GrudgeLedger.EditNote(GrudgeLedger.Identity("target"))
-GrudgeLedger.ShowGuilds()
 local missingPaperCount = 0
 for _, region in ipairs(modernMock.frames) do
     if type(region.requestedTexture) == "string" and region.requestedTexture:find("JournalPaper", 1, true) then

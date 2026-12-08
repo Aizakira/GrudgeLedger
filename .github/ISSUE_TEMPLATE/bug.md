@@ -6,10 +6,10 @@ labels: bug
 ---
 
 <!--
-FR : dites ce qui s'est passé et ce que vous attendiez. Si vous le pouvez, tapez /gl debug en jeu,
-copiez le rapport anonyme (Ctrl+C) et collez-le ci-dessous. Il ne contient ni nom de joueur ni note.
-EN: say what happened and what you expected. If you can, type /gl debug in game, copy the anonymous
-report (Ctrl+C) and paste it below. It holds no player name and no personal note.
+FR : le plus simple est le bouton « ! » de l'addon (ou /gl bug) : son lien ouvre cette page déjà remplie.
+Sinon, dites ce qui s'est passé et ce que vous attendiez, et collez le rapport anonyme de /gl debug.
+EN: the easiest way is the addon's "!" button (or /gl bug): its link opens this page already filled in.
+Otherwise say what happened and what you expected, and paste the anonymous report of /gl debug.
 Never attach your WTF folder or SavedVariables. Ne joignez jamais le dossier WTF ni vos SavedVariables.
 -->
 

@@ -27,6 +27,8 @@ local defaults = {
     groupTracking = true, socialTracking = true, tradeTracking = false, minimapAngle = 225, readableFont = false,
     quickGestures = true, detectionLog = true, partyWarnings = false, tagReminders = true, chatBadges = false, compactTooltips = false,
     listSort = "recent", listDetail = "seen", readingScale = 1, compactMode = false, guideSeen = false,
+    -- Friends (0.64.0): your fights and calls for help told to your friends who run the addon, and theirs to you.
+    friendSharing = true, friendNews = true,
 }
 local listSorts = { recent = true, name = true, reputation = true, kills = true, deaths = true, encounters = true }
 local listDetails = { seen = true, identity = true, guild = true, pvp = true, notes = true }
@@ -166,6 +168,42 @@ local function cleanName(value)
     return value ~= "" and value or nil
 end
 
+-- Forever writes one character several ways (0.64.2): "First Last" in the guild list, "First-Last" in
+-- links and some messages, and either with the realm behind, whose name a client may not even know
+-- of itself. One key for all of them: the realm never counts, the two names always do.
+local function ownRealm()
+    local name = GL.Clean(GL.Safe(GetNormalizedRealmName), "string")
+    if not name or name == "" then name = GL.Clean(GL.Safe(GetRealmName), "string") or "" end
+    return (name:gsub("[%s%-']", "")):lower()
+end
+-- The name without its realm. A lone "First-Last" keeps its second half, unless it is a realm.
+local function withoutRealm(name)
+    local full = name:match("^([^%s%-]+%s+[^%s%-]+)%-")
+    if full then return full end
+    local character, server = name:match("^(.+)%-([^%-]+)$")
+    if not character then return name end
+    local plain = (server:gsub("[%s']", "")):lower()
+    if character:find("[%s%-]") or plain:find("^camwow%a+%d+realm") or plain == ownRealm() then return character end
+    return name
+end
+function GL.NameKey(name)
+    if type(name) ~= "string" or #name > 160 then return nil end
+    name = withoutRealm(name:match("^%s*(.-)%s*$") or ""):lower():gsub("[%s%-]+", " ")
+    return name ~= "" and name or nil
+end
+-- The two names of a character, from any of those writings; the second is nil when there is one name.
+function GL.SplitName(name)
+    local bare = withoutRealm(name)
+    local first, last = bare:match("^([^%s%-]+)[%s%-]+(.+)$")
+    return first or bare, last
+end
+-- Two writings of one character, when one may hold the first name alone (0.64.2): for a comparison where
+-- the GUID already says who it is.
+function GL.NamesAgree(a, b)
+    a, b = GL.NameKey(a), GL.NameKey(b)
+    if not a or not b then return false end
+    return a == b or a:sub(1, #b + 1) == b .. " " or b:sub(1, #a + 1) == a .. " "
+end
 local function playerGUID(value)
     local guid = GL.Clean(value, "string")
     return guid and guid:match("^Player%-%w") and #guid <= 128 and guid or nil
@@ -305,6 +343,21 @@ function GL.BalanceFormula(record)
     term(pvp.deaths or 0, "mort", "morts", "−" .. death)
     term(pvp.kills or 0, "victoire", "victoires", "+" .. victory)
     return table.concat(terms, "  ·  ")
+end
+-- The blow-by-blow of a fight (0.64.2). Without a combat log the live list holds your own casts only:
+-- a death is told by the client's recap, which holds the blows you received.
+function GL.ReportRows(event)
+    local report = type(event) == "table" and type(event.report) == "table" and event.report
+    local live = report and type(report.live) == "table" and report.live
+    local recap = report and type(report.recap) == "table" and report.recap
+    if live and recap and event.kind == "death" then
+        for _, hit in ipairs(live) do
+            if type(hit) == "table" and hit.dst == event.actorGUID and hit.kind ~= "SPELL_CAST_SUCCESS" then return live, "live" end
+        end
+        return recap, "recap"
+    end
+    if live then return live, "live" end
+    if recap then return recap, "recap" end
 end
 -- What each fact weighs in the automatic balance.
 function GL.AutomaticBalance(record)
@@ -690,7 +743,36 @@ function GL.Remember(identity, inspect)
     return record
 end
 
+-- A player in sight is written down once every five seconds, unless what the game shows of them
+-- changed (audit 01/12: every known player in sight was written down twice a second, 40 to 50 KB of
+-- garbage each time in a crowd). The encounter window is ten minutes: five seconds change nothing.
+local seenRecently, seenCount = {}, 0
+local function seenStamp(identity)
+    -- Your character too: another character of the account meeting the player is its own encounter.
+    return table.concat({ tostring(GL.Safe(UnitGUID, "player")), tostring(identity.key), tostring(identity.name),
+        tostring(identity.surname), tostring(identity.realm),
+        tostring(identity.guild), tostring(identity.guildRealm), tostring(identity.level), tostring(identity.faction),
+        tostring(identity.class), tostring(identity.raceName) }, "\1")
+end
 function GL.RecordSeen(identity, visible)
+    if GL.IsPvPInstance() then return nil end
+    local stamp = visible and type(identity) == "table" and identity.key and seenStamp(identity)
+    if stamp then
+        local at, now = seenRecently[stamp], GL.Now()
+        if at and now >= at and now - at < 5 then
+            local known = GL.Get(identity)
+            if known then return known end
+        end
+    end
+    local record = GL.RecordSeenNow(identity, visible)
+    if stamp and record then
+        if seenCount >= 512 then seenRecently, seenCount = {}, 0 end
+        if not seenRecently[stamp] then seenCount = seenCount + 1 end
+        seenRecently[stamp] = GL.Now()
+    end
+    return record
+end
+function GL.RecordSeenNow(identity, visible)
     if GL.IsPvPInstance() then return nil end
     local record = GL.Get(identity)
     local rule = GL.GetGuildRule(identity)
@@ -862,6 +944,8 @@ local function guildIdentity(value, realm)
     name, realm = cleanName(name), cleanName(realm) or cleanName(GL.Safe(GetRealmName)) or "Forever"
     if name then return realm:lower() .. ":" .. name:lower(), name, realm end
 end
+-- A guild's key, clean name and realm, for the modules that speak of guilds (GuildStandings.lua).
+GL.GuildIdentity = guildIdentity
 -- The key of the guild of the character you play, or nil without a guild.
 function GL.OwnGuildKey()
     local name, _, _, realm = GL.Safe(GetGuildInfo, "player")

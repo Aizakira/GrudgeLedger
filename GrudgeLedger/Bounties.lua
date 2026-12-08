@@ -7,6 +7,7 @@ local function ownCharacter(id) return GL.OwnCharacter ~= nil and GL.OwnCharacte
 GL.Bounties = B
 local ML=GL.L or function(s) return s end
 local DAY, GOLD = 86400, 10000
+local BACKDATED = 300
 local roster,addresses={},{}
 -- Members connected now, from the guild roster: a connected member speaks for itself (audit 24/11).
 local online={}
@@ -137,6 +138,13 @@ local function repairSpace(key, s)
         for i = #list, 1, -1 do list[i] = nil end
         for k in pairs(list) do list[k] = nil end
         for i, text in ipairs(kept) do list[i] = text end
+        return true
+    end)
+    shape(key, s, "standingForgot", isNumber)
+    shape(key, s, "standingHeard", function(v) return v == true end)
+    shape(key, s, "standings", function(lines)
+        if not isTable(lines) then return false end
+        for guild, text in pairs(lines) do if not isString(text) then lines[guild] = nil end end
         return true
     end)
     shape(key, s, "addonMembers", function(m)
@@ -397,6 +405,23 @@ local function view(s,archiving)
             o.endedAt,o.endedKey=math.max(e.time,o.winner.time),e.key
         end
     end
+    -- A winning claim heard here long after the moment it gives, when a rival's claim, dated after
+    -- it, had come first (owner, 01/12): the issuer and the payers are told, nothing is blocked.
+    -- A disconnection explains it as often as a lie. Only claims heard from their own hunter carry
+    -- the moment they arrived; the others never raise it.
+    for _,o in pairs(orders) do
+        local w=o.winner
+        local arrived=w and tonumber(heard[w.key])
+        if arrived and arrived-w.time>=BACKDATED then
+            for key,c in pairs(o.claims) do
+                local rival=tonumber(heard[key])
+                if key~=w.key and rival and rival<arrived and earlier(w,c) then
+                    o.backdated={rival=c.actor,late=arrived-w.time}
+                    break
+                end
+            end
+        end
+    end
     for _,e in ipairs(events) do
         local o=orders[e.order]
         if o and not o.archived and e.kind=="P" and e.time>=o.at and e.time<=o.expires and (not o.winner or e.time<=o.winner.time) then
@@ -520,7 +545,7 @@ local function remember(orders,me)
                 if addresses[payer] then payerNames[payer]=addresses[payer] end
             end
             local copy={id=id,owner=o.owner,target=o.target,name=o.name,at=o.at,expires=o.expires,auto=o.auto,
-                quota=o.quota,group=o.group,split=o.split,souvenir=o.souvenir,note=o.note,state=o.state,
+                quota=o.quota,group=o.group,split=o.split,souvenir=o.souvenir,note=o.note,state=o.state,endedAt=o.endedAt,
                 winner=w,priorWinner=o.priorWinner,pot=o.pot,paid=o.paid,progress={[me]=progress},guildKey=o.guildKey,supersededBy=o.supersededBy,
                 arrivals=o.arrivals,payerNames=payerNames,receipts=o.state~="paid" and o.receipts or nil}
             copy.replacementNotified=previous and previous.replacementNotified
@@ -530,8 +555,16 @@ local function remember(orders,me)
                 GL.Print(ML("Prime remplacée pour %s. Consultez le contrat retenu dans votre historique."):format(o.name))
             elseif w and not o.supersededBy and (not previous or not previous.winner) and GL.Print then
                 if me==o.owner then
-                    GL.Print(ML("Prime accomplie : %s."):format(o.name).." "..(o.state=="paid" and ML("Aucun versement en attente.") or ML("Consultez les parts dans Primes » Mon historique.")))
+                    local shares=o.state=="paid" and ML("Aucun versement en attente.")
+                        or ML("Consultez les parts dans Primes » Mon historique.")
+                    GL.Print(ML("Prime accomplie : %s."):format(o.name).." "..shares)
                 elseif w.actor==me then GL.Print(ML("Prime accomplie : %s."):format(o.name)) end
+                local late=o.backdated
+                if late and (me==o.owner or o.pot[me]) and w.actor~=me then
+                    local someone=ML("un membre")
+                    GL.Print(ML("Prime %s : la victoire retenue, celle de %s, est arrivée %d min après l'heure qu'elle porte, quand celle de %s était déjà là. Une déconnexion l'explique souvent ; rien n'est bloqué.")
+                        :format(o.name,addresses[w.actor] or someone,math.floor(late.late/60),addresses[late.rival] or someone))
+                end
             end
         elseif history[id] and history[id].state=="superseded" then history[id]=nil end
     end
@@ -751,19 +784,23 @@ local function mergeScore(s,actor,target,wins,losses)
     end
     if not s.scores[target] then
         if scoreTargets.n>=MAX_SCORE_TARGETS then
-            -- Full: a target your book does not know, with the fewest fights, makes room. Made-up
-            -- targets could otherwise fill the table for good (audit 24/11).
-            local weakest,least
+            -- Full: the targets your book does not know, with the fewest fights, make room. Made-up
+            -- targets could otherwise fill the table for good (audit 24/11). A tenth of the table
+            -- at once (audit 01/12): one scan of every score for each new target cost 14 ms a message.
+            local weak={}
             for other,byActor in pairs(s.scores) do
                 if not (GL.Get and GL.Get("guid:"..other)) then
                     local total=0
                     for _,pair in pairs(byActor) do total=total+(pair[1] or 0)+(pair[2] or 0) end
-                    if not least or total<least then weakest,least=other,total end
+                    weak[#weak+1]={other,total}
                 end
             end
-            if not weakest then return end
-            s.scores[weakest]=nil
-            scoreTargets.n=scoreTargets.n-1
+            if #weak==0 then return end
+            table.sort(weak,function(a,b) return a[2]<b[2] or a[2]==b[2] and a[1]<b[1] end)
+            for i=1,math.min(#weak,math.max(1,math.floor(MAX_SCORE_TARGETS/10))) do
+                s.scores[weak[i][1]]=nil
+                scoreTargets.n=scoreTargets.n-1
+            end
         end
         scoreTargets.n=scoreTargets.n+1
     end
@@ -797,7 +834,12 @@ local function countFight(target,index)
 end
 function B.ShareFights(enabled)
     local s,me=scope()
-    if s then s.shareFights=s.shareFights or {}; s.shareFights[me]=enabled==true; return true end
+    if not s then return end
+    s.shareFights=s.shareFights or {}
+    s.shareFights[me]=enabled==true
+    -- The guild standings follow this box for their fights (GuildStandings.lua).
+    if GL.GuildStandings then GL.GuildStandings.Changed() end
+    return true
 end
 function B.Sharing()
     local s,me=scope()
@@ -814,9 +856,10 @@ end
 -- A claim heard from its own hunter (or yours): only those may win. A relay may carry a claim in a
 -- member's name, backdated before the real one; the issuer's client would have crowned it, and the
 -- payers mailed the relayer (audit 24/11).
-local function direct(s,key)
+-- The value is the moment the claim arrived here (01/12; true before), for the backdated warning.
+local function direct(s,key,arrived)
     s.directClaims=type(s.directClaims)=="table" and s.directClaims or {}
-    s.directClaims[key]=true
+    if not s.directClaims[key] then s.directClaims[key]=arrived or true end
 end
 local function record(s,me,kind,order,value,detail,deferRefresh)
     if not s then return nil,"guild" end
@@ -826,7 +869,7 @@ local function record(s,me,kind,order,value,detail,deferRefresh)
     if not e then return nil,"invalid" end
     openTargets=nil
     s.seq=seq; s.events[e.key]=raw
-    if kind=="K" or kind=="H" then direct(s,e.key) end
+    if kind=="K" or kind=="H" then direct(s,e.key,e.time) end
     if s==scope() then
         schedule(s,raw)
         if kind~="D" and not deferRefresh then changed(s,me) end
@@ -952,6 +995,7 @@ end
 -- The issuer confirms the first complete claim. Claim times are declared by the hunter: without a
 -- clock everyone trusts, a rule on lateness blocked honest wins made while the issuer was away
 -- (reviews 0.58.6 and 0.58.7). The guild is a circle of trust.
+local finalizing
 local function finalize(s,me)
     local heard=type(s.directClaims)=="table" and s.directClaims or {}
     for key in pairs(heard) do if not s.events[key] then heard[key]=nil end end
@@ -1067,6 +1111,20 @@ sendOwn=function(s,me)
     while #ownBatch>math.max(0,508-queued-mapRoom) do ownBatch[#ownBatch]=nil end
     if #ownBatch>0 then GL.Transport.SendBatch(s,ownBatch,{key=key,delay=1+math.random(0,4)}) end
 end
+-- The winner of your bounties is declared once a second at most (audit 01/12: each claim naming
+-- one of your orders, real or not, rebuilt the whole bounty view at once, 70 ms a message).
+local function nameWinners(s,me,e)
+    if (e.kind~="K" and e.kind~="H") or e.order:match("^([^:]+)")~=me then return end
+    if C_Timer and C_Timer.After then
+        if not finalizing then
+            finalizing=true
+            C_Timer.After(1,function()
+                finalizing=nil
+                if B.GuildScope()==s then finalize(s,me) end
+            end)
+        end
+    else finalize(s,me) end
+end
 local function receive(msg,sender)
     local s,me=scope()
     if not s or type(msg)~="string" or #msg>255 or GL.ContainsControlOrMarkup(msg) or not sender then return end
@@ -1075,6 +1133,9 @@ local function receive(msg,sender)
     if not budget or now-budget.at>=10 then budget={at=now,n=0,lastQ=budget and budget.lastQ}; budgets[sender]=budget end
     budget.n=budget.n+1
     if budget.n>45 then return end
+    -- A member who speaks for itself, whatever it says, has a voice in the guild's view of the other
+    -- guilds (GuildStandings.lua, owner 01/12).
+    if sender~=me and GL.GuildStandings and GL.GuildStandings.Heard then GL.GuildStandings.Heard(s,sender) end
     if msg:sub(1,2)=="J;" then
         -- S1 is the 0.12.0 dossier protocol. Members still on it are ignored on purpose.
         if msg:sub(3,5)=="S1;" then
@@ -1089,7 +1150,10 @@ local function receive(msg,sender)
     end
     if msg=="Q" then
         if sender==me then return end
-        if budget.lastQ and now-budget.lastQ<10 then return end
+        -- The same member is answered once a minute (audit 01/12: one member repeating Q every ten
+        -- seconds kept every member resending its events and relays). Not longer: a member who comes
+        -- back after a disconnection must hear the payments made while away.
+        if budget.lastQ and now>=budget.lastQ and now-budget.lastQ<60 then return end
         budget.lastQ=now
         if GL.GuildProfiles then GL.GuildProfiles.CatchUp(s,me) end
         -- Your own events leave once every thirty seconds at most, whoever asks: two logins close
@@ -1109,8 +1173,14 @@ local function receive(msg,sender)
         end
         -- The map relay keeps its room when it is shared and not already waiting.
         local mapRoom=GL.GuildMap and GL.GuildMap.Enabled() and not GL.Transport.State(s,"map:relay") and 120 or 0
-        if GL.Transport.State(s,"bounty:relay") then
+        -- A relay already leaving missed whoever has just arrived, and its newest lines leave first: one
+        -- more waits behind it (0.64.2). One still waiting serves both.
+        local leaving=GL.Transport.State(s,"bounty:relay")
+        local relayName=not leaving and "bounty:relay"
+            or leaving=="sending" and not GL.Transport.State(s,"bounty:relay:2") and "bounty:relay:2" or nil
+        if not relayName then
             if GL.GuildMap then GL.GuildMap.CatchUp(s,me,sender,false) end
+            if GL.GuildStandings then GL.GuildStandings.CatchUp(s,me,sender) end
             return
         end
         -- The guild's, from one member. Deaths are many: 60 at most, so bounties and pledges pass.
@@ -1148,8 +1218,9 @@ local function receive(msg,sender)
         -- one. Counted on the bounty events sent, not the fight totals that every member holds.
         local sent=math.min(#batch,eventLines)
         local delay=2+math.floor(16*(1-sent/RELAYED_EVENTS))+math.random(0,2)
-        if #batch>0 then GL.Transport.SendBatch(s,batch,{key="bounty:relay",delay=delay}) end
+        if #batch>0 then GL.Transport.SendBatch(s,batch,{key=relayName,delay=delay}) end
         if GL.GuildMap then GL.GuildMap.CatchUp(s,me,sender,false) end
+        if GL.GuildStandings then GL.GuildStandings.CatchUp(s,me,sender) end
         return
     end
     if sender~=me and GL.GuildMap then GL.GuildMap.Heard(sender) end
@@ -1171,13 +1242,19 @@ local function receive(msg,sender)
         if GL.GuildMap then GL.GuildMap.Receive(s,me,sender,raw,relay) end
         return
     end
+    -- What each member lived with the other guilds (GuildStandings.lua, 0.63.0).
+    if raw=="GSX" or raw:sub(1,3)=="GS;" then
+        if GL.GuildStandings then GL.GuildStandings.Receive(s,me,sender,raw,relay) end
+        return
+    end
     if raw:sub(1,2)=="G;" then
         local actor,target,wins,losses=raw:match("^G;([^;]+);([^;]+);(%d+);(%d+)$")
         -- What a member says of their own fights is theirs; what a relay says of another member is
         -- bounded (0.60.1): a forged relay cannot inflate a total beyond what a player really does.
         local most=relay and 2000 or 100000
         wins,losses=number(wins,0,most),number(losses,0,most)
-        if relay and online[actor] then return end
+        -- A connected member's total is taken from a relay too (0.64.2): a member says it at the moment of a
+        -- fight only, so whoever logged in later never had it. The larger total is kept, as before.
         if guid(actor) and guid(target) and wins and losses and actor~=me and (relay and addresses[actor] or actor==sender) then
             if relay then GL.Transport.Cancel(s,"bounty:relay") end
             mergeScore(s,actor,target,wins,losses)
@@ -1198,7 +1275,13 @@ local function receive(msg,sender)
             end
             told[e.key]=nil
             if memberEvents and memberEvents.s==s then memberEvents.n[e.actor]=(memberEvents.n[e.actor] or 0)+1 end
-            if e.kind=="K" or e.kind=="H" then direct(s,e.key) end
+            if e.kind=="K" or e.kind=="H" then
+                direct(s,e.key)
+                -- Only a claim heard from its hunter may win: the issuer names the winner now (0.64.2).
+                openTargets=nil
+                nameWinners(s,me,e)
+                changed(s,me)
+            end
         end
         return
     end
@@ -1270,8 +1353,8 @@ local function receive(msg,sender)
         -- Told by another member: not counted in the author's share of the book (audit 24/11).
         s.relayed[e.key]=sender
     end
-    if (e.kind=="K" or e.kind=="H") and not relay then direct(s,e.key) end
-    if (e.kind=="K" or e.kind=="H") and e.order:match("^([^:]+)")==me then finalize(s,me) end
+    if (e.kind=="K" or e.kind=="H") and not relay then direct(s,e.key,now) end
+    nameWinners(s,me,e)
     if e.kind~="D" then changed(s,me) end
 end
 local frame=CreateFrame("Frame")
@@ -1284,20 +1367,44 @@ local function realmSuffix()
     end
     return realm~="" and realm or nil
 end
+-- The members by name, however the game writes it (0.64.2): the sender of a message or of a mail
+-- comes as "First Last" or "First-Last", with or without a realm, and the guild list as it likes.
+-- Two members with the same two names (two realms): false, only the exact writing counts then.
+local byName={}
+local function learn(name,id)
+    roster[name],addresses[id]=id,name
+    local key=GL.NameKey(name)
+    if key then
+        if byName[key]==nil or byName[key]==id then byName[key]=id else byName[key]=false end
+    end
+    local realm=not name:find("-") and realmSuffix()
+    if realm then roster[name.."-"..realm]=id end
+end
+local function memberNamed(name)
+    if not name then return nil end
+    return roster[name] or byName[GL.NameKey(name) or ""] or nil
+end
 local function refreshRoster()
-    roster,addresses,online={},{},{}
+    local before=addresses
+    roster,addresses,online,byName={},{},{},{}
     if not GetNumGuildMembers or not GetGuildRosterInfo then return end
+    -- With "Show offline members" unticked in the guild window, the game lists only the members
+    -- online (audit 01/12): the members already known stay members, away, instead of leaving the
+    -- guild, its map and its killer alert. The player's setting is never changed.
+    local partial=GetGuildRosterShowOffline and GL.Safe(GetGuildRosterShowOffline)==false
+    if partial then
+        for id,name in pairs(before or {}) do learn(name,id) end
+    end
     for i=1,GetNumGuildMembers() do
         local name,_,_,_,_,_,_,_,connected,_,_,_,_,_,_,_,id=GetGuildRosterInfo(i)
         name,id=GL.Clean(name,"string"),GL.Clean(id,"string")
         if name and guid(id) then
-            roster[name]=id; addresses[id]=name
+            learn(name,id)
             if GL.Clean(connected,"boolean") then online[id]=true end
-            local realm=not name:find("-") and realmSuffix()
-            if realm then roster[name.."-"..realm]=id end
         end
     end
     if GL.GuildMap and GL.GuildMap.RosterChanged then GL.GuildMap.RosterChanged(addresses) end
+    if GL.GuildStandings then GL.GuildStandings.RosterChanged(addresses) end
 end
 function B.IsMember(id)
     return guid(id) and addresses[id]~=nil or false
@@ -1311,12 +1418,12 @@ local function mailAddress(name)
     local realm=realmSuffix()
     return realm and (name.."-"..realm) or name
 end
--- Whether a mail's sender is this guildmate. Without a readable realm a sender from your own
--- realm comes without one: the names then match before the dash.
+-- Whether a mail's sender is this guildmate, whatever the writing of the name. Two members with the
+-- same two names are told apart by the exact writing only.
 local function sameSender(member,sender)
-    if mailAddress(member)==sender then return true end
-    if realmSuffix() then return false end
-    return member:match("^[^-]+")==sender:match("^[^-]+")
+    if mailAddress(member)==mailAddress(sender) then return true end
+    local key=GL.NameKey(member)
+    return key~=nil and key==GL.NameKey(sender) and byName[key]~=false
 end
 local checkingInbox=false
 reconcileInbox=function(current,me,orders)
@@ -1375,7 +1482,7 @@ local function scanInbox()
             if not orders then orders=view(current) end
             local o=orders[id]
             local w=o and (o.winner or o.priorWinner)
-            local hunter=sender and roster[mailAddress(sender)] or nil
+            local hunter=sender and (roster[mailAddress(sender)] or memberNamed(sender)) or nil
             if w and not hunter then
                 for h in (w.actor..","..w.detail):gmatch("[^,]+") do
                     if ((o.paid or {})[me.."/"..h] or 0)>=money then hunter=h break end
@@ -1398,7 +1505,7 @@ local function scanInbox()
                 local key=id.."/"..address.."/"..start
                 if not orders then orders=current and view(current) or {} end
                 local o=orders[id] or saved[id]
-                local payer=roster[address] or roster[sender]
+                local payer=roster[address] or memberNamed(sender)
                 local validShare=o and payer and offset+money<=B.Share(o,payer,me)
                 -- Hold a bounded number of unverified headers while guild records catch up.
                 if validShare or buffered[key] or queuedHeaders<128 then
@@ -1678,7 +1785,8 @@ frame:RegisterEvent("GUILD_ROSTER_UPDATE")
 GL.Transport.OnReceive(function(msg,sender)
     if not GetGuildRosterInfo or not GetNumGuildMembers then return end
     sender=GL.Clean(sender,"string")
-    if sender and roster[sender] then receive(GL.Clean(msg,"string"),roster[sender]) end
+    local member=memberNamed(sender)
+    if member then receive(GL.Clean(msg,"string"),member) end
 end)
 frame:SetScript("OnEvent",function(_,event)
     if event=="MAIL_INBOX_UPDATE" then scanInbox(); return end
@@ -1730,6 +1838,7 @@ frame:SetScript("OnEvent",function(_,event)
     refreshRoster()
     join()
     if GL.GuildMap then GL.GuildMap.Join() end
+    if GL.GuildStandings then GL.GuildStandings.Join() end
     if GL.db then reconcileInbox(scope(),GL.Safe(UnitGUID,"player")) end
 end)
 GL.On("BOUNTY_KILL",B.Kill)

@@ -51,6 +51,17 @@ for line in file:lines() do
     if line:match("%.lua$") then assert(loadfile(TEST_ROOT .. "/" .. line))("GrudgeLedger", namespace) end
 end
 file:close()
+-- The developers' addon (test and measurement commands) is loaded too, as on their clients, unless the
+-- test checks the public package (TEST_RELEASE).
+if not TEST_RELEASE then
+    local devNamespace = {}
+    local dev = assert(io.open(TEST_WORK .. "/GrudgeLedgerDev/GrudgeLedgerDev.toc", "r"))
+    for line in dev:lines() do
+        line = line:gsub("\r", "")
+        if line:match("%.lua$") then assert(loadfile(TEST_WORK .. "/GrudgeLedgerDev/" .. line))("GrudgeLedgerDev", devNamespace) end
+    end
+    dev:close()
+end
 mock.Fire("ADDON_LOADED", "GrudgeLedger")
 mock.Fire("PLAYER_LOGIN")
 mock.Fire("PLAYER_ENTERING_WORLD")

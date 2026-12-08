@@ -37,17 +37,13 @@ The three unmodified TrueType files in Media/Fonts are distributed under the
 SIL Open Font License 1.1; the full license is included in Media/Fonts/OFL.txt.
 https://github.com/google/fonts/tree/29b4ec6df2522a8aee279414b78a07910b065874/ofl/ptserif
 
-Germania One (John Vargas Beltrán), New Rocker (Pablo Impallari, Brenda Gallo, Rodrigo
-Fuenzalida) and Cinzel Decorative (Natanael Gama) give the wanted posters and their page
-their titles, names and figures. The unmodified files in Media/Fonts are distributed under
-the SIL Open Font License 1.1, with their licenses in Media/Fonts/OFL-GermaniaOne.txt,
-Media/Fonts/OFL-NewRocker.txt and Media/Fonts/OFL-CinzelDecorative.txt.
-https://github.com/google/fonts/tree/main/ofl/germaniaone
+Cinzel Decorative (Natanael Gama) gives the wanted posters and their page their titles,
+names and figures. The unmodified file in Media/Fonts is distributed under the SIL Open
+Font License 1.1, with its license in Media/Fonts/OFL-CinzelDecorative.txt.
+https://github.com/google/fonts/tree/main/ofl/cinzeldecorative
 Skranji Bold (Font Diner) gives the Horde's posters and page their hewn titles, names and
 figures; unmodified, SIL Open Font License 1.1, license in Media/Fonts/OFL-Skranji.txt.
 https://github.com/google/fonts/tree/main/ofl/skranji
-https://github.com/google/fonts/tree/main/ofl/newrocker
-https://github.com/google/fonts/tree/main/ofl/cinzeldecorative
 
 Forever death-recap fields were checked against Blizzard's public API documentation
 and the client observations documented by GudaAddons/HeadHunter. The reader and
@@ -67,6 +63,18 @@ its own texture. WoW renders the labels, names and values at runtime. The origin
 were generated for this project using OpenAI's image tool. They can be exported
 to uncompressed RGBA TGA with art/campaign/export.py in the source repository.
 The original campaign artwork is distributed under GPLv3.
+
+The bounty-history paper strips, ink stamps and coins in Media/PrimesHistorique
+were generated with OpenAI's built-in image tool for this project (29/11/2026).
+tools/import_bounty_history_kit.py exports the text-free PNG sources as RGBA TGA.
+These assets follow the project's GPLv3 terms; labels are localized at runtime.
+CocheClaire, SablierClaire and CroixClaire are the same marks in a light ink for the
+dark left column (tools/make_light_marks.py).
+The bounty archives' kit v2 (tabs, sunken field, fleurons, heads' band, rules, glow, chevron,
+full stamps, marks, separator and archive icons) was generated with OpenAI's image tool for
+this project (29/11/2026); tools/import_bounty_history_kit_v2.py exports it as RGBA TGA.
+The proximity alert's Alliance and Horde frames and their portrait masks (Media/Alerte) were
+generated with OpenAI's image tool for this project (29/11/2026); tools/import_alert_kit.py.
 
 The neutral silver medallion (Media/RelationNeutral.tga, 128x128 RGBA) was
 generated using OpenAI's built-in image tool for 0.4.3 and is distributed

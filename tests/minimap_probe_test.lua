@@ -1,4 +1,4 @@
-local PROBE_FILE = TEST_ROOT .. "/MinimapProbe.lua"
+local PROBE_FILE = TEST_WORK .. "/GrudgeLedgerDev/MinimapProbe.lua"
 -- Run with Lua 5.1 (or Lupa); no game client or network required.
 local file = assert(io.open(PROBE_FILE, "r"))
 local source = file:read("*a")

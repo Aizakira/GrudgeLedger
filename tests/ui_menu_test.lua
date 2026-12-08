@@ -69,6 +69,23 @@ open({ name = "Same", server = "SurnameTwo" }).buttons.Ennemi()
 assert(GL.Relation(GL.Get("name:same surnameone")) == "friend")
 assert(GL.Relation(GL.Get("name:same surnametwo")) == "enemy", "identical first names stay separate")
 
+-- The chat's links write "First-Last", with or without a realm (0.64.2).
+open({ name = "Link-Writing" }).buttons.Ami()
+open({ name = "Other Writing-CAMWOWEU5Realm2PvP" }).buttons.Ennemi()
+assert(GL.Relation(GL.Get("name:link writing")) == "friend" and GL.Relation(GL.Get("name:other writing")) == "enemy")
+-- Forever's friend list is Battle.net's: the menu knows the account, the game says the character.
+local accounts = {
+    [31] = { gameAccountInfo = { characterName = "Battle Friend", playerGuid = "Player-1-bnet" } },
+    [32] = { gameAccountInfo = { characterName = "Some Hero" } },
+}
+C_BattleNet = { GetAccountInfoByID = function(id) return accounts[id] end }
+open({ name = "|Kq31|k", bnetIDAccount = 31 }, "MENU_UNIT_BN_FRIEND").buttons.Ami()
+local battle = GL.Get("guid:Player-1-bnet")
+assert(battle and battle.fullName == "Battle Friend" and GL.Relation(battle) == "friend", "a Battle.net friend's character")
+assert(not next(open({ name = "|Kq32|k", bnetIDAccount = 32 }, "MENU_UNIT_BN_FRIEND").buttons), "playing another game: no entry")
+assert(not next(open({ name = "|Kq33|k", bnetIDAccount = 33 }, "MENU_UNIT_BN_FRIEND").buttons), "away: no entry")
+C_BattleNet = nil
+
 local function childButton(parent, text)
     for _, child in ipairs(parent.children) do if child.text == text and child.scripts.OnClick then return child end end
     error("missing button " .. text)

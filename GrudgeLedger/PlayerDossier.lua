@@ -1632,7 +1632,8 @@ local function build()
         if f.onReturn then
             f.onReturn()
         else
-            GL.ShowLedger(f.key)
+            -- A player seen through an alert may not be in the journal: back to its list then.
+            GL.ShowLedger(f.key and GL.Get(f.key) and f.key or nil)
         end
     end)
     f.portrait=CreateFrame("Frame",nil,f)
@@ -1664,7 +1665,7 @@ local function build()
     f.observed:SetTextColor(unpack(UI.theme.muted))
     f.bounty=UI.button(f,"",38,-612,168,function() GL.OpenContactBounty(f.guid) end)
     f.whisper=UI.button(f,L("Chuchoter"),38,-612,82,function()
-        if f.contactName then GL.Safe(ChatFrame_SendTell,f.contactName) end
+        if f.contactName then GL.Safe(ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell,f.contactName) end
     end)
     f.invite=UI.button(f,L("Inviter"),124,-612,82,function()
         local invite=C_PartyInfo and C_PartyInfo.InviteUnit or InviteUnit
