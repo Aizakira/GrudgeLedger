@@ -49,6 +49,22 @@ db.commit()
 work.forget()
 assert db.execute("select count(*) from essais").fetchone()[0] == 0, "a month later, the names are tried again"
 
+# Honorable kills: every week for those who can be met in PvP, every four weeks for the others.
+now = int(time.time())
+fresh = collecte.Collector(Invented(), tmp / "kills.sqlite", minutes=5)
+fresh.db.executemany("insert into joueurs (id, slug, nom, niveau, vh, releve) values (?, ?, ?, ?, ?, ?)", [
+    (1, "low-ten-days", "Low Ten", 20, None, now - 10 * 86400),
+    (2, "high-ten-days", "High Ten", 45, None, now - 10 * 86400),
+    (3, "killer-ten-days", "Killer Ten", 15, 3, now - 10 * 86400),
+    (4, "low-month", "Low Month", 20, 0, now - 26 * 86400),
+    (5, "never-read", "Never Read", 12, None, 0),
+    (6, "high-yesterday", "High Yesterday", 60, 50, now - 86400)])
+asked = []
+fresh.api.get = lambda path: (asked.append(path.split("/")[4]), (404, None))[1]
+with ThreadPoolExecutor(4) as pool:
+    fresh.fighters(pool)
+assert sorted(asked) == ["high-ten-days", "killer-ten-days", "low-month", "never-read"], asked
+
 # The owner's journal, as the game writes it, with or without indentation: only invented players.
 for indent in ("\t", "    ", ""):
     lines = ['GrudgeLedgerDB = {', '["players"] = {', '["guid:Player-1-0000ABCD"] = {', '["name"] = "Alpha",', '["surname"] = "Lune",',
