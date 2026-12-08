@@ -22,6 +22,8 @@ local enemy = GL.SetReaction(GL.Identity("target"), "enemy")
 GL.Display.OnEvent(nil, "PLAYER_TARGET_CHANGED")
 local alert = assert(GrudgeLedgerNearbyAlert)
 local button = assert(GrudgeLedgerAlertTarget, "the secure targeting button exists")
+-- Kit v4 (owner, 29/11): the whole banner left of the buttons targets; Fiche and the cross stay apart.
+assert(button.width == 446 and button.height == 120 and alert.sheet and alert.sheet:IsShown(), tostring(button.width))
 assert(alert:IsShown() and button:IsShown(), "out of combat the alert can target")
 assert(button.attributes.type1 == "macro" and button.attributes.macrotext1 == "/targetexact " .. enemy.fullName,
     tostring(button.attributes.macrotext1))

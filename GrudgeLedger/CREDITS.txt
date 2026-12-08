@@ -68,6 +68,18 @@ were generated for this project using OpenAI's image tool. They can be exported
 to uncompressed RGBA TGA with art/campaign/export.py in the source repository.
 The original campaign artwork is distributed under GPLv3.
 
+The bounty-history paper strips, ink stamps and coins in Media/PrimesHistorique
+were generated with OpenAI's built-in image tool for this project (29/11/2026).
+tools/import_bounty_history_kit.py exports the text-free PNG sources as RGBA TGA.
+These assets follow the project's GPLv3 terms; labels are localized at runtime.
+CocheClaire, SablierClaire and CroixClaire are the same marks in a light ink for the
+dark left column (tools/make_light_marks.py).
+The bounty archives' kit v2 (tabs, sunken field, fleurons, heads' band, rules, glow, chevron,
+full stamps, marks, separator and archive icons) was generated with OpenAI's image tool for
+this project (29/11/2026); tools/import_bounty_history_kit_v2.py exports it as RGBA TGA.
+The proximity alert's Alliance and Horde frames and their portrait masks (Media/Alerte) were
+generated with OpenAI's image tool for this project (29/11/2026); tools/import_alert_kit.py.
+
 The neutral silver medallion (Media/RelationNeutral.tga, 128x128 RGBA) was
 generated using OpenAI's built-in image tool for 0.4.3 and is distributed
 under the same GPLv3 terms. It identifies known neutral contacts.

@@ -673,6 +673,8 @@ function S.ShareSocial(enabled)
     if not s or not me then return end
     reset(s)
     s.shareSocial=s.shareSocial or {}; s.shareSocial[me]=enabled==true
+    -- The guild standings follow this box for the ties and the declared opinion (GuildStandings.lua).
+    if GL.GuildStandings then GL.GuildStandings.Changed() end
     for _,card in ipairs(GL.GuildProfiles.List()) do dirty[card.target]=true end
     for _,order in pairs(B.List()) do if order.state=="open" then dirty[order.target]=true end end
     if not enabled then

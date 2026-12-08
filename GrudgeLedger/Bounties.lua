@@ -139,6 +139,12 @@ local function repairSpace(key, s)
         for i, text in ipairs(kept) do list[i] = text end
         return true
     end)
+    shape(key, s, "standingForgot", isNumber)
+    shape(key, s, "standings", function(lines)
+        if not isTable(lines) then return false end
+        for guild, text in pairs(lines) do if not isString(text) then lines[guild] = nil end end
+        return true
+    end)
     shape(key, s, "addonMembers", function(m)
         if not (isTable(m) and isNumber(m.at)) then return false end
         if m.v ~= nil and not isString(m.v) then m.v = nil end
@@ -520,7 +526,7 @@ local function remember(orders,me)
                 if addresses[payer] then payerNames[payer]=addresses[payer] end
             end
             local copy={id=id,owner=o.owner,target=o.target,name=o.name,at=o.at,expires=o.expires,auto=o.auto,
-                quota=o.quota,group=o.group,split=o.split,souvenir=o.souvenir,note=o.note,state=o.state,
+                quota=o.quota,group=o.group,split=o.split,souvenir=o.souvenir,note=o.note,state=o.state,endedAt=o.endedAt,
                 winner=w,priorWinner=o.priorWinner,pot=o.pot,paid=o.paid,progress={[me]=progress},guildKey=o.guildKey,supersededBy=o.supersededBy,
                 arrivals=o.arrivals,payerNames=payerNames,receipts=o.state~="paid" and o.receipts or nil}
             copy.replacementNotified=previous and previous.replacementNotified
@@ -797,7 +803,12 @@ local function countFight(target,index)
 end
 function B.ShareFights(enabled)
     local s,me=scope()
-    if s then s.shareFights=s.shareFights or {}; s.shareFights[me]=enabled==true; return true end
+    if not s then return end
+    s.shareFights=s.shareFights or {}
+    s.shareFights[me]=enabled==true
+    -- The guild standings follow this box for their fights (GuildStandings.lua).
+    if GL.GuildStandings then GL.GuildStandings.Changed() end
+    return true
 end
 function B.Sharing()
     local s,me=scope()
@@ -1150,6 +1161,7 @@ local function receive(msg,sender)
         local delay=2+math.floor(16*(1-sent/RELAYED_EVENTS))+math.random(0,2)
         if #batch>0 then GL.Transport.SendBatch(s,batch,{key="bounty:relay",delay=delay}) end
         if GL.GuildMap then GL.GuildMap.CatchUp(s,me,sender,false) end
+        if GL.GuildStandings then GL.GuildStandings.CatchUp(s,me,sender) end
         return
     end
     if sender~=me and GL.GuildMap then GL.GuildMap.Heard(sender) end
@@ -1169,6 +1181,11 @@ local function receive(msg,sender)
     -- Places of fights for the guild vision of the map (GuildMap.lua).
     if raw=="MQ" or raw=="MX" or raw:sub(1,2)=="M;" then
         if GL.GuildMap then GL.GuildMap.Receive(s,me,sender,raw,relay) end
+        return
+    end
+    -- What each member lived with the other guilds (GuildStandings.lua, 0.63.0).
+    if raw=="GSX" or raw:sub(1,3)=="GS;" then
+        if GL.GuildStandings then GL.GuildStandings.Receive(s,me,sender,raw,relay) end
         return
     end
     if raw:sub(1,2)=="G;" then
@@ -1298,6 +1315,7 @@ local function refreshRoster()
         end
     end
     if GL.GuildMap and GL.GuildMap.RosterChanged then GL.GuildMap.RosterChanged(addresses) end
+    if GL.GuildStandings then GL.GuildStandings.RosterChanged(addresses) end
 end
 function B.IsMember(id)
     return guid(id) and addresses[id]~=nil or false
@@ -1730,6 +1748,7 @@ frame:SetScript("OnEvent",function(_,event)
     refreshRoster()
     join()
     if GL.GuildMap then GL.GuildMap.Join() end
+    if GL.GuildStandings then GL.GuildStandings.Join() end
     if GL.db then reconcileInbox(scope(),GL.Safe(UnitGUID,"player")) end
 end)
 GL.On("BOUNTY_KILL",B.Kill)

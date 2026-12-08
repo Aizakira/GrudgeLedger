@@ -435,6 +435,9 @@ function QA.capture(name)
     if name:find("^dossier%-") or name:find("^bounty%-") then
         local guid=dossierExample()
         mock.units.player.guild="Les Veilleurs de l'Aube"
+        -- The player's own faction back first: the Horde's view leaves the player in the Horde, and the
+        -- example targets of the Horde would then be allies, refused.
+        if GL.qaFaction then UnitFactionGroup = GL.qaFaction end
         if name=="bounty-target" then return GL.OpenBounties(nil,"create") end
         if name=="bounty-history" then
             local target=records[3]
@@ -448,13 +451,58 @@ function QA.capture(name)
             end
             return GL.OpenBounties(target.guid,"view")
         end
-        if name=="bounty-list" or name=="bounty-form" then
+        if name=="bounty-history-list" or name=="bounty-history-filters" then
+            -- Real engine records: withdrawn, won without gold, expired silver, and a mixed-currency
+            -- bounty funded by another member. Its winner must still see the outstanding payment.
+            if not QA.historyMore then
+                QA.historyMore=true
+                local stamp=qaClock
+                for i,v in ipairs({{"Ulfgar","Pierrefendue",450000,"withdrawn"},{"Sorgha","Lamesourde",0,"done"},
+                    {"Ben","Tas",100,"expired"},{"Arc","Ouille",10101,"incoming"}}) do
+                    qaClock=v[4]=="expired" and stamp-8*86400 or stamp
+                    local id=GL.IdentityFromName(v[1],v[2],"Player-1-QAHIST"..i)
+                    id.faction,id.race,id.class,id.level="Horde","Orc","WARRIOR",57
+                    GL.Remember(id)
+                    local amount=v[4]=="incoming" and 0 or v[3]
+                    local order=assert(GL.Bounties.Post(id.guid,id.fullName,amount,{quota=1,group="solo",split="winner",souvenir="none",note=""}))
+                    if v[4]=="incoming" then
+                        local player=mock.units.player.guid
+                        mock.units.player.guid=records[4].guid
+                        assert(GL.Bounties.Pledge(order,v[3]))
+                        mock.units.player.guid=player
+                    end
+                    if v[4]=="withdrawn" then GL.Bounties.Withdraw(order) elseif v[4]~="expired" then GL.Bounties.Kill(id.guid) end
+                end
+                qaClock=stamp
+            end
+            local f=GL.OpenBounties()
+            f.historyTab.scripts.OnClick(f.historyTab,"LeftButton")
+            -- The history's filters: its payment views joined them when the tabs came (29/11).
+            if name=="bounty-history-filters" then f.openFilters.scripts.OnClick(f.openFilters,"LeftButton") end
+            return f
+        end
+        -- The board's papers follow the faction (owner, 28/11): the Horde's view, then the Alliance back.
+        GL.qaFaction = GL.qaFaction or UnitFactionGroup
+        UnitFactionGroup = name:find("%-horde") and function() return "Horde", "Horde" end or GL.qaFaction
+        if name=="bounty-list" or name=="bounty-list-horde" or name=="bounty-form" or name=="bounty-filters" then
             -- The list of the guild's bounties, and the creation of a bounty in gold on a known target.
             for _,i in ipairs({5,6,8}) do
                 local opponent=records[i]
                 if opponent and not GL.Bounties.OpenFor(opponent.guid) then
                     GL.Bounties.Post(opponent.guid,opponent.fullName,i==6 and 0 or i*50000,{quota=i==5 and 3 or 1,group=i==8 and "party" or "solo",
-                        split="winner",souvenir="none",note=""}) -- (records 3 and 7 serve the other views)
+                        split=i==8 and "equal" or "winner",souvenir=i==8 and "video" or i==5 and "screenshot" or "none",note=""})
+                    -- (records 3 and 7 serve the other views)
+                end
+            end
+            -- Four more, of every kind, for the contracts' page (example names): the richest goes to the middle.
+            if (name=="bounty-list" or name=="bounty-list-horde" or name=="bounty-filters") and not QA.contracts then
+                QA.contracts=true
+                for i,v in ipairs({{"Gorvak","Ombreroc",1200000,"party","equal","video",2},{"Thessa","Brisefer",300000,"solo","winner","none",1},
+                    {"Ulric","Crocsombre",0,"solo","winner","screenshot",1},{"Maëlle","Longuevigne-des-Hauts",650000,"party","winner","none",3}}) do
+                    local id=GL.IdentityFromName(v[1],v[2],"Player-1-QABOUNTY"..i)
+                    id.faction,id.race,id.class,id.level="Horde","Orc","WARRIOR",58
+                    GL.Remember(id)
+                    assert(GL.Bounties.Post(id.guid,id.fullName,v[3],{quota=v[7],group=v[4],split=v[5],souvenir=v[6],note=""}))
                 end
             end
             if name=="bounty-form" then
@@ -462,7 +510,10 @@ function QA.capture(name)
                 f.form.gift.scripts.OnClick(f.form.gift,"LeftButton")
                 return f
             end
-            return GL.OpenBounties()
+            local f=GL.OpenBounties()
+            -- The panel of filters, open over the contracts.
+            if name=="bounty-filters" then f.openFilters.scripts.OnClick(f.openFilters,"LeftButton") end
+            return f
         end
         if name=="bounty-contract" then
             local opponent=records[7]
@@ -647,6 +698,18 @@ function QA.capture(name)
         GrudgeLedgerWindow.filters.friend.scripts.OnClick()
         GrudgeLedgerWindow.factions.Horde.scripts.OnClick()
         return GrudgeLedgerWindow
+    elseif name == "journal-companion" then
+        -- Your companion (owner report, 28/11: "Compag…"): a friend grouped with three times this week
+        -- wears the title in the list and on its sheet, whole, in every language.
+        local friend
+        for _, r in ipairs(records) do
+            if not friend and GL.Relation(r) == "friend" then friend = r end
+        end
+        for i = 1, 3 do GL.RecordGroup(friend, "qa-companion-" .. i, "Les Steppes ardentes") end
+        local _, companion = GL.Titles()
+        assert(companion == friend.key, "the example friend is your companion")
+        GL.ShowLedger(friend.key)
+        return GrudgeLedgerWindow
     elseif name == "journal-empty" then
         GL.ShowLedger()
         local f = GrudgeLedgerWindow
@@ -741,6 +804,17 @@ function QA.capture(name)
                 }
             end
         end
+        if GL.GuildStandings then
+            -- The Guildes page and a guild's sheet, with the invented guilds of "/gl apercu guildes".
+            GL.GuildStandings.preview, GL.GuildStandings.previewed = (page == "guilds" or page == "guildsheet") or nil, nil
+            if page == "guildsheet" then
+                GL.RelationsPages.sheetGuild = { key = GL.GuildIdentity("Les Corbeaux de la Dernière Nuit", "Forever"),
+                    name = "Les Corbeaux de la Dernière Nuit", realm = "Forever", faction = "Horde" }
+                C_Map = C_Map or {}
+                local mapInfo = C_Map.GetMapInfo
+                C_Map.GetMapInfo = function(id) if id == 1434 then return { name = "Vallée de Strangleronce" } end return mapInfo and mapInfo(id) end
+            end
+        end
         if page == "rivals" then
             -- Six example rivals (invented names), fought this week, as the journal writes them.
             local at = GL.Now()
@@ -776,7 +850,9 @@ function QA.capture(name)
             local log = GrudgeLedgerGuild.host.pages.guildlog
             log.openFilters.scripts.OnClick(log.openFilters, "LeftButton")
         end
-        if page == "guildlog" or page == "enemies" or page == "guilds" or page == "members" then return GrudgeLedgerGuild end
+        if page == "guildlog" or page == "enemies" or page == "guilds" or page == "members" or page == "guildsheet" then
+            return GrudgeLedgerGuild
+        end
         return GrudgeLedgerRelations
     elseif name:find("^statistics") or name:find("^guild%-") then
         if name:find("%-small") then UIParent:SetSize(1024, 600) end
@@ -879,6 +955,13 @@ function QA.capture(name)
         mock.units.target = { name = "Alexandrine", surname = "de-la-Vallée-des-Brumes-Éternelles", guid = "Player-1-qa-long", guild = guild }
         GL.Display.OnEvent(nil, "PLAYER_TARGET_CHANGED")
         return GrudgeLedgerNearbyAlert
+    elseif name:match("^alert%-test%-") then
+        -- Every alert through /gl test, in the frame of its player's faction, its sign and its colour
+        -- (ChatGPT's kit v1 and the signs, 29/11).
+        if GrudgeLedgerNearbyAlert then GrudgeLedgerNearbyAlert:Hide() end
+        if GrudgeLedgerAlertPreview then GrudgeLedgerAlertPreview:Hide() end
+        SlashCmdList.GRUDGELEDGER("test " .. name:match("^alert%-test%-(.+)$"))
+        return GrudgeLedgerNearbyAlert and GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert or GrudgeLedgerAlertPreview
     end
 end
 function QA.snapshot(root)

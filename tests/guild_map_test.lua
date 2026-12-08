@@ -160,7 +160,9 @@ assert(wanted and a.GL.BountyTotal(wanted) == 0, "a wanted notice without gold")
 -- The player is still there: the alert turns at once into the wanted one, gold, with the sound of
 -- coins and what the guild offers.
 assert(toast:IsShown() and toast.bounty and toast.title:GetText() == "Cible de prime à proximité", toast.title:GetText())
-assert(toast.note:GetText():find("Avis de recherche, sans or", 1, true) and toast.accent[2] > 0.6 and not toast.action:IsShown(), toast.note:GetText())
+-- Kit v4: its errand is now the contract, and the notice without gold shows its parchment.
+assert(toast.note:GetText():find("Avis de recherche, sans or", 1, true) and toast.accent[2] > 0.6 and toast.action:GetText() == "Contrat"
+    and toast.ornament.texture:find("OrnementRecherche", 1, true), toast.note:GetText())
 assert(a.sounds[#a.sounds] == 88, tostring(a.sounds[#a.sounds]))
 toast:Hide()
 -- The victim has their own journal and their own alert: no guild banner for them.
@@ -313,9 +315,9 @@ b.GL.BountyPaymentsCheck(false)
 a.GL.BountyPaymentsCheck(false)
 local toastB = assert(b.env.GrudgeLedgerNearbyAlert, "B is told")
 assert(toastB:IsShown() and toastB.title:GetText() == "Prime à régler" and toastB.name:GetText() == "Rich Target", toastB.title:GetText())
-assert(toastB.note:GetText():find("5 PO", 1, true) and #b.sounds > soundsB, toastB.note:GetText())
+assert(toastB.note:GetText():find("5 po", 1, true) and #b.sounds > soundsB, toastB.note:GetText())
 local toastA = a.env.GrudgeLedgerNearbyAlert
-assert(toastA:IsShown() and toastA.title:GetText() == "Prime remportée" and toastA.note:GetText():find("5 PO", 1, true), toastA.title:GetText())
+assert(toastA:IsShown() and toastA.title:GetText() == "Prime remportée" and toastA.note:GetText():find("5 po", 1, true), toastA.title:GetText())
 local before = #b.m.messages
 -- 0.60.1: a banner on another subject waits while the first is on screen, then takes its place.
 b.GL.ShowStoryBanner("test:wait", "friend", "En attente", "File", "Une seconde bannière.", nil, nil, nil)

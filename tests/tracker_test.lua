@@ -2020,4 +2020,45 @@ test("a mind-controlled player of your own faction is not a PvP opponent (audit 
     GetPlayerInfoByGUID, GetZonePVPInfo = saved, savedZone
 end)
 
+-- A death without a known killing blow reaches the guild's journal (owner, 29/11), under the attacker
+-- who hurt you most; never the bounties. A killing blow known a moment later goes instead, once.
+local function deaths()
+    local guild, bounty = {}, {}
+    GL.On("GUILD_DEATH", function(target) guild[#guild + 1] = target end)
+    GL.On("BOUNTY_DEATH", function(target) bounty[#bounty + 1] = target end)
+    return guild, bounty
+end
+test("a death without a killing blow goes to the guild's journal under the one who hurt most", function()
+    local guild, bounty = deaths()
+    local later = {}
+    C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+    local light, heavy = opponent("light", "Alex", "Leger"), opponent("heavy", "Alex", "Lourd")
+    start(light)
+    cle("SPELL_DAMAGE", light, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    unitData.player.dead = true T.HandleEvent("PLAYER_DEAD")
+    assert(total("deaths") == 2 and #guild == 0, "sent a moment later, once a late killing blow is ruled out")
+    for _, fn in ipairs(later) do fn() end
+    assert(#guild == 1 and guild[1] == heavy.guid, tostring(guild[1]))
+    assert(#bounty == 0, "the bounties keep the killing blow alone")
+    C_Timer = nil
+end)
+test("a killing blow known a moment after the death goes instead, once", function()
+    local guild, bounty = deaths()
+    local later = {}
+    C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+    local light, heavy = opponent("light", "Alex", "Leger"), opponent("heavy", "Alex", "Lourd")
+    start(light)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", heavy, unitData.player, -1, 64)
+    cle("SPELL_DAMAGE", light, unitData.player, -1, 64)
+    unitData.player.dead = true T.HandleEvent("PLAYER_DEAD")
+    now = now + 1
+    cle("SPELL_DAMAGE", light, unitData.player, 50, 64)
+    for _, fn in ipairs(later) do fn() end
+    assert(#guild == 0 and #bounty == 1 and bounty[1] == light.guid, ("%d %d"):format(#guild, #bounty))
+    C_Timer = nil
+end)
+
 print("PASS: " .. passed .. " tracker scenarios (actual Core.lua + Tracker.lua).")
