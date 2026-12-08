@@ -1326,7 +1326,7 @@ local function combatPage(f,d,row)
     end
     else
     row(L("Palmarès JcJ · Armurerie"),nil,true)
-    row(profile.updated and (L("Relevé Armurerie : ")..timestamp(profile.updated)) or L("Aucun relevé Armurerie chargé"))
+    row(profile.updated and (L("Armurerie Blizzard, relevé du ")..timestamp(profile.updated)) or L("Aucun relevé Armurerie chargé"))
     row(L("Victoires honorables"),valueOf(profile.honorableKills) or unknown)
     row(L("Rang JcJ"),valueOf(profile.pvpRank) or unknown)
     row(L("Champs de bataille"),profile.battlegroundsAt and timestamp(profile.battlegroundsAt),true)
@@ -1390,7 +1390,7 @@ local function sourceText(f,d)
         return (partial and L("Inspection partielle · ") or L("Inspection en jeu · "))..timestamp(observedAt)
     end
     if profile.updated then
-        return L("Relevé Armurerie : ")..timestamp(profile.updated)
+        return L("Armurerie Blizzard, relevé du ")..timestamp(profile.updated)
     end
     if f.page~="gear" and f.page~="talents" then
         return L("Aucun relevé Armurerie chargé")

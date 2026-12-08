@@ -23,6 +23,7 @@ function methods:GetStringHeight() return self:GetNumLines() * (select(2, self:G
 assert(loadfile(TEST_ROOT .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(TEST_ROOT .. "/UITheme.lua"))()
 assert(loadfile(TEST_ROOT .. "/UI.lua"))()
+assert(loadfile(TEST_ROOT .. "/Social.lua"))()
 local GL = GrudgeLedger
 local fontDir = "Interface\\AddOns\\GrudgeLedger\\Media\\Fonts\\PTSerif-"
 GL.InitDB()

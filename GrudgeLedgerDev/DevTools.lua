@@ -10,7 +10,7 @@ GL.DevCommands = commands
 -- The alerts' tests by other names: English, and the French with its accents.
 local testAliases = { enemy = "ennemi", warning = "mefiance", watch = "mefiance", ["méfiance"] = "mefiance", friend = "ami",
     bounty = "prime", wanted = "prime", killer = "tueur", sighting = "reperage", ["repérage"] = "reperage", help = "aide",
-    revenge = "revanche", group = "groupe", won = "gagnee", ["gagnée"] = "gagnee", due = "regler", ["régler"] = "regler",
+    targeted = "cible", casting = "sort", cast = "sort", revenge = "revanche", group = "groupe", won = "gagnee", ["gagnée"] = "gagnee", due = "regler", ["régler"] = "regler",
     settled = "compte", paid = "paiement", payment = "paiement",
     all = "tout" }
 local function lower(text) return ((text or ""):gsub("[A-Z]", string.lower)) end
@@ -203,5 +203,237 @@ function commands.amisonde(reason)
     GL.Print(("  Hors ligne ou sur un autre jeu : %d."):format(away))
 end
 
+-- An enemy player targets you, then casts (0.66.0): what this client really says. "/gl vise" starts
+-- counting, "/gl vise" again prints. To measure with a player of the other side (or any player for the
+-- casts), out of combat then in combat. Counts and kinds only, never a name.
+local aim
+local function kind(value)
+    if type(value) == "nil" then return "nil" end
+    return (issecretvalue and issecretvalue(value) and "secret " or "lisible ") .. type(value)
+end
+local function ask(fn, ...)
+    if type(fn) ~= "function" then return "absente" end
+    local ok, value = pcall(fn, ...)
+    return ok and kind(value) or "erreur"
+end
+local function count(list, key) list[key] = (list[key] or 0) + 1 end
+function commands.vise()
+    if not aim then
+        aim = CreateFrame("Frame")
+        aim.elapsed = 0
+        aim:SetScript("OnEvent", function(_, event, unit)
+            local readable = GL.Clean(unit, "string")
+            local token = readable and readable:gsub("%d+", "N") or "unité " .. kind(unit)
+            count(aim.events, event .. " " .. token)
+            if readable and event ~= "UNIT_TARGET" and GL.Safe(UnitIsPlayer, readable) and not GL.Safe(UnitIsUnit, readable, "player") then
+                local fight = InCombatLockdown() and "en combat" or "hors combat"
+                count(aim.casts, ("sort (%s) : nom %s, sur moi %s, cible du sort %s"):format(fight, ask(UnitCastingInfo, readable),
+                    ask(PlayerIsSpellTarget, readable), ask(UnitSpellTargetName, readable)))
+                -- Is their new target known when the cast is told, or only later (0.66.1)?
+                local function onMe() return GL.Safe(UnitIsUnit, readable .. "target", "player") == true and "me cible" or "ne me cible pas" end
+                local before, guid = onMe(), GL.Clean(GL.Safe(UnitGUID, readable), "string")
+                if guid and C_Timer then
+                    C_Timer.After(0.4, function()
+                        if GL.Clean(GL.Safe(UnitGUID, readable), "string") ~= guid then return end
+                        count(aim.casts, ("au départ du sort %s, 0,4 s après %s"):format(before, onMe()))
+                    end)
+                end
+            end
+        end)
+        aim:SetScript("OnUpdate", function(_, delta)
+            aim.elapsed = aim.elapsed + delta
+            if aim.elapsed < 0.25 then return end
+            aim.elapsed = 0
+            for i = 1, 40 do
+                local unit = "nameplate" .. i
+                if GL.Safe(UnitIsPlayer, unit) and GL.Safe(UnitCanAttack, unit, "player") then
+                    local fight = InCombatLockdown() and "en combat" or "hors combat"
+                    local mine = GL.Safe(UnitIsUnit, unit .. "target", "player") == true and " (me cible)" or ""
+                    count(aim.targets, ("cible (%s) : %s%s"):format(fight, ask(UnitIsUnit, unit .. "target", "player"), mine))
+                end
+            end
+        end)
+        aim:Hide()
+    end
+    if not aim:IsShown() then
+        aim.events, aim.casts, aim.targets = {}, {}, {}
+        for _, event in ipairs({ "UNIT_TARGET", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START" }) do aim:RegisterEvent(event) end
+        aim:Show()
+        local far = GL.Safe(C_CVar and C_CVar.GetCVar or GetCVar, "nameplateMaxDistance")
+        GL.Print(("Mesure lancée (barres de nom visibles jusqu'à : %s). /gl vise pour lire le résultat."):format(tostring(far)))
+        return
+    end
+    aim:UnregisterAllEvents()
+    aim:Hide()
+    GL.Print("Mesure arrêtée :")
+    for _, list in ipairs({ aim.events, aim.targets, aim.casts }) do
+        for key, n in pairs(list) do GL.Print(("  %s : %d"):format(key, n)) end
+    end
+end
+
+-- The guild's enemies' faces (0.66.2): what this client knows of killers you may never have met. The
+-- rank of the poster and the game's words, never a name. The game may have to ask its server: the same
+-- question again ten seconds later, by itself (04/12: the first answer alone said nothing).
+-- Then the whole list in four figures (04/12): the Armory needs the first name and the surname, so a
+-- killer told by the first name alone is never looked up, unless the game gives the whole name.
+local function wholeName(name) return type(name) == "string" and select(2, GL.SplitName(name)) ~= nil end
+local function tellFaces(list, when)
+    GL.Print(("Ennemis de la guilde, 30 jours : %d (%s)"):format(#list, when))
+    local n = { face = 0, armory = 0, short = 0, given = 0, waiting = 0 }
+    for i = 1, #list do
+        local target = list[i].target
+        if not target then
+            if i <= 8 then GL.Print(("  %d : nom seul, sans identifiant"):format(i)) end
+        else
+            local ok, _, class, _, race, sex, name = pcall(GetPlayerInfoByGUID, target)
+            name = ok and GL.Clean(name, "string") or nil
+            local record = GL.Get("guid:" .. target)
+            local facts = GL.PlayerFacts(target)
+            local known = record and record.fullName or list[i].name
+            local profile = GL.ArmoryProfile and GL.ArmoryProfile(record or { guid = target, key = "guid:" .. target, name = list[i].name })
+            local sheet = profile and (next(profile.gear or {}) or next(profile.stats or {})) and true or false
+            local display = GL.MannequinDisplay(record or facts or {}, profile and profile.identity)
+            if display then n.face = n.face + 1 end
+            if sheet then n.armory = n.armory + 1
+            elseif wholeName(known) then n.waiting = n.waiting + 1
+            else
+                n.short = n.short + 1
+                if wholeName(name) then n.given = n.given + 1 end
+            end
+            if i <= 8 then
+                GL.Print(("  %d : %s, jeu : %s %s %s, équipement ou stats : %s, visage : %s, nom : %s"):format(i,
+                    record and "dans le carnet" or "jamais vu",
+                    tostring(ok and GL.Clean(class)), tostring(ok and GL.Clean(race)), tostring(ok and GL.Clean(sex)),
+                    sheet and "oui" or "non", display and "oui" or "non", wholeName(known) and "complet" or "prénom seul"))
+            end
+        end
+    end
+    GL.Print(("Bilan : %d visages, %d fiches d’équipement, %d en attente de l’Armurerie, %d au prénom seul (dont %d complétés par le jeu)."):format(
+        n.face, n.armory, n.waiting, n.short, n.given))
+end
+function commands.visages()
+    local R = GL.RelationsPages
+    local list = R and R.GuildEnemies and R.GuildEnemies(30 * 86400) or {}
+    tellFaces(list, "tout de suite")
+    if C_Timer and #list > 0 then C_Timer.After(10, function() tellFaces(list, "10 s après") end) end
+end
+-- What an enemy wears (0.67.0): the game refuses to inspect them, but it dresses a model of them. Does it
+-- tell which pieces the model wears? Read on an ally (04/12): yes, and it is the look, not the gear (a
+-- hidden cloak comes back as "Cape cachée"). On an enemy: read by itself at the first one targeted, so
+-- nobody types a command in front of them; /gl tenue tells the last result again.
+local dressed, reading, enemyLines
+local enemyTries, enemyDone = 0, false
+local function readOutfit(unit, done)
+    if not dressed then
+        dressed = CreateFrame("DressUpModel", nil, UIParent)
+        dressed:SetSize(220, 320)
+        dressed:SetPoint("LEFT", 40, 0)
+        dressed:EnableMouse(false)
+    end
+    local hostile = GL.Safe(UnitCanAttack, unit, "player") == true
+    local lines = { ("Tenue de la cible (%s, %s) :"):format(hostile and "ennemie" or "non ennemie",
+        InCombatLockdown() and "en combat" or "hors combat") }
+    local function finish(text, found)
+        lines[#lines + 1] = text
+        reading = nil
+        dressed:Hide()
+        done(lines, found or 0)
+    end
+    reading = true
+    dressed:Show()
+    GL.Safe(dressed.ClearModel, dressed)
+    local ok, loaded = pcall(dressed.SetUnit, dressed, unit)
+    if not ok or loaded == false then finish("  modèle refusé par le jeu") return end
+    C_Timer.After(2, function()
+        local read, list = pcall(dressed.GetItemTransmogInfoList, dressed)
+        if not read or type(list) ~= "table" then finish("  pièces : refusées par le jeu") return end
+        local found, hidden = 0, 0
+        for slot = 1, 19 do
+            local info = list[slot]
+            local raw = type(info) == "table" and info.appearanceID
+            local id = GL.Clean(raw, "number") or 0
+            if type(raw) == "number" and GL.Clean(raw) == nil then hidden = hidden + 1 end
+            if id > 0 then
+                found = found + 1
+                local item = C_TransmogCollection and GL.Safe(C_TransmogCollection.GetSourceItemID, id)
+                local name = item and GL.Safe(C_Item and C_Item.GetItemNameByID, item)
+                lines[#lines + 1] = ("  emplacement %d : apparence %d, objet %s %s"):format(slot, id, tostring(item), tostring(name or ""))
+            end
+        end
+        finish(("  pièces lues : %d, cachées par le jeu : %d"):format(found, hidden), found)
+    end)
+end
+local function tell(lines) for _, line in ipairs(lines) do GL.Print(line) end end
+function commands.tenue()
+    if GL.Safe(UnitIsPlayer, "target") == true and not reading then
+        readOutfit("target", tell)
+    elseif enemyLines then
+        GL.Print("Dernier ennemi mesuré :")
+        tell(enemyLines)
+    else
+        GL.Print("Aucun ennemi mesuré encore : ciblez-en un en vue, la mesure se fait seule.")
+    end
+end
+-- Three enemies at most per session when the first ones give nothing; a model on screen for two seconds.
+local watcher = CreateFrame("Frame")
+watcher:RegisterEvent("PLAYER_TARGET_CHANGED")
+watcher:SetScript("OnEvent", function()
+    if enemyDone or reading or GL.Safe(UnitIsPlayer, "target") ~= true or GL.Safe(UnitCanAttack, "target", "player") ~= true then return end
+    enemyTries = enemyTries + 1
+    readOutfit("target", function(lines, found)
+        enemyLines = lines
+        GL.Print(("Ennemi mesuré, %d pièces lues. /gl tenue sans cible pour relire."):format(found))
+        enemyDone = found > 0 or enemyTries >= 3
+    end)
+end)
+-- The sheets that come with the addon (0.68.0): loaded, how heavy, and how many of the players of this book
+-- they cover. Numbers only.
+function commands.armurerie()
+    local count, made, loading = GL.PublicSheetsInfo()
+    local region = GL.ArmoryRegion()
+    local folder = "GrudgeLedgerData_" .. (region or "?"):upper()
+    if not count then
+        local _, reason = GL.Safe(C_AddOns and C_AddOns.IsAddOnLoadable, folder)
+        GL.Print(("Armurerie : %s n’est pas chargé (%s)."):format(folder, tostring(reason or "sans raison donnée")))
+        return
+    end
+    GL.Safe(UpdateAddOnMemoryUsage)
+    local memory = GL.Clean(GL.Safe(GetAddOnMemoryUsage, folder), "number")
+    GL.Print(("Armurerie : %d fiches du %s, %s Ko, chargées en %s ms."):format(count, GL.Safe(date, "%d/%m/%Y", made) or "?",
+        memory and ("%.0f"):format(memory) or "?", loading and ("%.0f"):format(loading) or "?"))
+    local mine, players, found, fighters, known = GL.Clean(GL.Safe(UnitFactionGroup, "player"), "string"), 0, 0, 0, 0
+    -- Why an enemy has none: absent from the sheets (and among them, below level 40, where only fighters are read),
+    -- or present under another class than the one this book knows.
+    local absent, young, otherClass = 0, 0, 0
+    local clock = debugprofilestop
+    local start = GL.Safe(clock)
+    for _, record in pairs(GL.db.players) do
+        if record.guid and record.faction and record.faction ~= mine then
+            local sheet = GL.PublicSheet(record)
+            local fought = record.pvp and ((record.pvp.deaths or 0) > 0 or (record.pvp.kills or 0) > 0)
+            players, found = players + 1, found + (sheet and 1 or 0)
+            if fought then fighters, known = fighters + 1, known + (sheet and 1 or 0) end
+            if not sheet and GL.PublicSheet({ guid = record.guid }) then
+                otherClass = otherClass + 1
+            elseif not sheet then
+                absent = absent + 1
+                if (tonumber(record.level) or 0) < 40 then young = young + 1 end
+            end
+        end
+    end
+    local spent = start and GL.Safe(clock)
+    GL.Print(("Ennemis de ce carnet : %d, dont %d avec une fiche ; ceux que vous avez combattus : %d, dont %d avec une fiche (%s ms pour tous)."):format(
+        players, found, fighters, known, spent and ("%.1f"):format(spent - start) or "?"))
+    if absent + otherClass > 0 then
+        GL.Print(("Sans fiche : %d absents des fiches livrées (dont %d sous le niveau 40 ou de niveau inconnu), %d d’une autre classe que dans ce carnet."):format(
+            absent, young, otherClass))
+    end
+end
+-- The players seen by this client, for the survey of the public sheets (Census.lua).
+function commands.recensement()
+    local players, names, guilds = GL.CensusInfo()
+    if not players then GL.Print("Recensement : région inconnue.") return end
+    GL.Print(("Recensement : %d joueurs vus avec leur numéro, %d noms donnés par /qui, %d guildes nommées."):format(players, names, guilds))
+end
 -- Listed under the public commands, on this client only.
-GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /glprobe")
+GL.DevHelp = L("Outils de test : /gl test, /gl apercu horde|alliance|guildes, /gl avis, /gl carte, /gl sonde, /gl images, /gl portrait, /gl amisonde [salut], /gl vise, /gl visages, /gl tenue, /gl armurerie, /gl recensement, /glprobe")

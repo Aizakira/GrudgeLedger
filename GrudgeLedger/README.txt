@@ -1,4 +1,52 @@
-GRUDGE LEDGER · 0.65.0
+GRUDGE LEDGER · 0.68.1
+
+Les fiches de l’Armurerie se renouvellent toutes seules. Tous les trois jours, Grudge Ledger arrive sur CurseForge avec des fiches fraîches : il suffit d’appuyer sur « Mettre à jour » dans l’application CurseForge. Quand vos fiches ont plus de dix jours, l’addon vous le rappelle une fois par jour dans la discussion. À trente jours, elles ne sont plus montrées (règle de Blizzard) et l’addon vous dit pourquoi.
+
+Version 0.68.0
+
+L’équipement, les talents et les caractéristiques de vos ennemis, livrés avec l’addon. Le jeu refuse de les montrer et un addon n’a pas accès à internet : un dossier par région (Europe, Amériques, Corée, Taïwan) est donc installé à côté de Grudge Ledger, avec les fiches publiques de l’Armurerie des joueurs qui ont le plus de victoires honorables. Le jeu ne charge que celui de votre région. Il n’y a rien à lancer. Ouvrez la fiche d’un joueur : s’il en fait partie, tout y est, avec la date du relevé. La silhouette de sa fiche porte ce qu’on voit de lui en jeu, transmogrification comprise.
+
+Ces fiches viennent de l’API officielle de Blizzard. Une fiche est montrée trente jours au plus après sa lecture : chaque version en apporte de nouvelles. Elles ne sont ni écrites dans votre carnet ni envoyées à votre guilde. Un joueur qui n’en fait pas partie s’affiche comme avant. L’Europe a le plus de fiches. Les autres régions en ont moins pour l’instant, et chaque version en ajoute.
+
+Vos gestes, à votre façon. La page Raccourcis des réglages est refaite : 32 gestes au choix, et pour chacun son effet sur votre avis (+1, −1, +1 pour votre faction et −1 pour l’autre, ou aucun), son icône, et sa place sur le bouton de gauche ou de droite. Un bisou ironique peut donc compter −1, et un crachat laisser la place à une moquerie ou à un bras d’honneur. La règle vaut pour le bouton comme pour la commande tapée dans la discussion (/kiss, /bisou). Les avis déjà notés ne changent pas.
+
+Un clic droit sur un bouton de geste ouvre cette page. Les trois boutons peuvent aussi recevoir une touche, dans les raccourcis clavier du jeu, rubrique AddOns.
+
+Redémarrez le jeu après l’installation (nouveaux fichiers).
+
+Version 0.67.0
+
+Les tueurs de la guilde, connus de toute la guilde. Dès qu’un joueur tue un membre, sa fiche est partagée sans avis de recherche ni fiche de guilde à créer : race, classe, niveau, guilde, l’avis de ceux qui l’ont combattu et leurs derniers combats contre lui, plus l’équipement, les talents et les statistiques quand un membre les possède. L’affiche prend sa tête et sa tenue dès que la fiche arrive.
+
+Le jeu refuse de montrer l’équipement et les talents d’un ennemi, même à celui qui le combat. Ils viennent de l’Armurerie de Blizzard, par le compagnon, un programme à part qui n’est pas dans l’addon : il suffit qu’un membre de la guilde l’utilise pour que les autres reçoivent ces fiches.
+
+Les fiches partent avec vos combats : la case « Partager mes victoires et morts avec ma guilde » les arrête, la case « Partager mes faits datés et mon avis de guilde » arrête votre avis et vos combats datés. Ceux qui envoient et ceux qui reçoivent doivent avoir la 0.67.0.
+
+Version 0.66.2
+
+Les ennemis de la guilde ont un visage. Un tueur que seul un autre membre avait croisé était affiché avec l’icône de l’addon : la guilde dit son nom, pas son apparence. L’addon demande maintenant sa race, son sexe et sa classe au jeu et montre une tête de cette race, avec l’icône de sa classe. C’est une tête type, pas son vrai visage : celui-ci n’est connu qu’en le croisant. La réponse peut prendre quelques secondes ; l’icône de l’addon reste si le jeu ne connaît pas ce joueur. Il en va de même pour la cible d’une prime.
+
+Version 0.66.1
+
+Un sort lancé sur un autre n’est plus annoncé comme lancé sur vous. Un ennemi qui vous avait ciblé, puis lançait un sort sur un monstre, déclenchait l’alerte « Vous cible et lance un sort » : le jeu annonce le sort avant le changement de cible. L’addon vérifie maintenant, un instant après le début du sort, que l’ennemi vous a toujours pour cible. Un sort déjà commencé sur un autre quand l’ennemi vous sélectionne ne compte pas non plus.
+
+Version 0.66.0
+
+Un ennemi vous cible. Quand un joueur ennemi que vous pouvez voir vous prend pour cible, une alerte le dit, avec son niveau, sa classe, sa guilde et vos morts contre lui. S’il commence à lancer un sort, l’alerte change et affiche le nom du sort quand le jeu le donne. Chaque étape a son propre son, celui que le jeu utilise quand un boss vous vise. Le bouton « Appel à l’aide » prévient votre guilde et vos amis de ce joueur ; hors combat, un clic sur l’alerte le cible.
+
+Une seule annonce de chaque par joueur et par rencontre, trois au plus par demi-minute dans une foule, rien pour un joueur noté ami ni pour celui que vous combattez déjà. À couper dans les réglages, page Alertes : « Un ennemi me cible ».
+
+Ce que le jeu ne permet pas : il faut que la barre de nom du joueur soit visible (ou l’avoir pour cible, en focalisation ou sous la souris), un sort instantané ne s’annonce pas, et l’addon sait que l’ennemi vous cible et lance un sort, pas que ce sort est pour vous.
+
+Redémarrez le jeu après l’installation (nouveau fichier).
+
+Version 0.65.1
+
+Primes : les décisions de l’auteur arrivent même quand il est hors ligne. Le gagnant désigné, le retrait, le renouvellement, la consigne modifiée et la prime qui en remplace une autre vous sont transmis par les autres membres de la guilde à votre connexion. Avant, il fallait être connecté en même temps que l’auteur : un chasseur pouvait poursuivre une prime déjà retirée, et un payeur ignorer qu’il devait de l’or. Si l’auteur dit ensuite autre chose, c’est sa parole qui compte. La réception d’un paiement n’est toujours confirmée que par celui qui l’a reçu.
+
+Ceux qui transmettent et ceux qui reçoivent doivent avoir la 0.65.1.
+
+Version 0.65.0
 
 Signaler un bug ou donner son avis. Le bouton « ! », à côté des réglages dans chaque livre (ou /gl bug), ouvre deux liens à copier : Ctrl+C, puis Ctrl+V dans votre navigateur. Pour un avis, une idée ou une question, la page CurseForge de l’addon. Pour un bug, GitHub, déjà sélectionné : la page de signalement s’ouvre remplie avec ce qu’il faut pour chercher (versions, écran, classe, niveau, zone, dernières erreurs) et aucun nom de joueur. Il ne reste qu’à écrire ce qui s’est passé. Un compte GitHub, gratuit, est nécessaire : le jeu n’autorise aucun addon à envoyer un message sur Internet ni à ouvrir votre navigateur.
 

@@ -397,6 +397,7 @@ function QA.capture(name)
     hideWindows()
     records[10].tags = nil
     GL.SetSetting("readableFont", name:find("%-readable") ~= nil)
+    GL.db.gestures = nil
     GL.SetSetting("readingScale", name:find("%-largeprint") and 1.25 or 1)
     GL.SetSetting("compactMode", name:find("%-compact") ~= nil)
     name = name:gsub("%-readable", "")
@@ -877,6 +878,7 @@ function QA.capture(name)
         return GrudgeLedgerWindow
     elseif name == "note" then GL.EditNote(record) GrudgeLedgerNote.edit:SetText("Une bonne équipe au monastère.\n\nJoueur patient, consignes claires et partage équitable du butin. À retrouver pour une prochaine sortie.") return GrudgeLedgerWindow
     elseif name == "settings" or name:find("^settings%-") then
+        MAXEMOTEINDEX, EMOTE1_TOKEN, EMOTE1_CMD1, EMOTE1_CMD2, EMOTE1_CMD3 = 1, "KISS", "/embrasser", "/bisou", "/kiss"
         SlashCmdList.GRUDGELEDGER("settings")
         local f = GrudgeLedgerSettings
         local category = name:match("^settings%-([a-z]+)") or "appearance"
@@ -888,7 +890,13 @@ function QA.capture(name)
         end
         if name == "settings-appearance-markers" then GL.SetSetting("iconSize", 40) end
         if name == "settings-data-experimental" then f.experimental:Click() end
+        if name == "settings-shortcuts-chosen" then
+            GL.SetGestureRule("KISS", "side") GL.SetGestureIcon("KISS", "MOCK") GL.SetGestureButton(2, "SLAP")
+            GL.ShowSettings("shortcuts", "KISS")
+        end
         return f
+    elseif name == "alert-targeted" then GL.Display.TestAlert("cible") return GrudgeLedgerNearbyAlert
+    elseif name == "alert-casting" then GL.Display.TestAlert("sort") return GrudgeLedgerNearbyAlert
     elseif name == "alert-preview" then GL.Display.PreviewAlert("enemy") return GrudgeLedgerAlertPreview
     elseif name == "guide" then GL.ShowGuide() return GrudgeLedgerGuide
     elseif name == "corrections" or name == "correction-voided" or name == "kill-details" or name == "combat-report" then

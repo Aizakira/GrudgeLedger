@@ -135,7 +135,7 @@ now=now+400
 a.map,c.map=17,1444
 see(c,target,"Sneaky","Rogue")
 -- The call for help is the third quick button, beside the kiss and the spit.
-local helpButton=assert(c.env.GrudgeLedgerGestures and c.env.GrudgeLedgerGestures.buttons.HELP,"the quick bar has the call button")
+local helpButton=assert(c.env.GrudgeLedgerGestures and c.env.GrudgeLedgerGestures.buttons[3],"the quick bar has the call button")
 local before=#watched
 helpButton.scripts.OnClick(helpButton,"LeftButton")
 flush()

@@ -373,6 +373,13 @@ local function view(s,archiving)
     local chosen={}
     for _,e in ipairs(events) do if e.kind=="F" then chosen[e.value]=true end end
     local function counts(e) return heard[e.key] or chosen[e.key] or e.time<since end
+    -- Since 0.65.1 another member may pass on the issuer's decisions. The issuer's own word always wins:
+    -- a contract they renewed, changed or awarded later was never withdrawn.
+    local told=type(s.relayed)=="table" and s.relayed or {}
+    local alive={}
+    for _,e in ipairs(events) do
+        if (e.kind=="F" or e.kind=="U") and not told[e.key] then alive[e.order]=e.time end
+    end
     -- Only the issuer finalizes a hunter. Claims received in their absence survive reconnects.
     for _,e in ipairs(events) do
         local o=orders[e.order]
@@ -393,18 +400,23 @@ local function view(s,archiving)
                 o.note=e.detail
                 -- Leave at least seven days of history before the 38-day archive cutoff.
                 if e.value=="1" then o.expires=math.min(o.at+31*DAY,e.time+(o.auto and 3 or 7)*DAY) end
-            elseif e.kind=="X" and not o.first then
+            elseif e.kind=="X" and not o.first and not (told[e.key] and (alive[e.order] or 0)>e.time) then
                 o.closed,o.endedAt,o.endedKey="withdrawn",e.time,e.key
             end
         end
     end
-    for _,e in ipairs(events) do
-        local o=orders[e.order]
-        if o and e.kind=="F" and o.claims and o.claims[e.value] and not o.winner and o.closed~="withdrawn" then
-            o.winner=o.claims[e.value]; o.closed="fulfilled"
-            o.endedAt,o.endedKey=math.max(e.time,o.winner.time),e.key
+    local function award(passedOn)
+        for _,e in ipairs(events) do
+            local o=orders[e.order]
+            if o and e.kind=="F" and (told[e.key]~=nil)==passedOn and o.claims and o.claims[e.value]
+                and not o.winner and o.closed~="withdrawn" then
+                o.winner=o.claims[e.value]; o.closed="fulfilled"
+                o.endedAt,o.endedKey=math.max(e.time,o.winner.time),e.key
+            end
         end
     end
+    award(false)
+    award(true)
     -- A winning claim heard here long after the moment it gives, when a rival's claim, dated after
     -- it, had come first (owner, 01/12): the issuer and the payers are told, nothing is blocked.
     -- A disconnection explains it as often as a lie. Only claims heard from their own hunter carry
@@ -1065,7 +1077,7 @@ end
 local budgets={}
 -- What a member may pass on in another member's name (see receive), and how much of it at login.
 -- Local: another addon or a /run macro could otherwise widen it (0.58.5).
-local RELAYABLE={O=true,N=true,A=true,P=true,K=true,H=true,D=true,Y=true}
+local RELAYABLE={O=true,N=true,A=true,P=true,K=true,H=true,D=true,Y=true,F=true,X=true,U=true,S=true}
 local RELAYED_EVENTS,RELAYED_SCORES=300,150
 local memberEvents
 local function countMember(s,actor)
@@ -1088,7 +1100,8 @@ local relayedCount
 local RELAYED_KEPT,RELAYED_PER_MEMBER=3000,1500
 local DENIED=ML("Un message à votre nom (%s), transmis par %s, n’est pas dans votre carnet : plantage, autre ordinateur ou invention. Ignoré.")
 local FORGED={O=ML("prime"),N=ML("prime"),A=ML("avis de recherche"),P=ML("contribution"),
-    K=ML("victoire"),H=ML("victoire"),D=ML("mort"),Y=ML("paiement")}
+    K=ML("victoire"),H=ML("victoire"),D=ML("mort"),Y=ML("paiement"),
+    F=ML("prime"),X=ML("prime"),U=ML("prime"),S=ML("prime")}
 -- Your own events, all of them, from you: only you can say them (review 0.58.5). The newest 150 at
 -- most, in two places at most: the batch leaving now and the next one (review 0.58.10).
 sendOwn=function(s,me)
@@ -1281,6 +1294,10 @@ local function receive(msg,sender)
                 openTargets=nil
                 nameWinners(s,me,e)
                 changed(s,me)
+            elseif e.kind=="F" or e.kind=="U" then
+                -- The issuer's own word wins over what was passed on: it may change the contract.
+                openTargets=nil
+                changed(s,me)
             end
         end
         return
@@ -1291,11 +1308,12 @@ local function receive(msg,sender)
         if relayCount[sender]>900 then return end
     end
     if not relay and e.actor~=sender then odd(sender) return end
-    -- A relay is a member's word about another member (review 0.58.2). It may tell a bounty, a
-    -- pledge, a claim, a death or a payment sent: the member named ignores what others say in its
-    -- name, and keeps its own account. It never chooses a winner (payers would mail the wrong
-    -- hunter), confirms a receipt (a payer would stop owing), withdraws or changes a contract:
-    -- those arrive from their author only, who sends them again at each login.
+    -- A relay is a member's word about another member (review 0.58.2): the member named ignores what
+    -- others say in its name, and keeps its own account. Since 0.65.1 it may also tell the winner, a
+    -- withdrawal, a renewal or a succession while the issuer is away (owner, 03/12: a guild is people
+    -- who trust each other, and honest players missed these); the issuer's own word wins, see view().
+    -- It never confirms a receipt (a payer would stop owing) nor a returned mail: those arrive from
+    -- their author only, who sends them again at each login.
     if relay then
         if not RELAYABLE[e.kind] then return end
         -- A message in your name that this book does not know, more recent than the day it knew the

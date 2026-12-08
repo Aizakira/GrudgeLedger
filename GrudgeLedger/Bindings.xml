@@ -1,0 +1,11 @@
+<Bindings>
+	<Binding name="GRUDGELEDGER_GESTURE1" header="GRUDGELEDGER" category="ADDONS">
+		GrudgeLedger.PressGesture(1)
+	</Binding>
+	<Binding name="GRUDGELEDGER_GESTURE2" category="ADDONS">
+		GrudgeLedger.PressGesture(2)
+	</Binding>
+	<Binding name="GRUDGELEDGER_HELP" category="ADDONS">
+		GrudgeLedger.PressGesture(3)
+	</Binding>
+</Bindings>

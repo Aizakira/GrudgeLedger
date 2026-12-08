@@ -27,7 +27,7 @@ C'est un petit projet personnel, partagé tel quel. Il pourra évoluer avec les 
 - **Des repères visuels** sur les barres de noms visibles : cœur vert pour les amis, œil orange pour la méfiance, cœur brisé rouge pour les ennemis. La coloration supplémentaire des noms est facultative.
 - **Des filtres de faction et des identités détaillées** : combiner Amis, Méfiance ou Ennemis avec Alliance ou Horde, avec le nombre de personnes correspondantes. Race et classe apparaissent sous chaque nom et dans la fiche, avec leurs icônes natives lorsqu’elles sont disponibles. Les factions inconnues ont leur filtre ; les anciennes fiches se complètent à la prochaine rencontre observée. La race ne détermine jamais la faction.
 - **Un historique PvP** des agressions et des morts observées. Une attribution erronée peut être corrigée.
-- **La camaraderie par les emotes** que vous envoyez à un joueur ciblé, y compris de l'autre faction. Les répétitions sont limitées pour éviter de gonfler les scores.
+- **La camaraderie par les emotes** que vous envoyez à un joueur ciblé, y compris de l'autre faction. Les répétitions sont limitées pour éviter de gonfler les scores. Vous décidez de ce que vaut chacun des 32 gestes (+1, −1, selon la faction, ou rien), de son icône et des deux gestes des boutons à l'écran ; la même règle vaut pour l'emote tapée dans la discussion.
 - **Des avis sur des guildes entières**, avec des exceptions individuelles.
 - **Une mémoire des guildes** : dernière guilde observée dans la fiche, puis copie de son nom, serveur et date d'observation dans chaque nouvel événement PvP. Une réponse vide n'efface plus la guilde connue ; un changement ultérieur ne réécrit pas les anciennes rencontres. Les guildes inconnues restent inconnues. Les classements utilisent ces événements pour compter les morts une fois par guilde.
 - **Des alertes de rencontre** en bas à gauche, au-dessus du chat principal, avec un petit son, des délais entre répétitions et un regroupement pour les membres d'une même guilde. Elles suivent la position du chat en laissant une marge au-dessus des onglets. Aucun rappel pour les amis du groupe ou du raid. Les autres amis sont annoncés à la première rencontre, puis seulement après plus de dix minutes sans présence observée : chaque recroisement repousse ce délai, même après un rechargement d'interface. Chaque personnage possède son propre compteur.
@@ -43,6 +43,12 @@ Le cuir, les drapés et le parchemin forment le décor. Le médaillon, le cartou
 La roue dentée ou `/gl settings` ouvre les réglages. Dans **Apparence**, vous pouvez agrandir le texte, choisir la police de lecture et compacter l’espacement. Le guide de première ouverture est accessible depuis **Données et aide**.
 
 La colonne de gauche présente les contacts du plus récemment au plus anciennement rencontré ou annoté. Une interaction comme un combat, un geste ou un échange actualise aussi ce classement. Validez une recherche pour utiliser votre tri préféré. Vider le champ rétablit la chronologie.
+
+### Équipement, talents et caractéristiques des ennemis
+
+Le jeu ne laisse jamais un addon inspecter un joueur de l’autre camp, et un addon n’a pas accès à internet. Les fiches sont donc livrées avec l’addon : un dossier par région (`GrudgeLedgerData_EU`, `_US`, `_KR`, `_TW`, seul celui de votre région est chargé) contient les fiches publiques de l’Armurerie des joueurs qui ont le plus de victoires honorables, lues par l’API officielle de Blizzard peu avant chaque version. Il n’y a rien à installer ni à lancer. Ouvrez la fiche d’un joueur rencontré : s’il en fait partie, son équipement, ses talents et ses caractéristiques y sont, avec la date du relevé. Sinon, sa fiche reste comme avant. Une fiche est montrée trente jours au plus : gardez l’addon à jour. Voir [PRIVACY.md](PRIVACY.md).
+
+`tools/pack_players.py` écrit ce dossier et `tools/package_addon.py --data` l’ajoute au ZIP. Une copie prise dans ce dépôt n’a pas de fiches.
 
 ### Conserver les portraits hors de portée
 

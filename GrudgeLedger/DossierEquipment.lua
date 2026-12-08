@@ -62,6 +62,21 @@ local function oneLine(parent, size, color)
     return label
 end
 
+-- The name and the quality, in the color of the quality. The client loads the items of a public sheet when
+-- they are asked for: done again when one arrives.
+local function paintName(b)
+    local link,item=b.inspectedLink,b.item
+    local name=link and link:match("|h%[(.-)%]|h") or (item and item.name)
+    b.itemName=type(name)=="string" and UI.plain(name) or nil
+    local quality=item and type(item.quality)=="table" and qualityID[item.quality.type]
+    local r,g,blue
+    -- An inspected piece is known by its link alone. Forever has no global of that name (0.64.2).
+    if not quality and link then quality=GL.Clean(GL.Safe(C_Item and C_Item.GetItemQualityByID,link),"number") end
+    if quality then r,g,blue=GL.Safe(C_Item and C_Item.GetItemQualityColor or GetItemQualityColor,quality) end
+    b.color=r and {r,g,blue} or UI.theme.paper
+    if r then b.trim:SetColorTexture(r,g,blue) else b.trim:SetColorTexture(unpack(UI.theme.gold)) end
+    b.title:SetText(b.itemName or "—")
+end
 local function slotButton(parent, slot, index)
     local b=CreateFrame("Button",nil,parent)
     b.slotName=L(slot[2])
@@ -202,7 +217,7 @@ local function applyOutfit(view)
     actor:Undress()
     for i,b in ipairs(view.buttons) do
         if i<=12 or i==17 or i==18 or (i==19 and not view.buttons[17].item and not view.buttons[17].inspectedLink) then
-            local link=b.inspectedLink or (b.item and (b.item.ref or (b.item.id and ("item:"..b.item.id))))
+            local link=b.inspectedLink or (b.item and (b.item.look or b.item.ref or (b.item.id and ("item:"..b.item.id))))
             if link then
                 local id=tonumber(link:match("item:(%d+)"))
                 if C_Item and C_Item.IsItemDataCachedByID and id and not C_Item.IsItemDataCachedByID(id) then
@@ -344,6 +359,9 @@ local function build(parent,slots)
                     end)
                 end
             end
+            for _,b in ipairs(self.buttons) do
+                if success and not b.itemName and b.item and b.item.id==id then paintName(b) end
+            end
             local owner=GameTooltip and GameTooltip:GetOwner()
             if success and owner and owner.waitingForItem and owner:GetParent()==self and owner.item.id==id then
                 openTip(owner)
@@ -462,22 +480,13 @@ function GL.DrawDossierEquipment(parent,record,profile,slots,slotOrder,itemDetai
         b.item=type(item)=="table" and item or nil
         b:SetScript("OnClick",(link or (b.item and b.item.ref)) and insertItem or nil)
         b.itemDetails,b.hasVariant=itemDetails,b.item~=nil or (not profile.inspectedGear and key~=nil)
-        local name=link and link:match("|h%[(.-)%]|h") or (b.item and item.name)
-        b.itemName=type(name)=="string" and UI.plain(name) or nil
-        local quality=b.item and type(item.quality)=="table" and qualityID[item.quality.type]
-        local r,g,blue
-        -- An inspected piece is known by its link alone. Forever has no global of that name (0.64.2).
-        if not quality and link then quality=GL.Clean(GL.Safe(C_Item and C_Item.GetItemQualityByID,link),"number") end
-        if quality then r,g,blue=GL.Safe(C_Item and C_Item.GetItemQualityColor or GetItemQualityColor,quality) end
-        b.color=r and {r,g,blue} or UI.theme.paper
-        if r then b.trim:SetColorTexture(r,g,blue) else b.trim:SetColorTexture(unpack(UI.theme.gold)) end
+        paintName(b)
         local icon=link and GL.Safe(C_Item and C_Item.GetItemIconByID or GetItemIcon,link) or (b.item and tonumber(item.icon))
         local texture=(icon and icon>0 and icon) or b.emptyIcon
         if texture then b.icon:SetTexture(texture) else b.icon:SetColorTexture(unpack(UI.theme.panel)) end
         local seen=not link and key and tonumber(pieceDates[key])
         b.seenAt=seen and snapshotAt and snapshotAt-seen>3600 and seen or nil
         b.icon:SetAlpha(((link or b.item or not texture) and 1 or .45)*(b.seenAt and .7 or 1))
-        b.title:SetText(b.itemName or "—")
     end
     dressPreview(view,profile.identity)
     paintBody(view)

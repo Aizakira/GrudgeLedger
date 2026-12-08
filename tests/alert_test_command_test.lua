@@ -7,6 +7,7 @@ local methods = getmetatable(UIParent).__index
 local nativePoint = methods.SetPoint
 function methods:SetPoint(...) nativePoint(self, ...) self.anchor = { ... } end
 SOUNDKIT.LOOT_WINDOW_COIN_SOUND, SOUNDKIT.MAP_PING = 3, 4
+SOUNDKIT.UI_RAID_BOSS_WHISPER_WARNING, SOUNDKIT.RAID_BOSS_EMOTE_WARNING = 7, 8
 SOUNDKIT.PVP_THROUGH_QUEUE, SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 = 5, 6
 local printed = {}
 local nativePrint = GL.Print
@@ -24,6 +25,7 @@ local expected = {
     { "aide", false, "Appel à l’aide de Thalya", 1 }, { "signal", false, "Signal indirect · Ennemi", 4 },
     { "revanche", true, "Revanche · Ennemi", 6 }, { "compte", true, "Compte réglé · Ennemi", 6 }, { "groupe", true, "Bon groupe", nil },
     { "gagnee", true, "Prime remportée", 3 }, { "paiement", true, "Paiement envoyé", 3 }, { "regler", true, "Prime à régler", 3 },
+    { "cible", true, "Vous prend pour cible", 7 }, { "sort", true, "Vous cible et lance un sort", 8 },
 }
 assert(#expected == #GL.Display.TestKinds, "one test per alert")
 for i, case in ipairs(expected) do
@@ -63,6 +65,9 @@ local looks = {
     gagnee = { "Neutre", nil, nil, nil, "OrnementPrime", "50 po", "Contrat" },
     paiement = { "Neutre", nil, nil, nil, "OrnementPrime", "75 po", "À recevoir" },
     regler = { "Neutre", nil, nil, nil, "OrnementPrime", "50 po", "À régler" },
+    -- Whoever they are to you, the enemy's frame and the call for help (0.66.0).
+    cible = { "Ennemi", "RelationNeutral", other, "BadgeEnnemi", nil, nil, "Appel à l’aide" },
+    sort = { "Ennemi", "RelationNeutral", other, "BadgeEnnemi", nil, nil, "Appel à l’aide" },
 }
 for kind, look in pairs(looks) do
     SlashCmdList.GRUDGELEDGER("test " .. kind)
@@ -127,7 +132,7 @@ later = {}
 SlashCmdList.GRUDGELEDGER("test tout")
 assert(#later == #expected - 1 and later[1][1] == 9 and later[#later][1] == 9 * (#expected - 1))
 for _, call in ipairs(later) do call[2]() end
-assert(GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert.title:GetText() == "Prime à régler")
+assert(GrudgeLedgerNearbyAlert:IsShown() and GrudgeLedgerNearbyAlert.title:GetText() == "Vous cible et lance un sort")
 -- Without sound in the settings: shown, silent, and said.
 GL.Settings().sounds = false
 local heard = #sounds
