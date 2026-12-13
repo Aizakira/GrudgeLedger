@@ -14,6 +14,9 @@ local guildSightings = {}
 local deletedGuildSightings = {}
 local traceLast = {}
 local observations, observationCount = {}, 0
+-- GL.RecordSeen's memory, by identity key: the stamp of the last write of the player, its moment,
+-- and the moment of the last write that counted an encounter with that same stamp.
+local seenStamps, seenAt, seenVisibleAt, seenCount = {}, {}, {}, 0
 local guildStatistics
 local journalIndex, journalSorted, personalStatistics
 local breakdownStatistics = {}
@@ -41,11 +44,13 @@ local function invalidateJournal()
 end
 
 function GL.Clean(value, kind)
+    -- Nothing, or the wrong type, gives nil whatever issecretvalue says: answered before asking it
+    -- (four values per GL.Safe call, most of them nil).
+    if value == nil or (kind and type(value) ~= kind) then return nil end
     if issecretvalue then
         local ok, secret = pcall(issecretvalue, value)
         if not ok or secret then return nil end
     end
-    if value == nil or (kind and type(value) ~= kind) then return nil end
     return value
 end
 
@@ -767,6 +772,9 @@ function GL.Remember(identity, inspect)
     lookup.key, lookup.alias, lookup.guid = cleanKey, cleanAlias, cleanGUID
     local record = GL.Get(lookup)
     lookup.key, lookup.alias, lookup.guid = nil, nil, nil
+    -- Whatever writes the sheet, the next sighting writes it again (GL.RecordSeen).
+    if cleanKey and seenStamps[cleanKey] then seenStamps[cleanKey] = false end
+    if record and seenStamps[record.key] then seenStamps[record.key] = false end
     local newIdentity = not record or not record.guid
     if record and cleanGUID and record.key ~= cleanKey and not record.guid then
         GL.db.players[record.key] = nil
@@ -838,7 +846,9 @@ end
 -- A player in sight is written down once every five seconds, unless what the game shows of them
 -- changed (audit 01/12: every known player in sight was written down twice a second, 40 to 50 KB of
 -- garbage each time in a crowd). The encounter window is ten minutes: five seconds change nothing.
-local seenRecently, seenCount = {}, 0
+-- The tracker's own looks (no encounter counted) follow the same rule (13/12: they rewrote the sheet
+-- of every player in sight four times a second, a third of the addon's time in a fight); a look of
+-- either kind covers them. The zone is part of the stamp: a new zone is written down at once.
 local function seenStamp(identity)
     -- Your character too: another character of the account meeting the player is its own encounter.
     -- One concatenation, no list to throw away (it runs for every player in sight).
@@ -846,22 +856,32 @@ local function seenStamp(identity)
         .. "\1" .. tostring(identity.surname) .. "\1" .. tostring(identity.realm)
         .. "\1" .. tostring(identity.guild) .. "\1" .. tostring(identity.guildRealm) .. "\1" .. tostring(identity.level)
         .. "\1" .. tostring(identity.faction) .. "\1" .. tostring(identity.class) .. "\1" .. tostring(identity.raceName)
+        .. "\1" .. tostring(GL.Where())
 end
+local function fresh5(at, now) return at and now >= at and now - at < 5 end
 function GL.RecordSeen(identity, visible)
     if GL.IsPvPInstance() then return nil end
-    local stamp = visible and type(identity) == "table" and identity.key and seenStamp(identity)
-    if stamp then
-        local at, now = seenRecently[stamp], GL.Now()
-        if at and now >= at and now - at < 5 then
-            local known = GL.Get(identity)
-            if known then return known end
-        end
+    local key = type(identity) == "table" and identity.key
+    local stamp = key and seenStamp(identity)
+    -- Skipped only when the last write of this player had the same stamp: a change and its undoing
+    -- within five seconds are both written.
+    local written
+    if visible then written = seenVisibleAt[key] else written = seenAt[key] end
+    if stamp and seenStamps[key] == stamp and fresh5(written, GL.Now()) then
+        local known = GL.Get(identity)
+        if known then return known end
     end
     local record = GL.RecordSeenNow(identity, visible)
     if stamp and record then
-        if seenCount >= 512 then seenRecently, seenCount = {}, 0 end
-        if not seenRecently[stamp] then seenCount = seenCount + 1 end
-        seenRecently[stamp] = GL.Now()
+        if seenStamps[key] == nil then
+            -- ponytail: 512 players written down recently; beyond, everyone is written down again.
+            if seenCount >= 512 then seenStamps, seenAt, seenVisibleAt, seenCount = {}, {}, {}, 0 end
+            seenCount = seenCount + 1
+        end
+        local now = GL.Now()
+        if seenStamps[key] ~= stamp then seenVisibleAt[key] = nil end
+        seenStamps[key], seenAt[key] = stamp, now
+        if visible then seenVisibleAt[key] = now end
     end
     return record
 end

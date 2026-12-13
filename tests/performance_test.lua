@@ -159,5 +159,34 @@ assert(GL.Identity("target").name == "Renamed", "a new name builds a new identit
 local remembered = GL.Remember(GL.Identity("target"))
 assert(remembered and remembered.key == "guid:Player-1-steady" and remembered.fullName == "Renamed Example")
 assert(GL.Remember({name="Renamed Example", guid="Player-1-steady"}) == remembered, "name and surname split as before")
+
+-- The tracker's quiet looks are written once per five seconds like the visible ones; a change, its
+-- undoing, a new zone or a write from elsewhere are written at once.
+local writes, remember = 0, GL.Remember
+GL.Remember = function(...) writes = writes + 1 return remember(...) end
+local watched = identity("Watched", "Watch Guild")
+GL.RecordPvP(watched, "death", "confirmed", "test", "watched-death")
+writes = 0
+for i = 1, 10 do GL.RecordSeen(watched) end
+assert(writes == 1, "unchanged quiet looks are written once")
+GL.RecordSeen(watched, true)
+assert(writes == 2, "a visible look after quiet ones still counts the encounter")
+for i = 1, 10 do GL.RecordSeen(watched, true) GL.RecordSeen(watched) end
+assert(writes == 2, "a visible write covers both kinds of look")
+watched.guild = "Other Guild"
+GL.RecordSeen(watched)
+watched.guild = "Watch Guild"
+GL.RecordSeen(watched)
+assert(writes == 4 and GL.Get(watched).guild == "Watch Guild", "a change and its undoing are both written")
+local zoneText = GetRealZoneText
+GetRealZoneText = function() return "Elsewhere" end
+GL.RecordSeen(watched)
+assert(writes == 5 and GL.Get(watched).lastZone == "Elsewhere", "a new zone is written at once")
+GetRealZoneText = zoneText
+GL.RecordSeen(watched)
+GL.Remember(watched)
+GL.RecordSeen(watched)
+assert(writes == 8, "a write from elsewhere makes the next look write again")
+GL.Remember = remember
 assert(#GL.errors == 0, GL.errors[1] and GL.errors[1].text)
-print("PASS performance contracts: bounded GUID cache, fresh actions, expiry, secret/missing APIs, guild invalidation/copies and incremental social totals, reused unchanged identities")
+print("PASS performance contracts: bounded GUID cache, fresh actions, expiry, secret/missing APIs, guild invalidation/copies and incremental social totals, reused unchanged identities, sightings written once per five seconds")
