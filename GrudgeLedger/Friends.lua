@@ -281,14 +281,20 @@ function F.Killer(guid)
     return found
 end
 
+-- A whole number in range, or nil: tonumber("nan") and "inf" pass a plain range test, and a NaN
+-- written to the saved variables may not read back.
+local function whole(text, low, high)
+    local n = tonumber(text)
+    return n and n == math.floor(n) and n >= low and n <= high and n or nil
+end
 local function refresh()
     if GL.RelationsPages and GL.RelationsPages.Refresh then GL.RelationsPages.Refresh() end
 end
 -- A friend's fight: "E;1;k|d;time;foe guid;map;foe name;zone".
 local function heardFight(key, friend, f)
     local kind = f[3] == "k" and "kill" or f[3] == "d" and "death" or nil
-    local at, map = tonumber(f[4]), tonumber(f[6])
-    if not kind or not at or not map or map < 0 or map > 100000 then return end
+    local at, map = whole(f[4], 0, 2 ^ 31), whole(f[6], 0, 100000)
+    if not kind or not at or not map then return end
     -- The friend's clock: a fight told late or ahead is dated when it arrives.
     if at > now() + 60 or at < now() - 600 then at = now() end
     local target = player(f[5]) and f[5] or nil
@@ -309,7 +315,7 @@ end
 -- A friend's call for help: "A;1;foe guid;map;foe name;zone". The guild's alert shows it.
 local function heardHelp(key, friend, f)
     if helpFrom[key] and now() - helpFrom[key] < HELP_HEARD then return end
-    local map = tonumber(f[4])
+    local map = whole(f[4], 0, 100000)
     if not player(f[3]) or not map then return end
     helpFrom[key] = now()
     local sight = { at = now(), actor = key, map = map, relation = "enemy", help = true, name = plain(f[5]), zone = plain(f[6]),

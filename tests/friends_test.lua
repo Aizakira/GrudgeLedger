@@ -90,6 +90,15 @@ GL.Emit("CALL_FOR_HELP", { guid = "Player-9-other", fullName = "Other Example" }
 drain()
 assert(result.friends == 1 and whispersTo("Bob", "A;1;Player-9-other;") == 1, "your call for help reaches your friends")
 
+-- Numbers that are not numbers never reach the saved variables.
+for _, bad in ipairs({ "nan", "inf", "-inf", "1e999", "12.5" }) do
+    hear("E;1;k;" .. bad .. ";Player-9-nan;1429;Nan Example;Elwynn", "Bob")
+    hear("E;1;k;" .. now .. ";Player-9-nan;" .. bad .. ";Nan Example;Elwynn", "Bob")
+end
+for _, point in ipairs(F.Points()) do assert(point.target ~= "Player-9-nan", "a fight with a broken number is refused") end
+for _, entry in ipairs(GL.db.friends.log) do
+    assert(entry.time == entry.time and entry.mapID == entry.mapID and entry.target ~= "Player-9-nan", "no NaN kept")
+end
 -- A friend cannot make us read more than twelve messages a minute.
 for i = 1, 20 do hear("E;1;k;" .. now .. ";Player-9-f" .. i .. ";1429;Foe " .. i .. ";Elwynn", "Bob") end
 local kills = #GL.RelationsPages.GuildLog({ view = "kill", friends = true })
