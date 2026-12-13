@@ -749,11 +749,24 @@ local function answer(s,target,theirs)
     if current ~= s then
         return
     end
+    local fields = knownFields(s,target,name)
+    -- Answers leave on the guild channel (audit 13/12: every member asked about every card, 20
+    -- requests a second for 40 members). A request holding nothing fresher than what we know is
+    -- answered with everything we would be sent ourselves: it counts as our own request.
+    local covered = true
+    for i,key in ipairs(stampKeys) do
+        if theirs[i] > (fields[key] and fields[key].at or 0) then
+            covered = false
+            break
+        end
+    end
+    if covered then
+        requested[target] = GL.Now()
+    end
     -- An answer still waiting to leave already serves this requester.
     if Transport.State(s,PROTOCOL.."r"..target) == "queued" then
         return
     end
-    local fields = knownFields(s,target,name)
     local fresh = {}
     for i,key in ipairs(stampKeys) do
         if fields[key] and fields[key].at > theirs[i] then
