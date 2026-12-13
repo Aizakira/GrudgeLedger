@@ -186,7 +186,7 @@ function S.RefreshOpinions()
         end
     end
     local G=GL.GuildProfiles
-    for _,card in ipairs(G and G.List() or {}) do
+    for _,card in ipairs(G and G.List(false,true) or {}) do
         local _,counts=G.View(card)
         for tag,n in pairs(counts or {}) do
             if badTags[tag] and n>0 then
@@ -899,7 +899,7 @@ function S.Refresh()
             if not last or GL.Now()-last>=REQUEST_INTERVAL then due[target]=last or 0 end
         end
     end
-    for _,card in ipairs(GL.GuildProfiles.List()) do consider(card.target) end
+    for _,card in ipairs(GL.GuildProfiles.List(false,true)) do consider(card.target) end
     for _,order in pairs(B.List()) do if order.state=="open" then consider(order.target) end end
     considerFoes(consider)
     local order={}
@@ -937,9 +937,32 @@ GL.On("READY",function() S.RefreshOpinions() end)
 GL.On("BOUNTIES_CHANGED",S.Refresh)
 local frame=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_GUILD_UPDATE","GUILD_ROSTER_UPDATE","PLAYER_ENTERING_WORLD"}) do frame:RegisterEvent(event) end
-frame:SetScript("OnEvent",function()
+-- The guild list is told again whenever any addon asks the game for it, every few seconds in a large
+-- guild (13/12: 1.5 ms and 400 KB each time for a guild of 300 cards). Nothing here reads the list
+-- itself: its refresh runs once per ten seconds at most, and one asked meanwhile runs at the end.
+local ROSTER_PAUSE=10
+local rosterRanAt,rosterQueued
+local function refreshAll()
     S.Refresh()
     S.RefreshOpinions()
+end
+frame:SetScript("OnEvent",function(_,event)
+    local clock=GL.Clean(GL.Safe(GetTime),"number")
+    if event=="GUILD_ROSTER_UPDATE" and clock and C_Timer and C_Timer.After then
+        if rosterRanAt and clock>=rosterRanAt and clock-rosterRanAt<ROSTER_PAUSE then
+            if not rosterQueued then
+                rosterQueued=true
+                C_Timer.After(ROSTER_PAUSE-(clock-rosterRanAt),function()
+                    rosterQueued=false
+                    rosterRanAt=GL.Clean(GL.Safe(GetTime),"number")
+                    refreshAll()
+                end)
+            end
+            return
+        end
+        rosterRanAt=clock
+    end
+    refreshAll()
 end)
 frame:SetScript("OnUpdate",function(self,delta)
     self.elapsed=(self.elapsed or 0)+delta

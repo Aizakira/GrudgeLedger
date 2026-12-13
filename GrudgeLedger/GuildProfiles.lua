@@ -127,7 +127,9 @@ function G.ForTarget(target)
     local s=B.GuildScope()
     if s and target and not state(s).hidden[target] then return find(s,target) end
 end
-function G.List(hidden)
+-- unsorted: for a reader that does not show the order (the guild's opinions, the dossier requests,
+-- each roster update): the sort by name was two thirds of their time (13/12).
+function G.List(hidden,unsorted)
     local s=B.GuildScope()
     local out={}
     if s then
@@ -136,7 +138,7 @@ function G.List(hidden)
             if c.name and (j.hidden[c.target]==true)==(hidden==true) then out[#out+1]=c end
         end
     end
-    table.sort(out,function(a,b) return a.name<b.name or a.name==b.name and a.key<b.key end)
+    if not unsorted then table.sort(out,function(a,b) return a.name<b.name or a.name==b.name and a.key<b.key end) end
     return out
 end
 function G.SetAuto(enabled)
