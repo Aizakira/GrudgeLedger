@@ -1,0 +1,181 @@
+Clés de traduction retirées le 13/12/2026 (audit qualité du 13/12, priorité 5).
+Aucun code ne les lit ni ne les construit : vérifiées une par une (littéraux, concaténations,
+pluriels construits par counted(), tables de libellés, GrudgeLedgerDev, preuves de combat sauvegardées
+relues par GL.LocalizeEvidence). Pour en remettre une, recopier ses quatre lignes à leur place :
+esES et enUS dans Locales.lua, deDE dans Locales_deDE.lua, ptBR dans Locales_ptBR.lua.
+Gardées volontairement : « minimap : … » (DruidRadar), « %s po/pa/pc » (Trades), « personnes » (counted),
+et trois anciennes preuves de combat encore présentes dans les carnets sauvegardés.
+
+## Cochée : vous voyez sur la carte les victoires et les morts des membres qui l’ont cochée, et ils voient les vôtres (la zone et l’endroit). Décochée : rien n’est envoyé, rien n’est gardé, et la guilde oublie vos combats.
+esES	["Cochée : vous voyez sur la carte les victoires et les morts des membres qui l’ont cochée, et ils voient les vôtres (la zone et l’endroit). Décochée : rien n’est envoyé, rien n’est gardé, et la guilde oublie vos combats."] = "Marcada: ves en el mapa las victorias y las muertes de los miembros que la han marcado, y ellos ven las tuyas (la zona y el lugar). Desmarcada: no se envía nada, no se guarda nada, y la hermandad olvida tus combates.",
+enUS	["Cochée : vous voyez sur la carte les victoires et les morts des membres qui l’ont cochée, et ils voient les vôtres (la zone et l’endroit). Décochée : rien n’est envoyé, rien n’est gardé, et la guilde oublie vos combats."] = "Ticked: you see the victories and deaths of members who also ticked it on the map, and they see yours (zone and location). Unticked: nothing is sent or kept, and the guild forgets your fights.",
+deDE	T["Cochée : vous voyez sur la carte les victoires et les morts des membres qui l’ont cochée, et ils voient les vôtres (la zone et l’endroit). Décochée : rien n’est envoyé, rien n’est gardé, et la guilde oublie vos combats."] = "Aktiviert: Du siehst auf der Karte die Siege und Tode der Mitglieder, die es ebenfalls aktiviert haben, und sie sehen deine (Zone und Ort). Deaktiviert: Nichts wird gesendet oder gespeichert, und die Gilde vergisst deine Kämpfe."
+ptBR	T["Cochée : vous voyez sur la carte les victoires et les morts des membres qui l’ont cochée, et ils voient les vôtres (la zone et l’endroit). Décochée : rien n’est envoyé, rien n’est gardé, et la guilde oublie vos combats."] = "Marcada: você vê no mapa as vitórias e mortes dos membros que também marcaram, e eles veem as suas (zona e local). Desmarcada: nada é enviado nem guardado, e a guilda esquece seus combates."
+
+## Relations raconte : des personnes, des dettes, des revanches. Les classements détaillés sont dans Menaces, Amis, Combats et Guildes.
+esES	["Relations raconte : des personnes, des dettes, des revanches. Les classements détaillés sont dans Menaces, Amis, Combats et Guildes."] = "Relaciones cuenta una historia: personas, deudas, revanchas. Las clasificaciones detalladas están en Amenazas, Amigos, Combates y Hermandades.",
+enUS	["Relations raconte : des personnes, des dettes, des revanches. Les classements détaillés sont dans Menaces, Amis, Combats et Guildes."] = "Relations tells a story: people, debts, revenge. The detailed rankings are under Threats, Friends, Combat and Guilds.",
+deDE	T["Relations raconte : des personnes, des dettes, des revanches. Les classements détaillés sont dans Menaces, Amis, Combats et Guildes."] = "Beziehungen erzählt: Menschen, Schulden, Rache. Die detaillierten Ranglisten findest du unter Bedrohungen, Freunde, Kämpfe und Gilden."
+ptBR	T["Relations raconte : des personnes, des dettes, des revanches. Les classements détaillés sont dans Menaces, Amis, Combats et Guildes."] = "Relações conta uma história: pessoas, dívidas, vinganças. As classificações detalhadas estão em Ameaças, Amigos, Combate e Guildas."
+
+## Prévient votre guilde : le joueur ciblé et votre zone.
+esES	["Prévient votre guilde : le joueur ciblé et votre zone."] = "Avisa a tu hermandad: el jugador seleccionado y tu zona.",
+enUS	["Prévient votre guilde : le joueur ciblé et votre zone."] = "Tells your guild: the targeted player and your zone.",
+deDE	T["Prévient votre guilde : le joueur ciblé et votre zone."] = "Informiert deine Gilde: den Spieler im Ziel und deine Zone."
+ptBR	T["Prévient votre guilde : le joueur ciblé et votre zone."] = "Avisa sua guilda: o jogador no alvo e sua zona."
+
+## Appel non envoyé : hors guilde, ou un appel vient de partir. Réessayez dans un instant.
+esES	["Appel non envoyé : hors guilde, ou un appel vient de partir. Réessayez dans un instant."] = "Llamada no enviada: sin hermandad, o acaba de salir otra. Inténtalo de nuevo en un momento.",
+enUS	["Appel non envoyé : hors guilde, ou un appel vient de partir. Réessayez dans un instant."] = "Call not sent: you are not in a guild, or a call was just sent. Try again in a moment.",
+deDE	T["Appel non envoyé : hors guilde, ou un appel vient de partir. Réessayez dans un instant."] = "Ruf nicht gesendet: Du bist in keiner Gilde, oder gerade wurde ein Ruf gesendet. Versuch es gleich noch mal."
+ptBR	T["Appel non envoyé : hors guilde, ou un appel vient de partir. Réessayez dans un instant."] = "Chamado não enviado: você não está em uma guilda, ou um chamado acabou de sair. Tente de novo em instantes."
+
+## Contrats
+esES	["Contrats"] = "Contratos",
+enUS	["Contrats"] = "Contracts",
+deDE	T["Contrats"] = "Verträge"
+ptBR	T["Contrats"] = "Contratos"
+
+## Factions
+esES	["Factions"] = "Facciones",
+enUS	["Factions"] = "Factions",
+deDE	T["Factions"] = "Fraktionen"
+ptBR	T["Factions"] = "Facções"
+
+##  PO
+esES	[" PO"] = " de oro",
+enUS	[" PO"] = " g",
+deDE	T[" PO"] = " g"
+ptBR	T[" PO"] = " po"
+
+## A participé à votre mort
+esES	["A participé à votre mort"] = "Participó en tu muerte",
+enUS	["A participé à votre mort"] = "Contributed to your death",
+deDE	T["A participé à votre mort"] = "An deinem Tod beteiligt"
+ptBR	T["A participé à votre mort"] = "Participou da sua morte"
+
+## A porté le coup fatal
+esES	["A porté le coup fatal"] = "Asestó el golpe de gracia",
+enUS	["A porté le coup fatal"] = "Landed the killing blow",
+deDE	T["A porté le coup fatal"] = "Hat den Todesstoß versetzt"
+ptBR	T["A porté le coup fatal"] = "Deu o golpe final"
+
+## \nEssayez aussi « Toutes les factions ».
+esES	["\nEssayez aussi « Toutes les factions »."] = "\nPrueba también con Todas las facciones.",
+enUS	["\nEssayez aussi « Toutes les factions »."] = "\nYou can also try All factions.",
+deDE	T["\nEssayez aussi « Toutes les factions »."] = "\nVersuch es auch mit „Alle Fraktionen“."
+ptBR	T["\nEssayez aussi « Toutes les factions »."] = "\nVocê também pode tentar Todas as facções."
+
+## Agression suspectée
+esES	["Agression suspectée"] = "Posible agresión",
+enUS	["Agression suspectée"] = "Suspected attack",
+deDE	T["Agression suspectée"] = "Vermuteter Angriff"
+ptBR	T["Agression suspectée"] = "Agressão suspeita"
+
+## J’ai porté le coup fatal
+esES	["J’ai porté le coup fatal"] = "Di el golpe de gracia",
+enUS	["J’ai porté le coup fatal"] = "I dealt the killing blow",
+deDE	T["J’ai porté le coup fatal"] = "Ich habe den Todesstoß versetzt"
+ptBR	T["J’ai porté le coup fatal"] = "Dei o golpe final"
+
+## Attaque soupçonnée ; source des dégâts non confirmée.
+esES	["Attaque soupçonnée ; source des dégâts non confirmée."] = "Posible agresión. Falta confirmar el origen del daño.",
+enUS	["Attaque soupçonnée ; source des dégâts non confirmée."] = "Possible attack. The source of the damage is unconfirmed.",
+deDE	T["Attaque soupçonnée ; source des dégâts non confirmée."] = "Möglicher Angriff. Schadensquelle unbestätigt."
+ptBR	T["Attaque soupçonnée ; source des dégâts non confirmée."] = "Possível ataque. A fonte do dano não foi confirmada."
+
+## Attributions déduites des indices disponibles, pas des coups fatals confirmés. Ouvre une fiche pour vérifier ou corriger les événements.
+esES	["Attributions déduites des indices disponibles, pas des coups fatals confirmés. Ouvre une fiche pour vérifier ou corriger les événements."] = "Son resultados deducidos de lo observado en combate. Abre la ficha del jugador para revisarlos o corregirlos.",
+enUS	["Attributions déduites des indices disponibles, pas des coups fatals confirmés. Ouvre une fiche pour vérifier ou corriger les événements."] = "These outcomes are inferred from combat observations. Open the player’s profile to review or correct them.",
+deDE	T["Attributions déduites des indices disponibles, pas des coups fatals confirmés. Ouvre une fiche pour vérifier ou corriger les événements."] = "Diese Ergebnisse sind aus Kampfbeobachtungen abgeleitet. Öffne das Profil des Spielers, um sie zu prüfen oder zu korrigieren."
+ptBR	T["Attributions déduites des indices disponibles, pas des coups fatals confirmés. Ouvre une fiche pour vérifier ou corriger les événements."] = "Esses resultados são deduzidos das observações de combate. Abra o perfil do jogador para revisar ou corrigir."
+
+## Aucun résultat dans cette sélection.\n\n
+esES	["Aucun résultat dans cette sélection.\n\n"] = "No hay resultados con estos filtros.\n\n",
+enUS	["Aucun résultat dans cette sélection.\n\n"] = "No results for this selection.\n\n",
+deDE	T["Aucun résultat dans cette sélection.\n\n"] = "Keine Ergebnisse für diese Auswahl.\n\n"
+ptBR	T["Aucun résultat dans cette sélection.\n\n"] = "Nenhum resultado para esta seleção.\n\n"
+
+## Aucune guilde enregistrée.\n\nSaisissez son nom exact à droite ou utilisez la guilde de votre cible.
+esES	["Aucune guilde enregistrée.\n\nSaisissez son nom exact à droite ou utilisez la guilde de votre cible."] = "No hay hermandades registradas.\n\nIntroduce el nombre exacto a la derecha o usa la hermandad de tu objetivo.",
+enUS	["Aucune guilde enregistrée.\n\nSaisissez son nom exact à droite ou utilisez la guilde de votre cible."] = "No saved guilds.\n\nEnter the guild’s exact name on the right or use your target’s guild.",
+deDE	T["Aucune guilde enregistrée.\n\nSaisissez son nom exact à droite ou utilisez la guilde de votre cible."] = "Keine gespeicherten Gilden.\n\nGib rechts den genauen Gildennamen ein oder nutze die Gilde deines Ziels."
+ptBR	T["Aucune guilde enregistrée.\n\nSaisissez son nom exact à droite ou utilisez la guilde de votre cible."] = "Nenhuma guilda salva.\n\nDigite o nome exato da guilda à direita ou use a guilda do seu alvo."
+
+## Identification déduite d'un combat — à confirmer
+esES	["Identification déduite d'un combat — à confirmer"] = "Identidad deducida de un combate, pendiente de confirmar",
+enUS	["Identification déduite d'un combat — à confirmer"] = "Identity inferred from combat — unconfirmed",
+deDE	T["Identification déduite d'un combat — à confirmer"] = "Identität aus einem Kampf abgeleitet – unbestätigt"
+ptBR	T["Identification déduite d'un combat — à confirmer"] = "Identidade deduzida de um combate, não confirmada"
+
+## Indices de participation à l'attaque ; coup fatal non identifié.
+esES	["Indices de participation à l'attaque ; coup fatal non identifié."] = "Hay indicios de participación en la agresión. Se desconoce quién dio el golpe de gracia.",
+enUS	["Indices de participation à l'attaque ; coup fatal non identifié."] = "Evidence of involvement in the attack. The killing blow was not identified.",
+deDE	T["Indices de participation à l'attaque ; coup fatal non identifié."] = "Hinweise auf Beteiligung am Angriff. Der Todesstoß wurde nicht erkannt."
+ptBR	T["Indices de participation à l'attaque ; coup fatal non identifié."] = "Indícios de participação no ataque. O golpe final não foi identificado."
+
+## Mort observée après un combat ; victoire à confirmer.
+esES	["Mort observée après un combat ; victoire à confirmer."] = "Se vio al rival muerto después del combate. La victoria sigue pendiente de confirmar.",
+enUS	["Mort observée après un combat ; victoire à confirmer."] = "Your opponent was seen dead after combat. The victory still needs confirmation.",
+deDE	T["Mort observée après un combat ; victoire à confirmer."] = "Dein Gegner wurde nach dem Kampf tot gesehen. Der Sieg muss noch bestätigt werden."
+ptBR	T["Mort observée après un combat ; victoire à confirmer."] = "Seu oponente foi visto morto depois do combate. A vitória ainda precisa de confirmação."
+
+## Participation possible à votre mort
+esES	["Participation possible à votre mort"] = "Posible participación en tu muerte",
+enUS	["Participation possible à votre mort"] = "May have taken part in your death",
+deDE	T["Participation possible à votre mort"] = "War evtl. an deinem Tod beteiligt"
+ptBR	T["Participation possible à votre mort"] = "Pode ter participado da sua morte"
+
+## Supprimer définitivement la fiche de %s ? Ses notes et son historique seront effacés et ses événements retirés des statistiques du compte.
+esES	["Supprimer définitivement la fiche de %s ? Ses notes et son historique seront effacés et ses événements retirés des statistiques du compte."] = "¿Eliminar definitivamente la ficha de %s? Se borrarán sus notas y su historial y se retirarán sus eventos de las estadísticas de la cuenta.",
+enUS	["Supprimer définitivement la fiche de %s ? Ses notes et son historique seront effacés et ses événements retirés des statistiques du compte."] = "Permanently delete the profile for %s? Their notes and history will be erased and their events removed from account statistics.",
+deDE	T["Supprimer définitivement la fiche de %s ? Ses notes et son historique seront effacés et ses événements retirés des statistiques du compte."] = "Das Profil von %s endgültig löschen? Notizen und Verlauf werden gelöscht und die Ereignisse aus den Kontostatistiken entfernt."
+ptBR	T["Supprimer définitivement la fiche de %s ? Ses notes et son historique seront effacés et ses événements retirés des statistiques du compte."] = "Excluir permanentemente o perfil de %s? As notas e o histórico serão apagados e os eventos removidos das estatísticas da conta."
+
+## amis
+esES	["amis"] = "amigos",
+enUS	["amis"] = "friends",
+deDE	T["amis"] = "Freunde"
+ptBR	T["amis"] = "amigos"
+
+## exception
+esES	["exception"] = "excepción",
+enUS	["exception"] = "exception",
+deDE	T["exception"] = "Ausnahme"
+ptBR	T["exception"] = "exceção"
+
+## exceptions
+esES	["exceptions"] = "excepciones",
+enUS	["exceptions"] = "exceptions",
+deDE	T["exceptions"] = "Ausnahmen"
+ptBR	T["exceptions"] = "exceções"
+
+## guilde enregistrée
+esES	["guilde enregistrée"] = "hermandad registrada",
+enUS	["guilde enregistrée"] = "saved guild",
+deDE	T["guilde enregistrée"] = "gespeicherte Gilde"
+ptBR	T["guilde enregistrée"] = "guilda salva"
+
+## guildes enregistrées
+esES	["guildes enregistrées"] = "hermandades registradas",
+enUS	["guildes enregistrées"] = "saved guilds",
+deDE	T["guildes enregistrées"] = "gespeicherte Gilden"
+ptBR	T["guildes enregistrées"] = "guildas salvas"
+
+## membre connu
+esES	["membre connu"] = "miembro conocido",
+enUS	["membre connu"] = "known member",
+deDE	T["membre connu"] = "bekanntes Mitglied"
+ptBR	T["membre connu"] = "membro conhecido"
+
+## membres connus
+esES	["membres connus"] = "miembros conocidos",
+enUS	["membres connus"] = "known members",
+deDE	T["membres connus"] = "bekannte Mitglieder"
+ptBR	T["membres connus"] = "membros conhecidos"
+
+## rancunes
+esES	["rancunes"] = "rencores",
+enUS	["rancunes"] = "grudges",
+deDE	T["rancunes"] = "Groll"
+ptBR	T["rancunes"] = "rancores"

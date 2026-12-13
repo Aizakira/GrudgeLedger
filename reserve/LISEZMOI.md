@@ -17,3 +17,5 @@ dossier `GrudgeLedger/`. Il reste dans le dépôt pour garder la trace de ce qu'
   remplacées par Skranji Bold pour la Horde le 28/11. Si l'une revient dans l'add-on, remettre
   sa ligne dans `GrudgeLedger/CREDITS.txt`.
 - `tests/` : deux fichiers d'essai vidés (25/11), restés hors du dépôt dans `tests/` ; rangés ici le 01/12.
+- `cles-retirees-2026-12-13.txt` : les 29 clés de traduction qu'aucun code ne lisait plus (audit du 13/12),
+  avec leurs quatre traductions (esES, enUS, deDE, ptBR) pour pouvoir les remettre.
