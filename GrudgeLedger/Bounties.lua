@@ -30,6 +30,15 @@ function B.RosterKnown() return next(addresses)~=nil end
 -- Who wrote the bounty events kept, with the latest one each: the members whose addon spoke
 -- (the "Membres actifs" page, owner report 25/11).
 local unpackEvent
+-- view() reads the guild's log, the claims heard and relayed, this character's archive, the roster and
+-- the clock. Its result is kept until one of them changes (13/12: it was rebuilt from every line of the
+-- log for each name plate refresh, roster update and dossier pass; 3.5 ms and 800 KB for 650 lines).
+-- viewVersion moves with every write to those inputs; viewHorizon, while a view is built, is lowered to
+-- the first moment the clock alone would change it (an expiry, a line leaving the 38 days).
+local viewVersion, viewHorizon = 0, nil
+local viewCache = {}
+local function touched() viewVersion = viewVersion + 1 end
+local function soon(at) if viewHorizon and at < viewHorizon then viewHorizon = at end end
 function B.Authors()
     local s=B.GuildScope and B.GuildScope()
     local found={}
@@ -240,6 +249,7 @@ local function scope()
     if not repaired[s] then
         repaired[s] = true
         repairSpace(key, s)
+        touched()
     end
     s.guildKey=key
     s.since=s.since or GL.Now()
@@ -255,9 +265,14 @@ function unpackEvent(raw,archiving)
     if #f~=7 then return end
     local kind,actor,id,stamp,order,value,detail=unpack(f)
     if not id:match("^%d+$") then return end
-    stamp=number(stamp,1,GL.Now()+60)
-    if not guid(actor) or not stamp or (not archiving and kind~="V" and stamp < GL.Now()-38*DAY)
+    local now=GL.Now()
+    local written=number(stamp,1,math.huge)
+    stamp=number(stamp,1,now+60)
+    -- A line dated ahead is read once its time comes; a line read leaves after 38 days.
+    if written and not stamp then soon(written-60) end
+    if not guid(actor) or not stamp or (not archiving and kind~="V" and stamp < now-38*DAY)
         or not number(id,1,9999999999999) then return end
+    if not archiving and kind~="V" then soon(stamp+38*DAY) end
     local key=actor..":"..id
     local quota,group,split,souvenir,playerLevel,opponentLevel
     if kind=="N" then
@@ -273,7 +288,8 @@ function unpackEvent(raw,archiving)
         if not guid(order) or not number(value,0,1000*GOLD) or not plain(detail,64) or detail=="" then return end
         if kind=="A" and value~="0" then return end
     elseif kind=="D" then
-        if not guid(order) or value~="" or not plain(detail,64) or stamp<GL.Now()-7200 then return end
+        if not guid(order) or value~="" or not plain(detail,64) or stamp<now-7200 then return end
+        soon(stamp+7200)
     else
         local owner,seq=order:match("^([^:]+):(%d+)$")
         if not guid(owner) or not number(seq,1,9999999999999) then return end
@@ -332,7 +348,7 @@ local function commitment(o)
     end
     return 0
 end
-local function view(s,archiving)
+local function build(s,archiving)
     local orders,events={},{}
     for _,raw in pairs(s.events) do
         local e=unpackEvent(raw,archiving)
@@ -349,9 +365,10 @@ local function view(s,archiving)
     -- A payer can settle an old debt after its guild event log has rotated away.
     local history=GL.db.bountyHistory and GL.db.bountyHistory[GL.Safe(UnitGUID,"player")]
     for id,item in pairs(history or {}) do
-        if not orders[id] and item.guildKey==s.guildKey and (item.winner or item.priorWinner)
+        local settled=not orders[id] and item.guildKey==s.guildKey and (item.winner or item.priorWinner)
             and (item.state=="fulfilled" or item.state=="sent" or item.state=="paid" and not item.arrivals or item.state=="superseded")
-            and item.at<GL.Now()-38*DAY then
+        if settled and not (item.at<GL.Now()-38*DAY) then soon(item.at+38*DAY) end
+        if settled and item.at<GL.Now()-38*DAY then
             local o={}
             for k,v in pairs(item) do o[k]=v end
             o.closed,o.archived=item.supersededBy and "superseded" or "fulfilled",true
@@ -525,7 +542,29 @@ local function view(s,archiving)
             o.closed=awaiting==0 and "paid" or due==0 and "sent" or "fulfilled"
         end
         o.state=o.closed or (o.first and "claimed") or (GL.Now()>o.expires and "expired") or "open"
+        if o.state=="open" then soon(o.expires) end
     end
+    return orders
+end
+-- The callers only read the orders (none writes into them): the same tables are handed out again.
+local function view(s,archiving)
+    local me=GL.Safe(UnitGUID,"player")
+    local history=GL.db.bountyHistory and GL.db.bountyHistory[me]
+    local now=GL.Now()
+    local slot=archiving and 2 or 1
+    local kept=viewCache[slot]
+    if kept and kept.s==s and kept.version==viewVersion and kept.db==GL.db and kept.me==me and kept.history==history
+        and kept.events==s.events and kept.claims==s.directClaims and kept.relayed==s.relayed
+        and now>=kept.at and now<kept.horizon then
+        return kept.orders
+    end
+    viewHorizon=math.huge
+    local ok,orders=pcall(build,s,archiving)
+    local horizon=viewHorizon
+    viewHorizon=nil
+    if not ok then error(orders,0) end
+    viewCache[slot]={s=s,version=viewVersion,db=GL.db,me=me,history=history,events=s.events,claims=s.directClaims,
+        relayed=s.relayed,at=now,horizon=horizon,orders=orders}
     return orders
 end
 function B.Progress(o,hunter)
@@ -556,6 +595,9 @@ local function remember(orders,me)
             for payer in pairs(o.pot) do
                 if addresses[payer] then payerNames[payer]=addresses[payer] end
             end
+            -- An order read from this archive is a new view when what it says changes (view() reads it back).
+            if o.archived and (not previous or previous.state~=o.state or previous.supersededBy~=o.supersededBy
+                or (previous.receipts==nil)~=(o.state=="paid")) then touched() end
             local copy={id=id,owner=o.owner,target=o.target,name=o.name,at=o.at,expires=o.expires,auto=o.auto,
                 quota=o.quota,group=o.group,split=o.split,souvenir=o.souvenir,note=o.note,state=o.state,endedAt=o.endedAt,
                 winner=w,priorWinner=o.priorWinner,pot=o.pot,paid=o.paid,progress={[me]=progress},guildKey=o.guildKey,supersededBy=o.supersededBy,
@@ -578,7 +620,10 @@ local function remember(orders,me)
                         :format(o.name,addresses[w.actor] or someone,math.floor(late.late/60),addresses[late.rival] or someone))
                 end
             end
-        elseif history[id] and history[id].state=="superseded" then history[id]=nil end
+        elseif history[id] and history[id].state=="superseded" then
+            history[id]=nil
+            touched()
+        end
     end
     -- A bounded history (25/11): a member could name you a helper on any number of made-up bounties.
     -- A bounty with gold still to send or to receive always stays; a settled one (paid, withdrawn,
@@ -595,6 +640,7 @@ local function remember(orders,me)
             if (tonumber(item.at) or 0)<GL.Now()-180*DAY then
                 history[id]=nil
                 count=count-1
+                touched()
             else
                 settled[#settled+1]={id=id,at=tonumber(item.at) or 0}
             end
@@ -603,6 +649,7 @@ local function remember(orders,me)
     if count>HISTORY_KEPT then
         table.sort(settled,function(a,b) return a.at<b.at or a.at==b.at and a.id<b.id end)
         for i=1,math.min(#settled,count-HISTORY_KEPT) do history[settled[i].id]=nil end
+        touched()
     end
     return history
 end
@@ -871,7 +918,10 @@ end
 -- The value is the moment the claim arrived here (01/12; true before), for the backdated warning.
 local function direct(s,key,arrived)
     s.directClaims=type(s.directClaims)=="table" and s.directClaims or {}
-    if not s.directClaims[key] then s.directClaims[key]=arrived or true end
+    if not s.directClaims[key] then
+        s.directClaims[key]=arrived or true
+        touched()
+    end
 end
 local function record(s,me,kind,order,value,detail,deferRefresh)
     if not s then return nil,"guild" end
@@ -881,6 +931,7 @@ local function record(s,me,kind,order,value,detail,deferRefresh)
     if not e then return nil,"invalid" end
     openTargets=nil
     s.seq=seq; s.events[e.key]=raw
+    touched()
     if kind=="K" or kind=="H" then direct(s,e.key,e.time) end
     if s==scope() then
         schedule(s,raw)
@@ -1287,6 +1338,7 @@ local function receive(msg,sender)
                 relayedCount.by[by]=math.max(0,(relayedCount.by[by] or 1)-1)
             end
             told[e.key]=nil
+            touched()
             if memberEvents and memberEvents.s==s then memberEvents.n[e.actor]=(memberEvents.n[e.actor] or 0)+1 end
             if e.kind=="K" or e.kind=="H" then
                 direct(s,e.key)
@@ -1367,6 +1419,7 @@ local function receive(msg,sender)
     end
     openTargets=nil
     s.events[e.key]=raw
+    touched()
     if relay then
         -- Told by another member: not counted in the author's share of the book (audit 24/11).
         s.relayed[e.key]=sender
@@ -1405,7 +1458,10 @@ end
 local function refreshRoster()
     local before=addresses
     roster,addresses,online,byName={},{},{},{}
-    if not GetNumGuildMembers or not GetGuildRosterInfo then return end
+    if not GetNumGuildMembers or not GetGuildRosterInfo then
+        if next(before or {}) then touched() end
+        return
+    end
     -- With "Show offline members" unticked in the guild window, the game lists only the members
     -- online (audit 01/12): the members already known stay members, away, instead of leaving the
     -- guild, its map and its killer alert. The player's setting is never changed.
@@ -1421,6 +1477,15 @@ local function refreshRoster()
             if GL.Clean(connected,"boolean") then online[id]=true end
         end
     end
+    -- The payments read the roster (B.Payment): a changed roster is a new view of the bounties.
+    local same=before~=nil
+    local count=0
+    for id,name in pairs(addresses) do
+        count=count+1
+        if same and before[id]~=name then same=false end
+    end
+    for _ in pairs(same and before or {}) do count=count-1 end
+    if not same or count~=0 then touched() end
     if GL.GuildMap and GL.GuildMap.RosterChanged then GL.GuildMap.RosterChanged(addresses) end
     if GL.GuildStandings then GL.GuildStandings.RosterChanged(addresses) end
 end
@@ -1768,7 +1833,10 @@ local function join()
         for k,raw in pairs(s.events) do
             local e=unpackEvent(raw)
             -- Keep the recipient's own receipts available to payers who return after rotation.
-            if not e or (e.kind=="V" and e.time<GL.Now()-38*DAY and not GL.db.bountyHistory[e.actor]) then s.events[k]=nil end
+            if not e or (e.kind=="V" and e.time<GL.Now()-38*DAY and not GL.db.bountyHistory[e.actor]) then
+                s.events[k]=nil
+                touched()
+            end
         end
         lastPrune=GL.Now()
         memberEvents,relayedCount=nil,nil
