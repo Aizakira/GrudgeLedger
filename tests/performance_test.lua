@@ -131,5 +131,31 @@ assert(social.reputation == -2, "replacing history cannot reuse an unrelated sub
 table.remove(social.history)
 GL.SetReaction(socialId, "neutral")
 assert(social.reputation == -3, "truncated history is rebuilt")
+
+-- A fresh read that finds the player unchanged gives back the same identity, the guild's moment
+-- moved; any change builds a new table and leaves the old one as it was.
+GetTime = function() return clock end
+clock = 300
+mock.units.target = {name="Steady", surname="Example", guid="Player-1-steady", guild="Old Guild", realm="Forever"}
+local held = GL.Identity("target")
+clock = 301
+assert(GL.Identity("target") == held and held.guildSeenAt == GL.Now(), "an unchanged fresh read reuses the identity")
+mock.units.target.guild = "New Guild"
+local moved = GL.Identity("target")
+assert(moved ~= held and moved.guild == "New Guild" and held.guild == "Old Guild", "a guild change builds a new identity")
+local level = UnitLevel
+UnitLevel = function() return 43 end
+local older = GL.Identity("target")
+assert(older ~= moved and older.level == 43 and moved.level == 42, "a level change builds a new identity")
+UnitLevel = level
+mock.units.focus = mock.units.target
+local other = GL.Identity("focus")
+assert(other ~= older and other.unit == "focus" and older.unit == "target", "another token builds its own identity")
+mock.units.target.name = "Renamed"
+assert(GL.Identity("target").name == "Renamed", "a new name builds a new identity")
+-- Remember finds the record without building an identity, and still merges by name.
+local remembered = GL.Remember(GL.Identity("target"))
+assert(remembered and remembered.key == "guid:Player-1-steady" and remembered.fullName == "Renamed Example")
+assert(GL.Remember({name="Renamed Example", guid="Player-1-steady"}) == remembered, "name and surname split as before")
 assert(#GL.errors == 0, GL.errors[1] and GL.errors[1].text)
-print("PASS performance contracts: bounded GUID cache, fresh actions, expiry, secret/missing APIs, guild invalidation/copies and incremental social totals")
+print("PASS performance contracts: bounded GUID cache, fresh actions, expiry, secret/missing APIs, guild invalidation/copies and incremental social totals, reused unchanged identities")

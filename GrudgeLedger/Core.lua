@@ -210,7 +210,9 @@ local function playerGUID(value)
     local guid = GL.Clean(value, "string")
     return guid and guid:match("^Player%-%w") and #guid <= 128 and guid or nil
 end
-function GL.IdentityFromName(name, surname, guid)
+-- The cleaned parts of an identity, without the table: GL.Identity compares them with the identity
+-- it already holds before building a new one.
+local function identityParts(name, surname, guid)
     name, surname, guid = cleanName(name), cleanName(surname), playerGUID(guid)
     if not name then return nil end
     if not surname then
@@ -221,6 +223,12 @@ function GL.IdentityFromName(name, surname, guid)
     if not guid and not surname then return nil end
     local fullName = name .. (surname and " " .. surname or "")
     local alias = surname and ("name:" .. fullName:lower()) or nil
+    return name, surname, guid, fullName, alias
+end
+function GL.IdentityFromName(name, surname, guid)
+    local fullName, alias
+    name, surname, guid, fullName, alias = identityParts(name, surname, guid)
+    if not name then return nil end
     local identity = { key = guid and ("guid:" .. guid) or alias, guid = guid, name = name,
         surname = surname, fullName = fullName, alias = alias }
     local seen = guid and guildSightings[guid]
@@ -230,6 +238,13 @@ function GL.IdentityFromName(name, surname, guid)
     return identity
 end
 
+-- What the game says of a unit, read into one reused table. When it all matches the identity
+-- already held for that GUID and token, that identity is returned again (only the moment the
+-- guild was seen moves): each look at a player in sight used to build three tables, four times a
+-- second for every name plate (measured 13/12: two thirds of the addon's garbage in a fight).
+local fresh = {}
+local identityFields = { "key", "guid", "name", "surname", "fullName", "alias", "unit", "class", "className",
+    "race", "raceName", "raceID", "sex", "faction", "level", "guildKnown", "guild", "realm" }
 function GL.Identity(unit, reuseObservation)
     unit = GL.Clean(unit, "string")
     if not unit or not GL.Safe(UnitExists, unit) or not GL.Safe(UnitIsPlayer, unit) then return nil end
@@ -245,55 +260,86 @@ function GL.Identity(unit, reuseObservation)
     if reuseObservation and cached and now and now >= cached.time and now - cached.time < 0.5 then
         return cached.identity
     end
-    local name, surname = GL.Safe(UnitName, unit)
-    local identity = GL.IdentityFromName(name, surname, guid)
-    if not identity then
+    local name, surname, cleanGUID, fullName, alias
+    name, surname = GL.Safe(UnitName, unit)
+    name, surname, cleanGUID, fullName, alias = identityParts(name, surname, guid)
+    if not name then
         if cached then observations[guid], observationCount = nil, observationCount - 1 end
         return nil
     end
-    identity.unit = unit
+    fresh.key, fresh.guid, fresh.name, fresh.surname = cleanGUID and ("guid:" .. cleanGUID) or alias, cleanGUID, name, surname
+    fresh.fullName, fresh.alias, fresh.unit = fullName, alias, unit
+    local guildSeenAt
+    local seen = cleanGUID and guildSightings[cleanGUID]
+    if seen and GL.Now() - seen.time <= 60 then
+        fresh.guild, fresh.realm, guildSeenAt = seen.guild, seen.realm, seen.time
+    else
+        fresh.guild, fresh.realm = nil, nil
+    end
     local className, class = GL.Safe(UnitClass, unit)
-    identity.class, identity.className = cleanName(class), cleanName(className)
+    fresh.class, fresh.className = cleanName(class), cleanName(className)
     local raceName, race, raceID = GL.Safe(UnitRace, unit)
-    identity.race, identity.raceName = cleanName(race), cleanName(raceName)
-    identity.raceID = raceID
+    fresh.race, fresh.raceName = cleanName(race), cleanName(raceName)
+    fresh.raceID = raceID
     local sex = GL.Safe(UnitSex, unit)
-    identity.sex = (sex == 2 or sex == 3) and sex or nil
-    identity.faction = GL.Clean(GL.Safe(UnitFactionGroup, unit), "string")
-    identity.level = GL.ValidLevel(GL.Safe(UnitLevel, unit))
+    fresh.sex = (sex == 2 or sex == 3) and sex or nil
+    fresh.faction = GL.Clean(GL.Safe(UnitFactionGroup, unit), "string")
+    fresh.level = GL.ValidLevel(GL.Safe(UnitLevel, unit))
+    fresh.guildKnown = nil
     if type(GetGuildInfo) == "function" then
         local ok, guild, rank, rankIndex, guildRealm = pcall(GetGuildInfo, unit)
         guild = ok and cleanName(guild) or nil
         if guild then
-            identity.guildKnown = true
-            identity.guild, identity.guildSeenAt = guild, GL.Now()
-            identity.realm = cleanName(guildRealm) or cleanName(GL.Safe(GetRealmName))
+            fresh.guildKnown = true
+            fresh.guild, guildSeenAt = guild, GL.Now()
+            fresh.realm = cleanName(guildRealm) or cleanName(GL.Safe(GetRealmName))
             if guid then
                 -- ponytail: retain only 256 recent guild observations, for 60 seconds.
                 -- This recovers recap-only attackers without adding bystanders to the journal.
-                if not guildSightings[guid] then
+                local sighting = guildSightings[guid]
+                if not sighting then
                     local count, oldest, oldestTime = 0, nil, math.huge
-                    for key, seen in pairs(guildSightings) do
-                        if identity.guildSeenAt - seen.time > 60 then guildSightings[key] = nil
+                    for key, kept in pairs(guildSightings) do
+                        if guildSeenAt - kept.time > 60 then guildSightings[key] = nil
                         else
                             count = count + 1
-                            if seen.time < oldestTime then oldest, oldestTime = key, seen.time end
+                            if kept.time < oldestTime then oldest, oldestTime = key, kept.time end
                         end
                     end
                     if count >= 256 then guildSightings[oldest] = nil end
+                    sighting = {}
+                    guildSightings[guid] = sighting
                 end
-                guildSightings[guid] = { guild = guild, realm = identity.realm, time = identity.guildSeenAt }
+                sighting.guild, sighting.realm, sighting.time = guild, fresh.realm, guildSeenAt
             end
         end
         -- An empty/secret reply is not proof that a known player left their guild.
+    end
+    local identity = cached and cached.identity
+    if identity then
+        for i = 1, #identityFields do
+            local field = identityFields[i]
+            if identity[field] ~= fresh[field] then identity = nil break end
+        end
+    end
+    if identity then
+        identity.guildSeenAt = guildSeenAt
+    else
+        identity = { key = fresh.key, guid = fresh.guid, name = fresh.name, surname = fresh.surname,
+            fullName = fresh.fullName, alias = fresh.alias, unit = fresh.unit, class = fresh.class,
+            className = fresh.className, race = fresh.race, raceName = fresh.raceName, raceID = fresh.raceID,
+            sex = fresh.sex, faction = fresh.faction, level = fresh.level, guildKnown = fresh.guildKnown,
+            guild = fresh.guild, realm = fresh.realm, guildSeenAt = guildSeenAt }
     end
     if now and identity.guid then
         -- Bounded session cache: a crowded zone cannot retain every passer-by.
         if not observations[guid] then
             if observationCount >= 256 then observations, observationCount = {}, 0 end
             observationCount = observationCount + 1
+            observations[guid] = { time = now, identity = identity }
+        else
+            observations[guid].time, observations[guid].identity = now, identity
         end
-        observations[guid] = { time = now, identity = identity }
     end
     return identity
 end
@@ -703,39 +749,45 @@ function GL.PlayerFacts(guid)
     return found
 end
 
+-- Reused by GL.Remember for its lookup, and the two fields it copies by name.
+local lookup, classAndRace = {}, { "class", "race" }
 function GL.Remember(identity, inspect)
     if not GL.db or type(identity) ~= "table" then return nil end
-    local clean = GL.IdentityFromName(identity.name, identity.surname, identity.guid)
-    if not clean then return nil end
-    if not clean.guid and clean.alias and GL.db.aliases[clean.alias] == false then return nil end
-    local record = GL.Get(clean)
+    -- The cleaned name, read into locals: every sighting passes here (no table built for it).
+    local givenName, cleanSurname, cleanGUID, _, cleanAlias = identityParts(identity.name, identity.surname, identity.guid)
+    if not givenName then return nil end
+    local cleanKey = cleanGUID and ("guid:" .. cleanGUID) or cleanAlias
+    if not cleanGUID and cleanAlias and GL.db.aliases[cleanAlias] == false then return nil end
+    lookup.key, lookup.alias, lookup.guid = cleanKey, cleanAlias, cleanGUID
+    local record = GL.Get(lookup)
+    lookup.key, lookup.alias, lookup.guid = nil, nil, nil
     local newIdentity = not record or not record.guid
-    if record and clean.guid and record.key ~= clean.key and not record.guid then
+    if record and cleanGUID and record.key ~= cleanKey and not record.guid then
         GL.db.players[record.key] = nil
-        record.key = clean.key
-        GL.db.players[clean.key] = record
+        record.key = cleanKey
+        GL.db.players[cleanKey] = record
     end
     if not record then
         local actor, name, account = GL.Author()
-        record = normalize({key=clean.key, firstSeen=GL.Now(), creatorGUID=actor, creatorName=name, creatorAccount=account})
-        GL.db.players[clean.key] = record
+        record = normalize({key=cleanKey, firstSeen=GL.Now(), creatorGUID=actor, creatorName=name, creatorAccount=account})
+        GL.db.players[cleanKey] = record
         guildStatistics = nil
     end
-    if clean.guid and clean.alias then
-        local provisional = GL.db.players[clean.alias]
+    if cleanGUID and cleanAlias then
+        local provisional = GL.db.players[cleanAlias]
         if provisional and provisional ~= record and not provisional.guid then
             merge(normalize(provisional), record)
-            GL.db.players[clean.alias] = nil
+            GL.db.players[cleanAlias] = nil
         end
     end
-    for _, field in ipairs({ "name", "surname", "guid" }) do
-        if clean[field] then record[field] = clean[field] end
-    end
+    record.name = givenName
+    if cleanSurname then record.surname = cleanSurname end
+    if cleanGUID then record.guid = cleanGUID end
     record.fullName = record.name .. (record.surname and " " .. record.surname or "")
     local previousRace = record.race
     local known = identity
-    if clean.guid and not record.class and not cleanName(identity.class) then known = factsFromGUID(clean.guid) or identity end
-    for _, field in ipairs({ "class", "race" }) do
+    if cleanGUID and not record.class and not cleanName(identity.class) then known = factsFromGUID(cleanGUID) or identity end
+    for _, field in ipairs(classAndRace) do
         local value = cleanName(known[field])
         local name = cleanName(known[field .. "Name"])
         if value and value ~= record[field] then record[field], record[field .. "Name"] = value, nil end
@@ -766,9 +818,9 @@ function GL.Remember(identity, inspect)
     if identity ~= record or not record.lastSeen then
         record.lastSeen, record.lastZone = GL.Now(), GL.Where()
     end
-    indexAlias(clean.alias, record.key)
+    indexAlias(cleanAlias, record.key)
     if GrudgeLedgerArmory and (newIdentity or inspect) then GL.ArmoryProfile(record, true) end
-    if newIdentity and clean.guid and GL.GuildProfiles then GL.GuildProfiles.Observe(record) end
+    if newIdentity and cleanGUID and GL.GuildProfiles then GL.GuildProfiles.Observe(record) end
     if inspect and record.guid and GL.InspectDossierUnit then
         local unit = identity.unit
         if not unit or GL.Safe(UnitGUID, unit) ~= record.guid then unit = GL.VisiblePortraitUnit(record) end
