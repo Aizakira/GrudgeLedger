@@ -1,6 +1,6 @@
 # Protocole de guilde et format de sauvegarde
 
-Ce document est la seule référence pour deux choses : ce que l'addon enregistre sur le disque, et ce qu'il envoie aux autres membres de la guilde. Il décrit l'état du code à la version 0.12.0.
+Ce document est la seule référence pour deux choses : ce que l'addon enregistre sur le disque, et ce qu'il envoie aux autres membres de la guilde. Il décrit l'état du code à la version 0.68.1.
 
 **Règle de tenue à jour.** Toute modification qui ajoute une clé sauvegardée, un champ de guilde ou un type de message met ce document à jour dans la même pull request. Le contrôle `tests/structure_test.lua` échoue si une clé, un champ ou un type d'événement de prime présent dans le code n'est pas cité ici entre accents graves.
 
@@ -147,7 +147,7 @@ Tous les messages passent par le canal addon de la guilde, avec le préfixe `GLB
 | `type;auteur;numéro;date;objet;valeur;détail` | Événement de prime, 250 octets au plus. Types ci-dessous |
 | `G;auteur;cible;victoires;morts` | Totaux cumulés d'un membre contre une cible, si `shareFights` est accordé. Dits au moment d'un combat ; un relais est accepté même si le membre est connecté (0.64.2), le plus grand total est gardé |
 | `M;1;auteur;date;carte;x;y;genre;adversaire;nom` | Victoire (`k`) ou mort (`d`) de l'auteur : endroit et adversaire (identifiant et nom, 48 octets au plus, vides si inconnus), si `shareMap` est accordé. Gardé seulement par un membre qui a lui aussi coché la case. Reçu de l'auteur, il est tenu pour le sien. Reçu en relais (`R;M;…`), c'est un témoignage de guilde, refusé s'il précède un `MX` de l'auteur |
-| `MQ` | Demande de ce que la guilde sait, quand un membre coche la case : chaque membre qui partage renvoie ses propres combats (40 au plus), et l'un d'eux, après 4 à 20 secondes et si personne ne l'a fait avant lui, relaie les 120 combats les plus récents des autres. Une réponse par demandeur toutes les 30 secondes. Depuis la 0.58.0, `Q` (connexion) ne déclenche que le relais, qui comprend alors aussi les combats du membre qui relaie |
+| `MQ` | Demande de ce que la guilde sait, quand un membre coche la case : chaque membre qui partage renvoie ses propres combats (40 au plus), et l'un d'eux, après 4 à 20 secondes et si personne ne l'a fait avant lui, relaie les 120 combats les plus récents des autres. Une réponse par demandeur et par minute depuis la 0.64.0 (toutes les 30 secondes avant). Depuis la 0.58.0, `Q` (connexion) ne déclenche que le relais, qui comprend alors aussi les combats du membre qui relaie |
 | `GLP;marque` | Marque anonyme du joueur derrière le personnage (0.61.0) : huit chiffres hexadécimaux tirés du code aléatoire de l'installation et du nom de la guilde. Envoyée avec `GLV` et `GLVR`, jamais relayée, jamais sauvegardée. Sert seulement à compter les joueurs distincts de la guilde qui ont l'addon |
 | `GLV;version`, `GLVR;version` | Version de l'addon du membre (0.58.0). `GLV` à la connexion ; chaque membre y répond par `GLVR`, une fois toutes les dix secondes au plus pour un même arrivant, et une seconde arrivée dans ce délai reçoit sa réponse dix secondes plus tard (0.58.6), et une réponse n'appelle jamais de réponse. Gardée en mémoire seulement, jamais sauvegardée. Un membre entendu sans cette annonce a une version antérieure à la 0.58.0 |
 | `MX` | Le membre a décoché la case : ses combats sont effacés chez les autres et la date est notée dans `mapForgot` |
@@ -229,7 +229,7 @@ Ces deux champs sont facultatifs : un client 0.13.0 les ignore, et une réceptio
 | Messagerie verrouillée | Aucun envoi tant que `C_ChatInfo.InChatMessagingLockdown()` répond vrai |
 | Erreur à la lecture d'un message | Notée pour `/gl debug` (`GL.Debug`, `errorLog`), sans fenêtre d'erreur du jeu ; le message suivant est lu normalement (0.68.1) |
 | Messages acceptés d'un même expéditeur | 45 par tranche de 10 secondes |
-| Demande `Q` d'un même expéditeur | Une par tranche de 10 secondes |
+| Demande `Q` d'un même expéditeur | Une réponse par minute au même membre depuis la 0.64.0 (une par tranche de 10 secondes avant) |
 | Conservation des événements de primes | 38 jours |
 | Primes ouvertes par commanditaire | 10 |
 | Durée d'une prime | 7 jours, prolongeable jusqu'à 31 |

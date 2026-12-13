@@ -1,6 +1,16 @@
 # Grudge Ledger
 
-**0.63.1.** No test tools in the public package, alerts sharp in 4K. **0.63.0.** Illustrated alerts that tell friend, enemy or guild killer at a glance, and a click to target; the guild's view of other guilds, worked out from every member's book; bounties on a wooden board, a history in archives; no more cut words. Before: **0.62.1.** Active members, Rivalries, a rebuilt fight map, guild safety. **0.62.0.** A livelier Journal (glowing balance, region engravings), target a player from the alert, one style on every page, fixes for accounts with several characters and new guild protections. Before: **0.61.2.** A Guild tab (guild journal, guild enemies, guild killer alert), the Summary as cards inside Relations, redesigned bounties with free wanted notices and payment reminders, checks against forged guild messages, one book per faction. Release notes (French): [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
+**0.68.1.** The Armory sheets renew themselves: fresh ones on CurseForge every three days, and a reminder when yours are more than ten days old.
+**0.68.0.** Enemies' gear, talents and stats shipped with the addon (public Armory sheets, one folder per region); gestures you set yourself, worth the same on the button and in the chat.
+**0.67.0.** A player who kills a member is known to the whole guild, without a bounty or a guild card.
+**0.66.2.** Guild enemies you never met get a face of their race and their class icon.
+**0.66.1.** A spell cast on someone else is no longer announced as cast on you.
+**0.66.0.** An alert when an enemy targets you, then when he starts casting.
+**0.65.1.** A bounty author's decisions reach you through the other members while he is offline.
+**0.65.0.** Report a bug or give feedback from the books (/gl bug).
+**0.64.2.** What silently did nothing now works: survived attacks, who struck first, group victories, alerts in combat, guild catch-up at login.
+**0.64.1.** Battle.net friends are recognised, names compared without the realm.
+**0.64.0.** News between friends who have the addon, even outside the guild, and a Friends' journal in Relations. Before: **0.63.1.** No test tools in the public package, alerts sharp in 4K. **0.63.0.** Illustrated alerts that tell friend, enemy or guild killer at a glance, and a click to target; the guild's view of other guilds, worked out from every member's book; bounties on a wooden board, a history in archives; no more cut words. Before: **0.62.1.** Active members, Rivalries, a rebuilt fight map, guild safety. **0.62.0.** A livelier Journal (glowing balance, region engravings), target a player from the alert, one style on every page, fixes for accounts with several characters and new guild protections. Before: **0.61.2.** A Guild tab (guild journal, guild enemies, guild killer alert), the Summary as cards inside Relations, redesigned bounties with free wanted notices and payment reminders, checks against forged guild messages, one book per faction. Release notes (French): [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
 
 
 <img src="docs/red-book.png" alt="Grudge Ledger's red book" width="96" align="right">
