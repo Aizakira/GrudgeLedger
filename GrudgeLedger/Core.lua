@@ -2516,56 +2516,71 @@ local function selectBook()
 end
 -- Reads the book in use: each sheet is checked, normalised and indexed by name. Run again when
 -- the book of the other faction is opened.
+local function loadSheet(key, record, migratePvP)
+    record.key = key
+    if migratePvP or type(record.pvp) == "table" and (record.pvp.probableDeaths or record.pvp.probableKills or record.pvp.probableAggressions) then
+        local pvp = record.pvp
+        if type(pvp) == "table" then
+            for old, field in pairs({probableDeaths="deaths", probableKills="kills", probableAggressions="aggressions"}) do
+                -- Migration 1 keeps the probable counters it merges, so the difference stays readable.
+                if tonumber(pvp[old]) then
+                    record.migrated1 = record.migrated1 or {}
+                    record.migrated1[old] = (record.migrated1[old] or 0) + tonumber(pvp[old])
+                end
+                pvp[field] = (tonumber(pvp[field]) or 0) + (tonumber(pvp[old]) or 0)
+                pvp[old] = nil
+            end
+        end
+        local seen = {}
+        for _, event in ipairs(type(record.history) == "table" and record.history or {}) do
+            if type(event) == "table" and event.confidence == "probable" then
+                -- The event keeps its former nature and evidence: a deduction is never shown as a fact.
+                event.migrated1 = event.migrated1 or { confidence = "probable", evidence = event.evidence }
+                event.confidence = "confirmed"
+                if event.kind == "death" and type(event.evidence) == "string" and event.evidence:find("Participation probable", 1, true) then
+                    event.evidence = "Participation à l’attaque ayant causé votre mort."
+                end
+            end
+            if type(event) == "table" and pvpFields[event.kind] and event.eventId and not event.voided then
+                local field = pvpFields[event.kind][event.confidence]
+                if field and seen[event.eventId] == field then
+                    event.voided, event.voidReason = true, "duplicate"
+                    if type(pvp) == "table" then pvp[field] = math.max(0, (pvp[field] or 0) - 1) end
+                elseif field then seen[event.eventId] = field end
+            end
+        end
+    end
+    normalize(record)
+    local guid = record.guid or key:match("^guid:(Player%-%d+%-%x+)$")
+    local identity = GL.IdentityFromName(record.name, record.surname, guid)
+    if not identity or not identity.alias then identity = GL.IdentityFromName(record.fullName, nil, guid) end
+    if identity and identity.key == key then
+        record.guid, record.fullName = record.guid or identity.guid, record.fullName or identity.fullName
+        indexAlias(identity.alias, key)
+    end
+    if GrudgeLedgerArmory then GL.ArmoryProfile(record, true) end
+end
+local function quarantineSheet(key, record)
+    GL.db.quarantine = GL.db.quarantine or {}
+    GL.db.quarantine[key] = record
+    GL.db.players[key] = nil
+    GL.Debug(L("Entrée sauvegardée invalide conservée dans quarantine : ") .. tostring(key))
+end
 local function loadBook(migratePvP)
     for key, record in pairs(GL.db.players) do
         if type(key) == "string" and type(record) == "table" then
-            record.key = key
-            if migratePvP or type(record.pvp) == "table" and (record.pvp.probableDeaths or record.pvp.probableKills or record.pvp.probableAggressions) then
-                local pvp = record.pvp
-                if type(pvp) == "table" then
-                    for old, field in pairs({probableDeaths="deaths", probableKills="kills", probableAggressions="aggressions"}) do
-                        -- Migration 1 keeps the probable counters it merges, so the difference stays readable.
-                        if tonumber(pvp[old]) then
-                            record.migrated1 = record.migrated1 or {}
-                            record.migrated1[old] = (record.migrated1[old] or 0) + tonumber(pvp[old])
-                        end
-                        pvp[field] = (tonumber(pvp[field]) or 0) + (tonumber(pvp[old]) or 0)
-                        pvp[old] = nil
-                    end
+            -- A sheet that raises an error while it is read goes to the quarantine, kept as it is
+            -- (audit 13/12): one damaged sheet no longer stops the book, READY and the tracker.
+            local ok, err = pcall(loadSheet, key, record, migratePvP)
+            if not ok then
+                GL.Debug("loadBook " .. tostring(key) .. ": " .. tostring(err))
+                for alias, aliasKey in pairs(GL.db.aliases) do
+                    if aliasKey == key then GL.db.aliases[alias] = nil end
                 end
-                local seen = {}
-                for _, event in ipairs(type(record.history) == "table" and record.history or {}) do
-                    if type(event) == "table" and event.confidence == "probable" then
-                        -- The event keeps its former nature and evidence: a deduction is never shown as a fact.
-                        event.migrated1 = event.migrated1 or { confidence = "probable", evidence = event.evidence }
-                        event.confidence = "confirmed"
-                        if event.kind == "death" and type(event.evidence) == "string" and event.evidence:find("Participation probable", 1, true) then
-                            event.evidence = "Participation à l’attaque ayant causé votre mort."
-                        end
-                    end
-                    if type(event) == "table" and pvpFields[event.kind] and event.eventId and not event.voided then
-                        local field = pvpFields[event.kind][event.confidence]
-                        if field and seen[event.eventId] == field then
-                            event.voided, event.voidReason = true, "duplicate"
-                            if type(pvp) == "table" then pvp[field] = math.max(0, (pvp[field] or 0) - 1) end
-                        elseif field then seen[event.eventId] = field end
-                    end
-                end
+                quarantineSheet(key, record)
             end
-            normalize(record)
-            local guid = record.guid or key:match("^guid:(Player%-%d+%-%x+)$")
-            local identity = GL.IdentityFromName(record.name, record.surname, guid)
-            if not identity or not identity.alias then identity = GL.IdentityFromName(record.fullName, nil, guid) end
-            if identity and identity.key == key then
-                record.guid, record.fullName = record.guid or identity.guid, record.fullName or identity.fullName
-                indexAlias(identity.alias, key)
-            end
-            if GrudgeLedgerArmory then GL.ArmoryProfile(record, true) end
         else
-            GL.db.quarantine = GL.db.quarantine or {}
-            GL.db.quarantine[key] = record
-            GL.db.players[key] = nil
-            GL.Debug(L("Entrée sauvegardée invalide conservée dans quarantine : ") .. tostring(key))
+            quarantineSheet(key, record)
         end
     end
 end
@@ -2595,7 +2610,7 @@ function GL.SelectBook()
     GL.Emit("CHANGED")
     return true
 end
-function GL.InitDB()
+local function initDB()
     invalidateJournal()
     observations, observationCount, guildStatistics = {}, 0, nil
     socialTotals = setmetatable({}, { __mode = "k" })
@@ -2605,7 +2620,12 @@ function GL.InitDB()
     GL.db = GrudgeLedgerDB
     -- Numbered migrations (audit 0.12.0, problem 6). The three older markers count as done:
     -- 1 schema 2 (probable merged into confirmed), 2 battleground cleanup, 3 grimoire font.
-    GL.db.migrations = type(GL.db.migrations) == "table" and GL.db.migrations or {}
+    if GL.db.migrations ~= nil and type(GL.db.migrations) ~= "table" then
+        GL.db.quarantine = type(GL.db.quarantine) == "table" and GL.db.quarantine or {}
+        GL.db.quarantine.migrations = GL.db.migrations
+        GL.db.migrations = nil
+    end
+    GL.db.migrations = GL.db.migrations or {}
     local migrations = GL.db.migrations
     GL.db.books = type(GL.db.books) == "table" and GL.db.books or {}
     GL.db.characterFactions = type(GL.db.characterFactions) == "table" and GL.db.characterFactions or {}
@@ -2635,6 +2655,11 @@ function GL.InitDB()
     -- death 5, victory fixed at 1) move to the new ones; weights the player chose are kept, and only
     -- the victory, which had no setting, takes its new default. What was replaced is kept.
     local reweighed = false
+    -- A lost list of migrations (audit 13/12) must not replay this one over the player's own weights:
+    -- the victory's setting, born with it, and the weights it kept say that it already ran.
+    if not migrations[4] and (GL.db.replacedWeights ~= nil or GL.db.settings.grudgeVictory ~= nil) then
+        migrations[4] = 0
+    end
     if not migrations[4] then
         local settings = GL.db.settings
         if type(settings.grudgeAggression) == "number" or type(settings.grudgeDeath) == "number" then
@@ -2662,6 +2687,12 @@ function GL.InitDB()
             if type(record) == "table" and type(record.pvp) == "table" then refreshReputation(record) end
         end
     end
+end
+-- An error while the journal is opened is noted for /gl debug and READY is still told (audit 13/12):
+-- without it the tracker listened to nothing and no fight of the session was counted.
+function GL.InitDB()
+    local ok, err = pcall(initDB)
+    if not ok then GL.Debug("InitDB: " .. tostring(err)) end
     GL.Emit("READY")
 end
 local boot = CreateFrame("Frame")

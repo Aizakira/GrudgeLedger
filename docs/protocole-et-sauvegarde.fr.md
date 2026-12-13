@@ -24,7 +24,7 @@ Depuis la 0.54.0, le carnet est tenu **par faction** : `players`, `aliases`, `gu
 | `guilds` | Avis personnel sur une guilde entière, par `royaume:nom` | `Core.lua` | Note de 2 000 octets au plus |
 | `settings` | Réglages du joueur | `Core.lua` | Valeurs validées au chargement |
 | `unassignedHonor` | Gains d'honneur sans adversaire identifié | `Core.lua` | — |
-| `quarantine` | Entrées illisibles mises de côté au lieu d'être effacées. `quarantine.guild` (0.62.1) : les 50 dernières parties d'un espace de guilde qui n'avaient plus la bonne forme, réparé une fois par session (l'espace, le champ, un aperçu de la valeur, la date) | `Core.lua`, `Bounties.lua` | — |
+| `quarantine` | Entrées illisibles mises de côté au lieu d'être effacées. `quarantine.guild` (0.62.1) : les 50 dernières parties d'un espace de guilde qui n'avaient plus la bonne forme, réparé une fois par session (l'espace, le champ, un aperçu de la valeur, la date). Depuis la 0.68.1, une fiche dont la lecture lève une erreur y va aussi, telle quelle, et le carnet s'ouvre quand même ; `quarantine.migrations` garde une liste de migrations abîmée | `Core.lua`, `Bounties.lua` | — |
 | `armoryRequests` | Demandes d'import destinées au compagnon | `Core.lua` | Purgées après 7 jours |
 | `mapHideGuild` | Filtre de la carte des combats (0.62.1) : `true` quand vous n'y voulez que vos combats. Ne change rien au partage, réglé dans Réglages, Relations et JcJ | `Relations.lua` | Un booléen |
 | `guildLogSeenAt` | Date du combat le plus récent vu dans le Journal de guilde à votre dernière visite (0.62.1) : le fanion marque ceux arrivés après | `Relations.lua` | Un nombre |
@@ -34,7 +34,7 @@ Depuis la 0.54.0, le carnet est tenu **par faction** : `players`, `aliases`, `gu
 | `battlegroundArchive` | Fiches retirées par le nettoyage des champs de bataille | `Core.lua` | — |
 | `battlegroundCleanupVersion` | Marqueur de la migration 2 | `Core.lua` | — |
 | `grimoireFontDefaultApplied` | Marqueur de la migration 3 | `Core.lua` | — |
-| `migrations` | Migrations exécutées, par numéro, avec leur date | `Core.lua` | Une entrée par migration |
+| `migrations` | Migrations exécutées, par numéro, avec leur date. Une liste perdue ne rejoue pas la migration 4 : `grudgeVictory`, né avec elle, ou `replacedWeights` la datent de 0 (0.68.1) | `Core.lua` | Une entrée par migration |
 | `replacedWeights` | Poids de rancune d'avant la migration 4 (`aggression`, `death`, `victory`), gardés pour mémoire | `Core.lua` | Écrit une seule fois |
 | `authorAccount` | Identifiant aléatoire du compte, 16 caractères hexadécimaux. Jamais diffusé tel quel : depuis la 0.22.0, les fiches de guilde portent une empreinte propre à chaque guilde (SHA-256 de l'identifiant et de la clé de guilde, 16 caractères), qui ne relie pas les personnages d'une guilde à l'autre | `Core.lua`, `GuildProfiles.lua` | — |
 | `journalEdition` | Compteur des fiches de guilde publiées | `GuildProfiles.lua` | — |
