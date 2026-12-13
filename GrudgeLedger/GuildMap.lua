@@ -349,6 +349,7 @@ function M.Receive(s, me, sender, raw, relay)
         -- only when a box is ticked: with the guild online, the map stayed empty. A false fight
         -- costs a mark on the map; the guild trusts its members (owner's rule).
         GL.Transport.Cancel(s, "map:relay")
+        GL.Transport.Cancel(s, "map:relay:2")
     elseif actor ~= sender then
         return false
     elseif forgot then

@@ -239,6 +239,23 @@ local function scope()
         if GL.db.bountyGuilds ~= nil then setAside("*", "bountyGuilds", GL.db.bountyGuilds) end
         GL.db.bountyGuilds = {}
     end
+    -- Your archive and your mailbox of bounties, once a session (audit 13/12: a damaged entry raised
+    -- an error at every roster update and the bounties stayed dead until the next session).
+    if repaired.personal ~= GL.db then
+        repaired.personal = GL.db
+        for _, field in ipairs({ "bountyHistory", "bountyInbox" }) do
+            if GL.db[field] ~= nil and type(GL.db[field]) ~= "table" then
+                setAside("*", field, GL.db[field])
+                GL.db[field] = nil
+            end
+            for who, t in pairs(GL.db[field] or {}) do
+                if type(t) ~= "table" then
+                    setAside("*", field.."."..tostring(who), t)
+                    GL.db[field][who] = nil
+                end
+            end
+        end
+    end
     local key = realm.."/"..name
     local s = GL.db.bountyGuilds[key]
     if s ~= nil and type(s) ~= "table" then
@@ -1219,7 +1236,6 @@ local function receive(msg,sender)
         -- back after a disconnection must hear the payments made while away.
         if budget.lastQ and now>=budget.lastQ and now-budget.lastQ<60 then return end
         budget.lastQ=now
-        if GL.GuildProfiles then GL.GuildProfiles.CatchUp(s,me) end
         -- Your own events leave once every thirty seconds at most, whoever asks: two logins close
         -- together share the same answer (audit 24/11). A question inside that window is answered at its
         -- end, once (owner 25/11): only you can speak for yourself, a late arrival must not miss you.
@@ -1242,9 +1258,15 @@ local function receive(msg,sender)
         local leaving=GL.Transport.State(s,"bounty:relay")
         local relayName=not leaving and "bounty:relay"
             or leaving=="sending" and not GL.Transport.State(s,"bounty:relay:2") and "bounty:relay:2" or nil
-        if not relayName then
+        -- Bounties first, then the map and the standings, then the guild cards in the room left (audit
+        -- 13/12: the cards went first and filled the queue, the relay was cut and the totals never left).
+        local function rest()
             if GL.GuildMap then GL.GuildMap.CatchUp(s,me,sender,false) end
             if GL.GuildStandings then GL.GuildStandings.CatchUp(s,me,sender) end
+            if GL.GuildProfiles then GL.GuildProfiles.CatchUp(s,me) end
+        end
+        if not relayName then
+            rest()
             return
         end
         -- The guild's, from one member. Deaths are many: 60 at most, so bounties and pledges pass.
@@ -1283,8 +1305,7 @@ local function receive(msg,sender)
         local sent=math.min(#batch,eventLines)
         local delay=2+math.floor(16*(1-sent/RELAYED_EVENTS))+math.random(0,2)
         if #batch>0 then GL.Transport.SendBatch(s,batch,{key=relayName,delay=delay}) end
-        if GL.GuildMap then GL.GuildMap.CatchUp(s,me,sender,false) end
-        if GL.GuildStandings then GL.GuildStandings.CatchUp(s,me,sender) end
+        rest()
         return
     end
     if sender~=me and GL.GuildMap then GL.GuildMap.Heard(sender) end
@@ -1320,13 +1341,14 @@ local function receive(msg,sender)
         -- A connected member's total is taken from a relay too (0.64.2): a member says it at the moment of a
         -- fight only, so whoever logged in later never had it. The larger total is kept, as before.
         if guid(actor) and guid(target) and wins and losses and actor~=me and (relay and addresses[actor] or actor==sender) then
-            if relay then GL.Transport.Cancel(s,"bounty:relay") end
+            if relay then GL.Transport.Cancel(s,"bounty:relay"); GL.Transport.Cancel(s,"bounty:relay:2") end
             mergeScore(s,actor,target,wins,losses)
         end
         return
     end
     local e=unpackEvent(raw)
-    if e and relay and sender~=me and RELAYABLE[e.kind] then GL.Transport.Cancel(s,"bounty:relay") end
+    -- The second relay, waiting behind one already leaving, is cancelled too (audit 13/12: it doubled the lines).
+    if e and relay and sender~=me and RELAYABLE[e.kind] then GL.Transport.Cancel(s,"bounty:relay"); GL.Transport.Cancel(s,"bounty:relay:2") end
     if not e then return end
     if s.events[e.key] then
         -- The author now says what a relay had told: it becomes theirs (counted, and a claim heard).
@@ -1833,7 +1855,7 @@ local function join()
         for k,raw in pairs(s.events) do
             local e=unpackEvent(raw)
             -- Keep the recipient's own receipts available to payers who return after rotation.
-            if not e or (e.kind=="V" and e.time<GL.Now()-38*DAY and not GL.db.bountyHistory[e.actor]) then
+            if not e or (e.kind=="V" and e.time<GL.Now()-38*DAY and not (GL.db.bountyHistory and GL.db.bountyHistory[e.actor])) then
                 s.events[k]=nil
                 touched()
             end
@@ -1849,9 +1871,10 @@ local function join()
             finalize(s,me)
             schedule(s,"Q")
             if GL.GuildMap then GL.GuildMap.Announce(s) end
-            if GL.GuildProfiles then GL.GuildProfiles.CatchUp(s,me,true) end
             -- Your own events again, the newest first, as one batch after the urgent messages
             -- (0.60.1): they no longer hold back a claim or a payment made right after login.
+            -- They go before the guild cards and fit the room left (audit 13/12: the cards filled the
+            -- queue first and the whole batch was refused).
             local own={}
             for _,raw in pairs(s.events) do
                 local e=unpackEvent(raw)
@@ -1859,8 +1882,10 @@ local function join()
             end
             table.sort(own,function(x,y) return x.at>y.at end)
             local batch={}
-            for i=1,math.min(300,#own) do batch[i]=own[i].text end
+            local _,queued=GL.Transport.Pending(s)
+            for i=1,math.min(300,#own,math.max(0,480-queued)) do batch[i]=own[i].text end
             if #batch>0 and not GL.Transport.State(s,"bounty:join") then GL.Transport.SendBatch(s,batch,{key="bounty:join",delay=1}) end
+            if GL.GuildProfiles then GL.GuildProfiles.CatchUp(s,me,true) end
         end
     end
 end

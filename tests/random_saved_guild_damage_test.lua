@@ -125,6 +125,26 @@ for run = 1, RUNS do
         end
     end
 end
+-- Your bounty archive and mailbox damaged (audit 13/12): set aside, the bounties keep working.
+local me = mock.units.player.guid
+for i, damage in ipairs({
+    { bountyHistory = "x" }, { bountyInbox = 7 }, { bountyHistory = { [me] = "x" } }, { bountyInbox = { [me] = true } },
+    { bountyHistory = { [me] = 3, other = {} }, bountyInbox = { [me] = "y" } },
+}) do
+    local saved = copy(pristine)
+    for field, v in pairs(damage) do saved[field] = v end
+    local G, E, M
+    if try("personal " .. i .. " / load", i, function() G, E, M = load(saved) end) then
+        try("personal " .. i .. " / bounties", i, function()
+            M.Fire("GUILD_ROSTER_UPDATE")
+            G.Bounties.List()
+            G.Bounties.History()
+            if G.ShowBounties then G.ShowBounties() end
+            M.Fire("CHAT_MSG_ADDON", "GLBounty1", "Q", "GUILD", "Other-Realm")
+        end)
+        for _, e in ipairs(G.errors or {}) do failures[#failures + 1] = ("personal %d / caught: %s"):format(i, tostring(e.text)) end
+    end
+end
 table.sort(failures)
 assert(#failures == 0, #failures .. " failures on damaged guild spaces:\n" .. table.concat(failures, "\n", 1, math.min(#failures, 20)))
 print(("PASS damaged guild spaces: %d damaged copies load and show the guild's views and pages without error"):format(RUNS))

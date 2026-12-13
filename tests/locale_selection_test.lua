@@ -25,6 +25,18 @@ for _, pair in ipairs({{english, spanish}, {spanish, english}, {english, catalog
         assert(placeholders(key) == placeholders(translation), key .. ": invalid placeholders")
     end
 end
+-- The German and Brazilian files run over the English table: parity above cannot see a string they
+-- forgot (audit 13/12). Each file alone must write every English key.
+for locale, name in pairs({ deDE = "Locales_deDE.lua", ptBR = "Locales_ptBR.lua" }) do
+    local own = {}
+    local chunk = assert(loadfile(TEST_ROOT .. "/" .. name))
+    setfenv(chunk, { GetLocale = function() return locale end })
+    chunk("GrudgeLedger", { translations = own })
+    local missing = {}
+    for key in pairs(english) do if own[key] == nil then missing[#missing + 1] = key end end
+    table.sort(missing)
+    assert(#missing == 0, name .. " misses " .. #missing .. " string(s), first: " .. tostring(missing[1]))
+end
 assert(english["Ennemi"] == "Enemy" and spanish["Ennemi"] == "Enemigo")
 assert(catalog("enGB")["Ennemi"] == "Enemy" and german["Ennemi"] == "Feind" and brazilian["Ennemi"] == "Inimigo")
 -- Another language keeps the English table: Italian has no file of its own.

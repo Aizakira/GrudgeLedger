@@ -545,6 +545,7 @@ function V.Receive(s, me, sender, raw, relay)
         if (forgot and p.at <= forgot) or not member(actor) then return false end
         -- Another member is passing the guild's lines on: ours would only repeat them.
         GL.Transport.Cancel(s, "standing:relay")
+        GL.Transport.Cancel(s, "standing:relay:2")
     elseif actor ~= sender then
         return false
     elseif forgot then

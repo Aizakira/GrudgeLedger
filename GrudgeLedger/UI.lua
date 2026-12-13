@@ -2207,7 +2207,7 @@ local function renderDetail()
             if record.creatorName then
                 lines[#lines + 1] = L("Créée par %s · %s"):format(plain(record.creatorName),eventDate({time=record.firstSeen}))
             end
-            if record.tagHistory and #record.tagHistory>0 then
+            if type(record.tagHistory)=="table" and #record.tagHistory>0 then
                 lines[#lines+1] = "\n"..L("Étiquettes personnelles")
                 local names={}
                 for _,choice in ipairs(GL.TagChoices) do names[choice[1]]=L(choice[2]) end
