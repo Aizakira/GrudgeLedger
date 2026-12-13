@@ -227,6 +227,7 @@ Ces deux champs sont facultatifs : un client 0.13.0 les ignore, et une réceptio
 | File des relevés | 512 messages ; au-delà, l'envoi du relevé est refusé et réessayé à la demande suivante |
 | Refus du jeu | Codes 3, 8 et 11 (limites de débit, messagerie verrouillée) : le message attend. Code 9 (erreur générale) : trois essais. Autre code : message abandonné, avec le reste de son transfert |
 | Messagerie verrouillée | Aucun envoi tant que `C_ChatInfo.InChatMessagingLockdown()` répond vrai |
+| Erreur à la lecture d'un message | Notée pour `/gl debug` (`GL.Debug`, `errorLog`), sans fenêtre d'erreur du jeu ; le message suivant est lu normalement (0.68.1) |
 | Messages acceptés d'un même expéditeur | 45 par tranche de 10 secondes |
 | Demande `Q` d'un même expéditeur | Une par tranche de 10 secondes |
 | Conservation des événements de primes | 38 jours |

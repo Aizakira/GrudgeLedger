@@ -310,6 +310,15 @@ function T.OnWhisper(handler, sent)
 end
 function T.Whispers() return #whispers end
 
+-- A reader's error (audit 13/12) is noted for /gl debug instead of reaching the game, which would open
+-- its error window at every message heard. The next message is read as usual.
+local function deliver(handler, label, ...)
+    local ok, err = pcall(handler, ...)
+    if not ok and GL.Debug then
+        GL.Debug(label .. ": " .. tostring(err))
+    end
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("CHAT_MSG_ADDON")
@@ -331,12 +340,12 @@ frame:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
     if prefix == FRIEND_PREFIX then
         local battleNet = event == "BN_CHAT_MSG_ADDON"
         text, sender = GL.Clean(text, "string"), GL.Clean(sender, battleNet and "number" or "string")
-        if whisperReceiver and text and sender and (battleNet or channel == "WHISPER") then whisperReceiver(text, sender) end
+        if whisperReceiver and text and sender and (battleNet or channel == "WHISPER") then deliver(whisperReceiver, FRIEND_PREFIX, text, sender) end
         return
     end
     if event ~= "CHAT_MSG_ADDON" then return end
     if prefix ~= PREFIX or channel ~= "GUILD" or not receiver then
         return
     end
-    receiver(text, sender)
+    deliver(receiver, PREFIX, text, sender)
 end)
