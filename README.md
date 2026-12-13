@@ -1,6 +1,6 @@
 # Grudge Ledger
 
-**0.68.1.** The Armory sheets renew themselves: fresh ones on CurseForge every three days, and a reminder when yours are more than ten days old.
+**0.69.0.** Lighter in combat and raids, guild catch-up in the right order, damaged saves no longer block the addon. **0.68.1.** The Armory sheets renew themselves: fresh ones on CurseForge every three days, and a reminder when yours are more than ten days old.
 **0.68.0.** Enemies' gear, talents and stats shipped with the addon (public Armory sheets, one folder per region); gestures you set yourself, worth the same on the button and in the chat.
 **0.67.0.** A player who kills a member is known to the whole guild, without a bounty or a guild card.
 **0.66.2.** Guild enemies you never met get a face of their race and their class icon.

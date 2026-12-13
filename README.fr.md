@@ -1,6 +1,6 @@
 # Grudge Ledger — Le journal des rancunes
 
-**0.68.1.** Les fiches de l’Armurerie se renouvellent seules : des fiches fraîches sur CurseForge tous les trois jours, et un rappel quand les vôtres ont plus de dix jours.
+**0.69.0.** Plus léger en combat et en raid, rattrapage de guilde dans le bon ordre, une sauvegarde abîmée ne bloque plus l’addon. **0.68.1.** Les fiches de l’Armurerie se renouvellent seules : des fiches fraîches sur CurseForge tous les trois jours, et un rappel quand les vôtres ont plus de dix jours.
 **0.68.0.** L’équipement, les talents et les caractéristiques de vos ennemis livrés avec l’addon (fiches publiques de l’Armurerie, un dossier par région) ; des gestes que vous réglez vous-même, qui valent pareil au bouton et dans la discussion.
 **0.67.0.** Un joueur qui tue un membre est connu de toute la guilde, sans prime ni fiche de guilde.
 **0.66.2.** Les ennemis de la guilde jamais croisés ont un visage de leur race et l’icône de leur classe.

@@ -1,4 +1,14 @@
-GRUDGE LEDGER · 0.68.1
+GRUDGE LEDGER · 0.69.0
+
+Plus léger en jeu. En combat et en raid, l’addon ne crée presque plus de mémoire à jeter : environ 7 Ko par seconde au lieu de 360 à 500. Les primes de la guilde ne sont recalculées que quand elles changent, et le rattrapage à la connexion ne fait plus saccader le jeu. Le partage des fiches de guilde pose moins souvent la même question à tout le monde.
+
+Guilde. Dans les réponses aux connexions, les primes passent avant les fiches de guilde : le relais et les totaux arrivent en entier. Vos propres primes partent à la connexion même quand la file d’envoi est chargée. Un relais n’est plus envoyé deux fois. Le retrait d’une fiche de guilde est renvoyé aux connexions pendant 38 jours.
+
+Solidité. Une sauvegarde abîmée (archive des primes, historique des étiquettes, fiche illisible) ne bloque plus l’addon : la partie abîmée est mise de côté et le reste fonctionne. Un message mal formé, d’un ami ou de la guilde, est ignoré et noté dans /gl debug au lieu d’afficher une erreur. Un nombre invalide envoyé par un ami n’entre plus dans votre carnet.
+
+Rien ne change dans les messages entre joueurs : une guilde où tout le monde n’a pas encore la 0.69.0 fonctionne comme avant.
+
+Version 0.68.1
 
 Les fiches de l’Armurerie se renouvellent toutes seules. Tous les trois jours, Grudge Ledger arrive sur CurseForge avec des fiches fraîches : il suffit d’appuyer sur « Mettre à jour » dans l’application CurseForge. Quand vos fiches ont plus de dix jours, l’addon vous le rappelle une fois par jour dans la discussion. À trente jours, elles ne sont plus montrées (règle de Blizzard) et l’addon vous dit pourquoi.
 
