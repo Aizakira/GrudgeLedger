@@ -151,6 +151,8 @@ UnitLevel = level
 mock.units.focus = mock.units.target
 local other = GL.Identity("focus")
 assert(other ~= older and other.unit == "focus" and older.unit == "target", "another token builds its own identity")
+local onTarget = GL.Identity("target")
+assert(GL.Identity("focus") == other and GL.Identity("target") == onTarget, "two tokens on one player keep their identities")
 mock.units.target.name = "Renamed"
 assert(GL.Identity("target").name == "Renamed", "a new name builds a new identity")
 -- Remember finds the record without building an identity, and still merges by name.

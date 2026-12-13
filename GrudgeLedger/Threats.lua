@@ -22,13 +22,18 @@ end
 
 -- Is this unit casting, and the spell's name when the game gives it. The name is often a "secret":
 -- it may be shown, never read nor compared, so only its type is looked at. A craft is not a threat.
+-- Asked for every player in sight four times a second: the two getters are tried in turn, with no
+-- list built for them.
+local function castWith(info, unit)
+    if not info then return end
+    local ok, name, _, _, _, _, craft = pcall(info, unit)
+    if ok and type(name) ~= "nil" then return true, GL.Clean(craft) ~= true, name end
+end
 local function castOf(unit)
-    for _, info in ipairs({ UnitCastingInfo or false, UnitChannelInfo or false }) do
-        if info then
-            local ok, name, _, _, _, _, craft = pcall(info, unit)
-            if ok and type(name) ~= "nil" then return GL.Clean(craft) ~= true, name end
-        end
-    end
+    local found, casting, name = castWith(UnitCastingInfo, unit)
+    if found then return casting, name end
+    found, casting, name = castWith(UnitChannelInfo, unit)
+    if found then return casting, name end
     return false
 end
 

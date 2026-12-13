@@ -740,7 +740,10 @@ function T.Observe(unit, reuseObservation)
     -- Every hostile player in combat around you, targeting you or not (see loneAttacker).
     f.nearby = f.nearby or {}
     if fight and engaged and bool(UnitIsDeadOrGhost, unit) == false then
-        f.nearby[identity.key] = { identity = identity, at = GL.Now() }
+        -- Updated in place: this runs for every hostile player in sight, four times a second.
+        local seen = f.nearby[identity.key]
+        if seen then seen.identity, seen.at = identity, GL.Now()
+        else f.nearby[identity.key] = { identity = identity, at = GL.Now() } end
     else f.nearby[identity.key] = nil end
     local enemy = f.enemies[identity.key]
     if not enemy and identity.guid and identity.alias then
@@ -1530,7 +1533,11 @@ function T.Poll()
             idleOpponents, idleAt = {}, GL.Now()
         else idleOpponents = nil end
     end
-    for _, unit in ipairs(units()) do T.Observe(unit, true) end
+    -- The same units as units(), without a list built four times a second.
+    T.Observe("target", true)
+    T.Observe("focus", true)
+    T.Observe("mouseover", true)
+    for unit in pairs(plates) do T.Observe(unit, true) end
     observeHealth()
     observeAuras()
     tryAggression()

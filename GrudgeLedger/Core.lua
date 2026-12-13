@@ -102,12 +102,13 @@ local traceReasons = {
     burst = "Regroupé avec l'alerte de guilde", shown = "Fenêtre affichée", protected = "Marqueur : cadre protégé",
     indirect = "Signal indirect affiché", unseen = "Blessé sans adversaire visible : ciblez-le ou affichez les barres ennemies",
 }
+local traceSources = { target = "target", mouseover = "mouseover", focus = "focus", say = "parole", yell = "cri",
+    partyTarget = "cible du groupe" }
 function GL.Trace(code, identity, unit)
     if not GL.db or not GL.Settings().detectionLog or not traceReasons[code] then return end
     local record = identity and GL.Get(identity)
     local key = record and record.key
-    local source = type(unit) == "string" and (unit:match("^nameplate%d+$") and "nameplate"
-        or ({ target = "target", mouseover = "mouseover", focus = "focus", say = "parole", yell = "cri", partyTarget = "cible du groupe" })[unit]) or "autre"
+    local source = type(unit) == "string" and (unit:match("^nameplate%d+$") and "nameplate" or traceSources[unit]) or "autre"
     local token = code .. ":" .. (key or "inconnu") .. ":" .. source
     local now = GL.Now()
     if traceLast[token] and now >= traceLast[token] and now - traceLast[token] < 30 then return end
@@ -239,10 +240,13 @@ function GL.IdentityFromName(name, surname, guid)
 end
 
 -- What the game says of a unit, read into one reused table. When it all matches the identity
--- already held for that GUID and token, that identity is returned again (only the moment the
+-- last built through that token, that identity is returned again (only the moment the
 -- guild was seen moves): each look at a player in sight used to build three tables, four times a
 -- second for every name plate (measured 13/12: two thirds of the addon's garbage in a fight).
 local fresh = {}
+-- The identity last built through each unit token (target, mouseover, nameplate3...): one player is
+-- often seen through two tokens at once. Keyed by the game's tokens only, never by players.
+local heldIdentities = {}
 local identityFields = { "key", "guid", "name", "surname", "fullName", "alias", "unit", "class", "className",
     "race", "raceName", "raceID", "sex", "faction", "level", "guildKnown", "guild", "realm" }
 function GL.Identity(unit, reuseObservation)
@@ -265,6 +269,7 @@ function GL.Identity(unit, reuseObservation)
     name, surname, cleanGUID, fullName, alias = identityParts(name, surname, guid)
     if not name then
         if cached then observations[guid], observationCount = nil, observationCount - 1 end
+        heldIdentities[unit] = nil
         return nil
     end
     fresh.key, fresh.guid, fresh.name, fresh.surname = cleanGUID and ("guid:" .. cleanGUID) or alias, cleanGUID, name, surname
@@ -315,7 +320,7 @@ function GL.Identity(unit, reuseObservation)
         end
         -- An empty/secret reply is not proof that a known player left their guild.
     end
-    local identity = cached and cached.identity
+    local identity = heldIdentities[unit]
     if identity then
         for i = 1, #identityFields do
             local field = identityFields[i]
@@ -330,6 +335,7 @@ function GL.Identity(unit, reuseObservation)
             className = fresh.className, race = fresh.race, raceName = fresh.raceName, raceID = fresh.raceID,
             sex = fresh.sex, faction = fresh.faction, level = fresh.level, guildKnown = fresh.guildKnown,
             guild = fresh.guild, realm = fresh.realm, guildSeenAt = guildSeenAt }
+        heldIdentities[unit] = identity
     end
     if now and identity.guid then
         -- Bounded session cache: a crowded zone cannot retain every passer-by.
@@ -835,10 +841,11 @@ end
 local seenRecently, seenCount = {}, 0
 local function seenStamp(identity)
     -- Your character too: another character of the account meeting the player is its own encounter.
-    return table.concat({ tostring(GL.Safe(UnitGUID, "player")), tostring(identity.key), tostring(identity.name),
-        tostring(identity.surname), tostring(identity.realm),
-        tostring(identity.guild), tostring(identity.guildRealm), tostring(identity.level), tostring(identity.faction),
-        tostring(identity.class), tostring(identity.raceName) }, "\1")
+    -- One concatenation, no list to throw away (it runs for every player in sight).
+    return tostring(GL.Safe(UnitGUID, "player")) .. "\1" .. tostring(identity.key) .. "\1" .. tostring(identity.name)
+        .. "\1" .. tostring(identity.surname) .. "\1" .. tostring(identity.realm)
+        .. "\1" .. tostring(identity.guild) .. "\1" .. tostring(identity.guildRealm) .. "\1" .. tostring(identity.level)
+        .. "\1" .. tostring(identity.faction) .. "\1" .. tostring(identity.class) .. "\1" .. tostring(identity.raceName)
 end
 function GL.RecordSeen(identity, visible)
     if GL.IsPvPInstance() then return nil end
