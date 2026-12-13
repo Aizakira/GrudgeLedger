@@ -276,6 +276,8 @@ local function withdraw(s,owner,target,key,token)
         if mine>=CARDS_PER_MEMBER or all>=CARDS_KEPT then return end
     end
     j.withdrawn[key]=token
+    j.withdrawnAt=j.withdrawnAt or {}
+    j.withdrawnAt[key]=GL.Now()
     takePending(s,key)
     if j.cards[key] and j.cards[key].name then
         j.retired=j.retired or {}
@@ -465,6 +467,10 @@ function G.Receive(s,me,sender,raw)
         end
     end
 end
+-- A withdrawal is told again at each catch-up for 38 days, like the bounty events (audit 13/12: every
+-- withdrawal ever made left at every login). It is never forgotten: a member who still holds the card
+-- after a longer absence asks about it at his own login ("V") and is answered with the withdrawal.
+local WITHDRAWN_TOLD=38*86400
 function G.CatchUp(s,me,joining)
     local j=s.journal
     if not j then return end
@@ -474,9 +480,17 @@ function G.CatchUp(s,me,joining)
     local key=(first==nil and second~="queued" and "journal:own") or (second==nil and first~="queued" and "journal:own:2") or nil
     if not key then return end
     gathered={}
+    local now=GL.Now()
+    j.withdrawnAt=j.withdrawnAt or {}
     for cardKey,token in pairs(j.withdrawn) do
         local owner,target=cardKey:match("^([^:]+):([^:]+):")
-        if joining or owner==me then sendDelete(s,owner,target,token) end
+        -- A withdrawal saved before its date was kept is dated by its first catch-up.
+        local at=j.withdrawnAt[cardKey]
+        if type(at)~="number" then
+            at=now
+            j.withdrawnAt[cardKey]=at
+        end
+        if now-at<WITHDRAWN_TOLD and (joining or owner==me) then sendDelete(s,owner,target,token) end
     end
     for _,c in pairs(j.cards) do
         if not j.hidden[c.target] then GL.RequestArmory("guid:"..c.target,c.name,c.target) end

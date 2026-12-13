@@ -192,6 +192,8 @@ local function repairSpace(key, s)
         end
         -- A withdrawn card: its key "owner:target:digest", and the secret that proves it.
         shape(key, j, "withdrawn", function(v, k) return isString(k) and k:match("^[^:]+:[^:]+:") ~= nil and isString(v) end)
+        -- When each withdrawal was made (audit 13/12); an undated one is dated at the next catch-up.
+        shape(key, j, "withdrawnAt", function(v, k) return isString(k) and isNumber(v) end)
         j.cards, j.hidden, j.withdrawn, j.secrets = j.cards or {}, j.hidden or {}, j.withdrawn or {}, j.secrets or {}
         numberField(key, j, "seq", 0)
         j.seq = j.seq or 0
