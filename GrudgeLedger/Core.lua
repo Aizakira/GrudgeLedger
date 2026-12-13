@@ -45,8 +45,10 @@ end
 
 function GL.Clean(value, kind)
     -- Nothing, or the wrong type, gives nil whatever issecretvalue says: answered before asking it
-    -- (four values per GL.Safe call, most of them nil).
-    if value == nil or (kind and type(value) ~= kind) then return nil end
+    -- (four values per GL.Safe call, most of them nil). type() only: a secret value cannot be
+    -- compared, not even with nil (review 13/12, rule of DossierInspect.lua).
+    local t = type(value)
+    if t == "nil" or (kind and t ~= kind) then return nil end
     if issecretvalue then
         local ok, secret = pcall(issecretvalue, value)
         if not ok or secret then return nil end

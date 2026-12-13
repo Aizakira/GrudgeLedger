@@ -818,7 +818,10 @@ local joined, openTargets, indexedScope
 local reconcileInbox
 local draft,pending,hooked,selectedOrder
 local pendingRefresh={}
-local function changed(s,me)
+-- later: a relayed line. A catch-up brings hundreds, one a second from each member; the view is
+-- rebuilt once every half second for them instead of once per line (audit 13/12: 30 ms a line).
+-- What a member says of itself and what you do still show at once.
+local function changed(s,me,later)
     if pendingRefresh[s] then return end
     local function refresh()
         pendingRefresh[s]=nil
@@ -840,7 +843,7 @@ local function changed(s,me)
     end
     if C_Timer and C_Timer.After then
         pendingRefresh[s]=true
-        C_Timer.After(0,refresh)
+        C_Timer.After(later and 0.5 or 0,refresh)
     else refresh() end
 end
 local function schedule(s,msg)
@@ -1448,7 +1451,7 @@ local function receive(msg,sender)
     end
     if (e.kind=="K" or e.kind=="H") and not relay then direct(s,e.key,now) end
     nameWinners(s,me,e)
-    if e.kind~="D" then changed(s,me) end
+    if e.kind~="D" then changed(s,me,relay) end
 end
 local frame=CreateFrame("Frame")
 local lastPrune
