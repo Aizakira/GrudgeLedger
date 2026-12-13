@@ -478,22 +478,24 @@ local function canChange(region)
     return GL.Safe(region.CanChangeProtectedState, region) == true
 end
 
+-- The name's color is read as four numbers and compared as they are: a table for it at each look,
+-- twice a second for each nameplate, was most of the garbage left in a fight (13/12).
 local function colorOf(font)
     if not font then return nil end
     local r, g, b, a = GL.Safe(font.GetTextColor, font)
     if type(r) == "number" and type(g) == "number" and type(b) == "number" then
-        return { r, g, b, type(a) == "number" and a or 1 }
+        return r, g, b, type(a) == "number" and a or 1
     end
 end
 
-local function sameColor(a, b)
-    return a and b and math.abs(a[1] - b[1]) < 0.001
-        and math.abs(a[2] - b[2]) < 0.001 and math.abs(a[3] - b[3]) < 0.001
+local function shows(color, r, g, b)
+    return r and color and math.abs(r - color[1]) < 0.001
+        and math.abs(g - color[2]) < 0.001 and math.abs(b - color[3]) < 0.001
 end
 
 local function restoreName(marker)
     -- Do not overwrite a newer color already set by Blizzard/another nameplate addon.
-    if marker.font and marker.baseColor and sameColor(colorOf(marker.font), marker.appliedColor) then
+    if marker.font and marker.baseColor and shows(marker.appliedColor, colorOf(marker.font)) then
         local ok = false
         if canChange(marker.font) then ok = pcall(marker.font.SetTextColor, marker.font, unpack(marker.baseColor)) end
         if not ok then pendingNames[marker.font] = { base = marker.baseColor, applied = marker.appliedColor } end
@@ -620,11 +622,11 @@ local function updateMarker(entry, reuseObservation)
     marker.frame:Show()
     if relation ~= "neutral" and GL.Settings().nameColor and font and canChange(font) then
         if marker.font ~= font then restoreName(marker) end
-        local current = colorOf(font)
-        if current and not sameColor(current, marker.appliedColor) then marker.baseColor = current end
+        local r, g, b, a = colorOf(font)
+        if r and not shows(marker.appliedColor, r, g, b) then marker.baseColor = { r, g, b, a } end
         marker.font = font
         marker.appliedColor = style.color
-        if not sameColor(current, style.color) then
+        if not shows(style.color, r, g, b) then
             GL.Safe(font.SetTextColor, font, style.color[1], style.color[2], style.color[3], 1)
         end
     else restoreName(marker) end
@@ -1591,7 +1593,7 @@ end
 function D.Refresh(changedRecord, reason)
     if not GL.db or reason == "honor" then return end
     for font, saved in pairs(pendingNames) do
-        if not sameColor(colorOf(font), saved.applied) then pendingNames[font] = nil
+        if not shows(saved.applied, colorOf(font)) then pendingNames[font] = nil
         elseif canChange(font) then
             local ok = pcall(font.SetTextColor, font, unpack(saved.base))
             if ok then pendingNames[font] = nil end
