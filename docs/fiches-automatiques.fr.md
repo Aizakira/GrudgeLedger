@@ -56,6 +56,7 @@ GitHub ne lance une tâche planifiée que depuis `main`. La PR « Fiches automat
 ## Comment ça marche ensuite
 
 - **Code publié** : la tâche prend le code de l'étiquette de version la plus récente (`v0.69.0`, `v0.70.0`...). Publier une nouvelle version de l'addon, c'est poser son étiquette ; le passage suivant l'emploie.
+- **Note de version** : la note que CurseForge affiche reprend `docs/release-notes/<version>.en.txt` (en anglais), puis la ligne sur les fiches. Le robot la lit à l'étiquette, ou à défaut dans le dernier commit d'une branche qui l'a (note écrite après l'étiquette). Sans ce fichier, seule la ligne sur les fiches part, comme pour la 0.69.0 du 14/12/2026 : chaque nouvelle version doit donc avoir sa note.
 - **Garde-fou** : si le nombre de fiches baisse de plus d'un dixième, ou d'un quart dans une région, rien n'est publié et GitHub t'envoie un courriel d'échec. C'est le signe d'une clé refusée ou d'un cache perdu.
 - **Demandes de retrait** : les numéros des joueurs qui demandent à ne pas figurer vont dans un secret `RETIRES`, un par ligne.
 - **Inactivité** : GitHub met en pause les tâches planifiées d'un dépôt sans activité pendant 60 jours ; la tâche se réactive elle-même à chaque passage.

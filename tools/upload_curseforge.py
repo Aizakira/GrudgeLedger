@@ -1,6 +1,6 @@
 """Send a checked ZIP to CurseForge, through its Upload API (the way most addons publish).
 
-Usage: python tools/upload_curseforge.py ZIP --project ID --game-version NAME --name "Grudge Ledger ..." [--changelog TEXT]
+Usage: python tools/upload_curseforge.py ZIP --project ID --game-version NAME --name "Grudge Ledger ..." [--changelog TEXT | --changelog-file FILE]
 The token is read from CURSEFORGE_TOKEN (a repository secret), never written. --game-version is the name CurseForge
 shows for the client (as chosen by hand when uploading); the script finds its number. Prints nothing secret.
 """
@@ -55,13 +55,15 @@ def main():
     parser.add_argument("--game-version", required=True)
     parser.add_argument("--name", required=True)
     parser.add_argument("--changelog", default="")
+    parser.add_argument("--changelog-file", type=Path, help="read the changelog from a file (several lines)")
     args = parser.parse_args()
     token = os.environ.get("CURSEFORGE_TOKEN")
     if not token:
         sys.exit("CURSEFORGE_TOKEN is missing.")
     if not args.project.isdigit():
         sys.exit("--project is the number CurseForge shows on the project page (About this project, Project ID).")
-    metadata = {"changelog": args.changelog, "changelogType": "text", "displayName": args.name,
+    changelog = args.changelog_file.read_text(encoding="utf-8") if args.changelog_file else args.changelog
+    metadata = {"changelog": changelog, "changelogType": "text", "displayName": args.name,
                 "gameVersions": game_version(token, args.game_version), "releaseType": "release"}
     body, kind = multipart({"metadata": json.dumps(metadata)}, args.zip)
     answer = call(f"/projects/{args.project}/upload-file", token, body, kind)
