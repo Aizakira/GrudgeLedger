@@ -60,8 +60,12 @@ local function allowed(target)
     local s=B.GuildScope()
     if not s or (s.journal and s.journal.hidden[target]) then return end
     local card=GL.GuildProfiles.ForTarget(target)
+    if card then return s,card.name end
     local order=B.OpenFor(target)
-    if card or (order and order.state=="open") then return s,(card and card.name or order.name) end
+    if order and order.state=="open" then return s,order.name end
+    -- A player who killed a member (0.67.0, owner 04/12: know them as well as the member who met them).
+    local foe=GL.GuildMap and GL.GuildMap.Foe and GL.GuildMap.Foe(target)
+    if foe then return s,foe.name or (GL.Get("guid:"..target) or {}).fullName end
 end
 local relations={friend=true,warning=true,enemy=true,neutral=true}
 local socialKinds={kill=true,death=true,aggression=true,reputation=true,reaction=true,grouped=true,group=true,trade=true}
@@ -94,7 +98,9 @@ local function ownSocial(target)
     local s=B.GuildScope()
     if s then
         local publisher=s.socialPublisher
-        if type(publisher)~="string" or not ownCharacter(publisher) or not B.Shared(s.shareSocial,publisher) then
+        -- A character that left the guild, or was deleted, no longer speaks for the others (0.64.2).
+        local gone=type(publisher)=="string" and publisher~=me and B.RosterKnown() and B.IsMember(me) and not B.IsMember(publisher)
+        if type(publisher)~="string" or gone or not ownCharacter(publisher) or not B.Shared(s.shareSocial,publisher) then
             publisher=me; s.socialPublisher=me
         end
         if publisher~=me then return {removed=1,at=GL.Now()} end
@@ -159,11 +165,12 @@ end
 -- What the guild thinks of each player, from testimonies and from tags on guild cards.
 -- Total of -10 or less: enemy; below 0 or a bad tag: warning; +10 or more: friend.
 local badTags={ninja=true,boosted=true,leaver=true,toxic=true,griefing=true}
+local lastOpinions
 function S.RefreshOpinions()
     local s,me=B.GuildScope()
     local map={}
     if not s then
-        GL.SetGuildOpinions(map)
+        if lastOpinions~="" then lastOpinions="" GL.SetGuildOpinions(map) end
         return
     end
     local hidden=s.journal and s.journal.hidden or {}
@@ -179,7 +186,7 @@ function S.RefreshOpinions()
         end
     end
     local G=GL.GuildProfiles
-    for _,card in ipairs(G and G.List() or {}) do
+    for _,card in ipairs(G and G.List(false,true) or {}) do
         local _,counts=G.View(card)
         for tag,n in pairs(counts or {}) do
             if badTags[tag] and n>0 then
@@ -188,9 +195,16 @@ function S.RefreshOpinions()
             end
         end
     end
-    for _,e in pairs(map) do
+    local parts={}
+    for guid,e in pairs(map) do
         e.relation=e.score<=-10 and "enemy" or (e.score<0 or e.tags>0) and "warning" or e.score>=10 and "friend" or "neutral"
+        parts[#parts+1]=table.concat({guid,e.relation,e.score,e.count,e.tags},":")
     end
+    -- Handed over only when it changed (audit 01/12): the journal's caches are rebuilt each time.
+    table.sort(parts)
+    local signature=tostring(s)..";"..table.concat(parts,";")
+    if signature==lastOpinions then return end
+    lastOpinions=signature
     GL.SetGuildOpinions(map)
 end
 -- Guild watch reports received this session (see further down); never saved.
@@ -308,9 +322,10 @@ local function inspectionFields(fields, inspected, by)
     merge(fields,"trees",inspected.trees,inspected.talentsAt,"inspection",by)
     merge(fields,"stats",inspected.stats,inspected.statsAt,"inspection",by)
 end
+local raceIDs={Human=1,Orc=2,Dwarf=3,NightElf=4,Scourge=5,Tauren=6,Gnome=7,Troll=8}
 local function localFields(target,name)
     local record=GL.Get("guid:"..target) or {guid=target,fullName=name}
-    local p=GL.ArmoryProfile(record,false,true) or {}
+    local p=GL.ArmoryProfile(record,false,"own") or {}
     local me=GL.Safe(UnitGUID,"player")
     local fields={}
     for key in pairs(schema) do
@@ -325,6 +340,12 @@ local function localFields(target,name)
     -- Audit 0.12.0, problem 8: nothing from the personal journal answers a request. Its race,
     -- class, level and guild dated by our last sighting told the guild that we know this player
     -- and when we met them. Only Armory snapshots and inspections are public observations.
+    -- Except for a player who killed a member (0.67.0): the fight is already told, by the same box.
+    if record.lastSeen and GL.GuildMap and GL.GuildMap.Foe and GL.GuildMap.Foe(target) then
+        merge(fields,"identity",{name=record.fullName,race=record.raceName,raceID=record.raceID or raceIDs[record.race],sex=record.sex,
+            class=record.className,classFile=record.class,faction=record.faction,guild=record.guild},record.lastSeen,"inspection",me)
+        merge(fields,"level",GL.ValidLevel(record.level),record.lastSeen,"inspection",me)
+    end
     return fields
 end
 local function cache(s,target)
@@ -542,7 +563,7 @@ end
 -- Sending is opt-in per character and off by default: it reveals the zone you are in.
 -- Nothing is saved: sightings live for the session only.
 local WATCH_EVERY, WATCH_PAUSE, WATCH_ECHO, WATCH_KEPT = 120, 10, 60, 64
-local watchSent, watchLast = {}, 0
+local watchSent, watchLast, helpLast = {}, 0, 0
 local watchCodes = {enemy="e", warning="w"}
 local function unescape(text)
     return (text:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
@@ -550,6 +571,13 @@ end
 -- ASCII letters and digits only, whatever the client's locale says a letter is.
 local function ascii(text)
     return (text:gsub("[^A-Za-z0-9 .,:_%-]", function(c) return ("%%%02X"):format(c:byte()) end))
+end
+-- Letters outside ASCII take three times their room: the map's number says the place already, so the
+-- zone's name goes first when the message is too long (0.64.2).
+local function report(guid, map, code, name, zone)
+    local function text(place) return table.concat({"J",PROTOCOL,"V",guid,map,code,ascii(name),ascii(place)},";") end
+    local message=text(zone)
+    return #message<=250 and message or text("")
 end
 local function playerMap()
     return GL.Clean(C_Map and GL.Safe(C_Map.GetBestMapForUnit, "player"), "number") or 0
@@ -583,7 +611,7 @@ local function relaySighting(identity,relation,bounty)
         or (identity.name and (identity.name..(identity.surname and (" "..identity.surname) or "")))
     name=type(name)=="string" and name:sub(1,48) or ""
     local zone=GL.Where():sub(1,48)
-    local message=table.concat({"J",PROTOCOL,"V",guid,map,code,ascii(name),ascii(zone)},";")
+    local message=report(guid,map,code,name,zone)
     -- Urgent lane: a sighting is only useful now.
     if #message<=250 then
         Transport.Send(s,message)
@@ -598,15 +626,17 @@ GL.On("CALL_FOR_HELP",function(identity,_,_,result)
     local guid=type(identity)=="table" and identity.guid
     if not s or not me or type(guid)~="string" or #guid>32 or not guid:match("^Player%-%w+%-%w+$") or GL.IsPvPInstance() then return end
     local now=GL.Now()
-    if now-watchLast<WATCH_PAUSE then return end
+    -- Its own pause: the automatic report of the same enemy, sent when the alert appeared, held the call
+    -- back for ten seconds (0.64.2).
+    if now-helpLast<WATCH_PAUSE then return end
     local record=GL.Get(identity)
     local name=record and record.fullName or identity.fullName
         or (identity.name and (identity.name..(identity.surname and (" "..identity.surname) or "")))
     name=type(name)=="string" and name:sub(1,48) or ""
-    local message=table.concat({"J",PROTOCOL,"V",guid,playerMap(),"h",ascii(name),ascii(GL.Where():sub(1,48))},";")
+    local message=report(guid,playerMap(),"h",name,GL.Where():sub(1,48))
     if #message<=250 then
         Transport.Send(s,message)
-        watchSent[guid],watchLast=now,now
+        watchSent[guid],watchLast,helpLast=now,now,now
         if type(result)=="table" then result.sent=true end
     end
 end)
@@ -634,11 +664,13 @@ local function shown(text)
 end
 local function receiveSighting(s,sender,target,map,code,name,zone)
     local now,count,oldest=GL.Now(),0,nil
-    -- The sender's own pauses cannot be trusted: one call for help per member every thirty seconds,
-    -- and one report per member and per player every thirty seconds.
+    -- The sender's own pauses cannot be trusted: one call for help per member every ten seconds at most,
+    -- the caller's own pause less the delay of the way (0.64.2: thirty here swallowed a second call that
+    -- its caller believed heard), and for the same player every thirty seconds.
     if code=="h" then
-        if helpFrom[sender] and now-helpFrom[sender]<30 then return end
-        helpFrom[sender]=now
+        local last=helpFrom[sender]
+        if last and (now-last.at<8 or last.target==target and now-last.at<30) then return end
+        helpFrom[sender]={at=now,target=target}
     end
     local previous=sightings[target]
     if previous and previous.actor==sender and code~="h" and now-previous.at<30 then return end
@@ -673,6 +705,8 @@ function S.ShareSocial(enabled)
     if not s or not me then return end
     reset(s)
     s.shareSocial=s.shareSocial or {}; s.shareSocial[me]=enabled==true
+    -- The guild standings follow this box for the ties and the declared opinion (GuildStandings.lua).
+    if GL.GuildStandings then GL.GuildStandings.Changed() end
     for _,card in ipairs(GL.GuildProfiles.List()) do dirty[card.target]=true end
     for _,order in pairs(B.List()) do if order.state=="open" then dirty[order.target]=true end end
     if not enabled then
@@ -715,11 +749,24 @@ local function answer(s,target,theirs)
     if current ~= s then
         return
     end
+    local fields = knownFields(s,target,name)
+    -- Answers leave on the guild channel (audit 13/12: every member asked about every card, 20
+    -- requests a second for 40 members). A request holding nothing fresher than what we know is
+    -- answered with everything we would be sent ourselves: it counts as our own request.
+    local covered = true
+    for i,key in ipairs(stampKeys) do
+        if theirs[i] > (fields[key] and fields[key].at or 0) then
+            covered = false
+            break
+        end
+    end
+    if covered then
+        requested[target] = GL.Now()
+    end
     -- An answer still waiting to leave already serves this requester.
     if Transport.State(s,PROTOCOL.."r"..target) == "queued" then
         return
     end
-    local fields = knownFields(s,target,name)
     local fresh = {}
     for i,key in ipairs(stampKeys) do
         if fields[key] and fields[key].at > theirs[i] then
@@ -757,7 +804,7 @@ local function receiveTransfer(s,sender,target,id,text)
     end
     local _,expectedName=allowed(target)
     local publicName=result.identity and result.identity.data.name
-    if publicName and publicName:lower()~=expectedName:lower() then return end
+    if publicName and not GL.NamesAgree(publicName,expectedName) then return end
     local changed=receiveSocial(s,sender,target,tonumber(id),data.social)
     if next(result) then
         local saved=cache(s,target)
@@ -809,6 +856,27 @@ function S.Receive(s,sender,raw)
         receiveTransfer(s,sender,target,id,text)
     end
 end
+-- The guild's killers (0.67.0): the latest ones are asked about every quarter of an hour, the others when
+-- their poster or their sheet opens. All of them join the companion's list, for a member who runs it:
+-- what it finds (gear, talents, statistics) then goes to the guild like any other sheet.
+local FOES_ASKED, FOES_EVERY, FOES_ARMORY = 12, 900, 60
+local armoryFoes
+local function considerFoes(consider)
+    local foes=GL.GuildMap and GL.GuildMap.Foes and GL.GuildMap.Foes()
+    if not foes then return end
+    for i=1,math.min(FOES_ASKED,#foes.list) do
+        local last=requested[foes.list[i].target]
+        if not last or GL.Now()-last>=FOES_EVERY then consider(foes.list[i].target) end
+    end
+    if foes==armoryFoes then return end
+    armoryFoes=foes
+    for i=1,math.min(FOES_ARMORY,#foes.list) do
+        local foe=foes.list[i]
+        local record=GL.Get("guid:"..foe.target)
+        GL.RequestArmory("guid:"..foe.target,record and record.fullName or foe.name,foe.target)
+    end
+    for named in pairs(foes.named) do GL.RequestArmory("name:"..named:lower(),named) end
+end
 function S.Refresh()
     local s,me=B.GuildScope()
     reset(s)
@@ -834,8 +902,23 @@ function S.Refresh()
             end
         end
     end
-    for _,card in ipairs(GL.GuildProfiles.List()) do S.Request(card.target) end
-    for _,order in pairs(B.List()) do if order.state=="open" then S.Request(order.target) end end
+    -- Five players asked about a pass at most, those not asked for longest first (audit 01/12: 300
+    -- cards from one member made every member ask about all of them, every five minutes, and held
+    -- their own claims and payments behind). A player asked a moment ago is not asked again.
+    local due={}
+    local function consider(target)
+        if type(target)=="string" and not due[target] then
+            local last=requested[target]
+            if not last or GL.Now()-last>=REQUEST_INTERVAL then due[target]=last or 0 end
+        end
+    end
+    for _,card in ipairs(GL.GuildProfiles.List(false,true)) do consider(card.target) end
+    for _,order in pairs(B.List()) do if order.state=="open" then consider(order.target) end end
+    considerFoes(consider)
+    local order={}
+    for target,last in pairs(due) do order[#order+1]={target,last} end
+    table.sort(order,function(a,b) return a[2]<b[2] or a[2]==b[2] and a[1]<b[1] end)
+    for i=1,math.min(#order,5) do S.Request(order[i][1]) end
 end
 GL.On("CHANGED",function(record)
     local s=B.GuildScope(); reset(s)
@@ -854,14 +937,45 @@ GL.On("DOSSIER_INSPECTED",function(target,inspected)
 end)
 GL.On("GUILD_PROFILES",S.Refresh)
 GL.On("GUILD_PROFILES",S.RefreshOpinions)
-GL.On("DOSSIER_UPDATED",function() S.RefreshOpinions() end)
+-- An inspection tells DOSSIER_UPDATED up to once a second: the opinions are rebuilt once a second
+-- at most (audit 01/12: every inspection sorted every guild card and rebuilt the journal's caches).
+local opinionsQueued
+GL.On("DOSSIER_UPDATED",function()
+    if not (C_Timer and C_Timer.After) then S.RefreshOpinions() return end
+    if opinionsQueued then return end
+    opinionsQueued=true
+    C_Timer.After(1,function() opinionsQueued=false S.RefreshOpinions() end)
+end)
 GL.On("READY",function() S.RefreshOpinions() end)
 GL.On("BOUNTIES_CHANGED",S.Refresh)
 local frame=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_GUILD_UPDATE","GUILD_ROSTER_UPDATE","PLAYER_ENTERING_WORLD"}) do frame:RegisterEvent(event) end
-frame:SetScript("OnEvent",function()
+-- The guild list is told again whenever any addon asks the game for it, every few seconds in a large
+-- guild (13/12: 1.5 ms and 400 KB each time for a guild of 300 cards). Nothing here reads the list
+-- itself: its refresh runs once per ten seconds at most, and one asked meanwhile runs at the end.
+local ROSTER_PAUSE=10
+local rosterRanAt,rosterQueued
+local function refreshAll()
     S.Refresh()
     S.RefreshOpinions()
+end
+frame:SetScript("OnEvent",function(_,event)
+    local clock=GL.Clean(GL.Safe(GetTime),"number")
+    if event=="GUILD_ROSTER_UPDATE" and clock and C_Timer and C_Timer.After then
+        if rosterRanAt and clock>=rosterRanAt and clock-rosterRanAt<ROSTER_PAUSE then
+            if not rosterQueued then
+                rosterQueued=true
+                C_Timer.After(ROSTER_PAUSE-(clock-rosterRanAt),function()
+                    rosterQueued=false
+                    rosterRanAt=GL.Clean(GL.Safe(GetTime),"number")
+                    refreshAll()
+                end)
+            end
+            return
+        end
+        rosterRanAt=clock
+    end
+    refreshAll()
 end)
 frame:SetScript("OnUpdate",function(self,delta)
     self.elapsed=(self.elapsed or 0)+delta

@@ -1,6 +1,16 @@
 # Grudge Ledger
 
-**0.62.0.** A livelier Journal (glowing balance, region engravings), target a player from the alert, one style on every page, fixes for accounts with several characters and new guild protections. Before: **0.61.2.** A Guild tab (guild journal, guild enemies, guild killer alert), the Summary as cards inside Relations, redesigned bounties with free wanted notices and payment reminders, checks against forged guild messages, one book per faction. Release notes (French): [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
+**0.69.0.** Lighter in combat and raids, guild catch-up in the right order, damaged saves no longer block the addon. **0.68.1.** The Armory sheets renew themselves: fresh ones on CurseForge every three days, and a reminder when yours are more than ten days old.
+**0.68.0.** Enemies' gear, talents and stats shipped with the addon (public Armory sheets, one folder per region); gestures you set yourself, worth the same on the button and in the chat.
+**0.67.0.** A player who kills a member is known to the whole guild, without a bounty or a guild card.
+**0.66.2.** Guild enemies you never met get a face of their race and their class icon.
+**0.66.1.** A spell cast on someone else is no longer announced as cast on you.
+**0.66.0.** An alert when an enemy targets you, then when he starts casting.
+**0.65.1.** A bounty author's decisions reach you through the other members while he is offline.
+**0.65.0.** Report a bug or give feedback from the books (/gl bug).
+**0.64.2.** What silently did nothing now works: survived attacks, who struck first, group victories, alerts in combat, guild catch-up at login.
+**0.64.1.** Battle.net friends are recognised, names compared without the realm.
+**0.64.0.** News between friends who have the addon, even outside the guild, and a Friends' journal in Relations. Before: **0.63.1.** No test tools in the public package, alerts sharp in 4K. **0.63.0.** Illustrated alerts that tell friend, enemy or guild killer at a glance, and a click to target; the guild's view of other guilds, worked out from every member's book; bounties on a wooden board, a history in archives; no more cut words. Before: **0.62.1.** Active members, Rivalries, a rebuilt fight map, guild safety. **0.62.0.** A livelier Journal (glowing balance, region engravings), target a player from the alert, one style on every page, fixes for accounts with several characters and new guild protections. Before: **0.61.2.** A Guild tab (guild journal, guild enemies, guild killer alert), the Summary as cards inside Relations, redesigned bounties with free wanted notices and payment reminders, checks against forged guild messages, one book per faction. Release notes (French): [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
 
 
 <img src="docs/red-book.png" alt="Grudge Ledger's red book" width="96" align="right">
@@ -25,7 +35,7 @@ It is a small hobby project, shared as it is, and it may evolve with playtesting
 - **Visible reminders:** green hearts for friends, orange watchful eyes for caution and red broken hearts for enemies on visible player nameplates; optional name coloring and tooltip notes.
 - **Faction filters and character details:** combine friends/caution/enemies with Alliance or Horde, with a count of the matching people. Race and class appear under each name and in the selected record, with native icons when available. Unknown factions have their own filter; older records fill in on the next observed encounter. Race never determines faction.
 - **PvP memory:** records observed aggression and deaths. Each result counts once and can be corrected without erasing your personal notes.
-- **Friendly and unfriendly gestures:** your own targeted emotes can adjust camaraderie, including toward the opposing faction. Repeated emotes are rate-limited.
+- **Friendly and unfriendly gestures:** your own targeted emotes can adjust camaraderie, including toward the opposing faction. Repeated emotes are rate-limited. You decide what each of 32 emotes counts for (+1, −1, by faction, or nothing), its icon, and which two the on-screen buttons send; the same rule applies to the emote typed in chat.
 - **Guild opinions:** mark an entire guild, with individual exceptions.
 - **Guild history:** keep the last observed guild and snapshot it separately for each new PvP event, including its realm and observation time. Missing replies do not erase known guilds; later membership changes never rewrite old encounters. Unknown guilds stay unknown. Guild rankings use these event snapshots to count each death once per guild.
 - **Nearby encounter alerts:** a small popup above the main chat in the lower-left area, with distinct sounds, cooldowns and grouped guild alerts. It follows the chat's position, leaving room above its tabs. Friends in your party or raid never trigger these alerts. Other friends alert on first sighting, then only after more than ten minutes without an observed presence; every sighting renews this window, including across UI reloads. Encounter clocks are separate for each of your characters.
@@ -41,6 +51,12 @@ The leather, cloth and parchment share a decorative background. The medallion, t
 Open the cog or use `/gl settings` to set the font, text size and spacing. The first-use guide can be opened again from **Données et aide**.
 
 The index opens with the most recent interaction first. A new encounter, fight, gesture, trade or note can move a contact up. Submitting a search restores the preferred result order. Clearing it returns the index to chronological order.
+
+### Gear, talents and statistics of enemies
+
+The game never lets an addon inspect a player of the other side, and an addon cannot reach the internet. So the sheets come with the addon: one folder per region (`GrudgeLedgerData_EU`, `_US`, `_KR`, `_TW`, only yours is loaded) holds the public Armory sheets of the players with the most honorable kills, read from Blizzard's official API shortly before each version. There is nothing to install and nothing to run. Open the sheet of a player you met: if they are in it, their gear, talents and statistics are there, with the date of the reading. A player who is not in it shows as before. A sheet is shown for thirty days at most, so keep the addon up to date. See [PRIVACY.md](PRIVACY.md).
+
+`tools/pack_players.py` writes this folder, and `tools/package_addon.py --data` adds it to the ZIP. A copy taken from this repository has no sheets.
 
 ### Keeping portraits when players leave view
 
@@ -362,10 +378,13 @@ For visible icons and colors, click **“Activer le repérage (icônes + couleur
 | `/gl - Unpleasant encounter` | Add a negative opinion and note |
 | `/gl note` | Open the note editor for your selected player |
 | `/gl guilde mefiance` | Mark the selected player's guild as caution |
+| `/gl guilde` | Open the selected player's guild sheet in the book (your opinion and note), or the guild's book |
 | `/gl settings` | Open settings |
 | `/gl reperage` | Enable nameplates, markers and colors outside combat |
+| `/gl bug` | Prepare the link that reports a bug on GitHub (the "!" button of every book) |
 | `/gl debug` | Open a diagnostic report you can copy yourself |
-| `/gl probe` (or `/gl sonde`) | Print what the game lets the addon read about your target, and what it managed on your last opponents |
+
+The test and measurement commands (`/gl test`, `/gl apercu`, `/gl avis`, `/gl carte`, `/gl sonde`, `/gl images`, `/glprobe`) are not in the public package since 0.63.1. They come with the separate developers' addon `GrudgeLedgerDev/` of this repository (it needs Grudge Ledger): copy that folder next to `GrudgeLedger` in `Interface/AddOns` to use them.
 
 See the [full usage guide](GrudgeLedger/README.txt) for neutral status, priorities, corrections and data backup.
 
@@ -385,7 +404,7 @@ Every new account starts with an **empty journal**. WoW saves it in `WTF/Account
 
 Open **Journal → Guild profiles** to publish a contact or add an opinion. Automatic sharing is off by default and applies to new contacts and future tag changes in the current guild. The summary counts accounts per label. The history shows who added or removed each tag and when, including conflicting opinions. Hide a target to keep it off your own list across logins. The publishing account can also withdraw its edition for the guild. Returning members can recover the withdrawal from any guildmate who received it. To receive a publication or an opinion for the first time, its originating character must be online.
 
-Never upload your `WTF` folder or SavedVariables when reporting an issue. The optional `/gl debug` report excludes player identities, guild names, notes and raw errors; you choose whether to copy and share it.
+Never upload your `WTF` folder or SavedVariables when reporting an issue. The "!" button of every book (`/gl bug`) prepares a GitHub link holding versions, screen, class, level, zone and latest Lua errors, without any name; nothing leaves the game until you paste it in your browser. The optional `/gl debug` report excludes player identities, guild names, notes and raw errors; you choose whether to copy and share it.
 
 ## Development and contributions
 

@@ -8,6 +8,8 @@ local function client(i)
     local env=setmetatable({}, {__index=_G})
     local ev={}
     env.GrudgeLedger={db=c.db,Safe=function(f,...) return f(...) end,Clean=function(v,k) if type(v)==k then return v end end,Now=function() return now end,
+        -- The real one is Core's; guild_names_test.lua plays the writings the game sends.
+        NameKey=function(v) return (v:lower():gsub("%-realm$","")) end,
         RequestArmory=function(key,name,guid) c.request={key,name,guid} end,
         ContainsControlOrMarkup=function(v) return v:find("[|%c]") end,
         On=function(k,v) ev[k]=v end}

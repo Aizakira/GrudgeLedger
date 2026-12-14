@@ -1,6 +1,16 @@
 # Grudge Ledger — Le journal des rancunes
 
-**0.62.0.** Le Journal s’embellit (solde lumineux, gravures des régions), cibler un joueur depuis l’alerte, toutes les pages au même style, des corrections pour les comptes à plusieurs personnages et de nouvelles protections de guilde. Avant : **0.61.2.** Onglet Guilde (journal de guilde, ennemis de la guilde, alerte « Tueur de guilde »), le Bilan en cartes dans Relations, des primes refaites avec l’avis de recherche gratuit et des rappels de paiement, des contrôles contre les faux messages de guilde, un carnet par faction. Notes de version : [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
+**0.69.0.** Plus léger en combat et en raid, rattrapage de guilde dans le bon ordre, une sauvegarde abîmée ne bloque plus l’addon. **0.68.1.** Les fiches de l’Armurerie se renouvellent seules : des fiches fraîches sur CurseForge tous les trois jours, et un rappel quand les vôtres ont plus de dix jours.
+**0.68.0.** L’équipement, les talents et les caractéristiques de vos ennemis livrés avec l’addon (fiches publiques de l’Armurerie, un dossier par région) ; des gestes que vous réglez vous-même, qui valent pareil au bouton et dans la discussion.
+**0.67.0.** Un joueur qui tue un membre est connu de toute la guilde, sans prime ni fiche de guilde.
+**0.66.2.** Les ennemis de la guilde jamais croisés ont un visage de leur race et l’icône de leur classe.
+**0.66.1.** Un sort lancé sur un autre n’est plus annoncé comme lancé sur vous.
+**0.66.0.** Une alerte quand un ennemi vous cible, puis quand il lance un sort.
+**0.65.1.** Les décisions de l’auteur d’une prime vous arrivent par les autres membres quand il est hors ligne.
+**0.65.0.** Signaler un bug ou donner son avis depuis les livres (/gl bug).
+**0.64.2.** Ce qui ne faisait rien sans le dire fonctionne : attaques survécues, qui a frappé le premier, victoires en groupe, alertes en combat, rattrapage de guilde à la connexion.
+**0.64.1.** Les amis de Battle.net sont reconnus, noms comparés sans le royaume.
+**0.64.0.** Des nouvelles entre amis qui ont l’addon, même hors de la guilde, et un Journal des amis dans Relations. Avant : **0.63.1.** Plus d’outils de test dans la version publique, des alertes nettes en 4K. **0.63.0.** Des alertes illustrées qui disent d’un coup d’œil ami, ennemi ou tueur de guilde, et un clic pour cibler ; l’avis de la guilde sur les autres guildes, calculé depuis les carnets des membres ; les primes sur un tableau de bois, un historique en archives ; plus aucun mot coupé. Avant : **0.62.1.** Membres actifs, Rivalités, la carte des combats refaite, sécurité de guilde. **0.62.0.** Le Journal s’embellit (solde lumineux, gravures des régions), cibler un joueur depuis l’alerte, toutes les pages au même style, des corrections pour les comptes à plusieurs personnages et de nouvelles protections de guilde. Avant : **0.61.2.** Onglet Guilde (journal de guilde, ennemis de la guilde, alerte « Tueur de guilde »), le Bilan en cartes dans Relations, des primes refaites avec l’avis de recherche gratuit et des rappels de paiement, des contrôles contre les faux messages de guilde, un carnet par faction. Notes de version : [docs/notes-de-version-0.58.0.fr.md](docs/notes-de-version-0.58.0.fr.md).
 
 
 <img src="docs/red-book.png" alt="Le livre rouge de Grudge Ledger" width="96" align="right">
@@ -27,7 +37,7 @@ C'est un petit projet personnel, partagé tel quel. Il pourra évoluer avec les 
 - **Des repères visuels** sur les barres de noms visibles : cœur vert pour les amis, œil orange pour la méfiance, cœur brisé rouge pour les ennemis. La coloration supplémentaire des noms est facultative.
 - **Des filtres de faction et des identités détaillées** : combiner Amis, Méfiance ou Ennemis avec Alliance ou Horde, avec le nombre de personnes correspondantes. Race et classe apparaissent sous chaque nom et dans la fiche, avec leurs icônes natives lorsqu’elles sont disponibles. Les factions inconnues ont leur filtre ; les anciennes fiches se complètent à la prochaine rencontre observée. La race ne détermine jamais la faction.
 - **Un historique PvP** des agressions et des morts observées. Une attribution erronée peut être corrigée.
-- **La camaraderie par les emotes** que vous envoyez à un joueur ciblé, y compris de l'autre faction. Les répétitions sont limitées pour éviter de gonfler les scores.
+- **La camaraderie par les emotes** que vous envoyez à un joueur ciblé, y compris de l'autre faction. Les répétitions sont limitées pour éviter de gonfler les scores. Vous décidez de ce que vaut chacun des 32 gestes (+1, −1, selon la faction, ou rien), de son icône et des deux gestes des boutons à l'écran ; la même règle vaut pour l'emote tapée dans la discussion.
 - **Des avis sur des guildes entières**, avec des exceptions individuelles.
 - **Une mémoire des guildes** : dernière guilde observée dans la fiche, puis copie de son nom, serveur et date d'observation dans chaque nouvel événement PvP. Une réponse vide n'efface plus la guilde connue ; un changement ultérieur ne réécrit pas les anciennes rencontres. Les guildes inconnues restent inconnues. Les classements utilisent ces événements pour compter les morts une fois par guilde.
 - **Des alertes de rencontre** en bas à gauche, au-dessus du chat principal, avec un petit son, des délais entre répétitions et un regroupement pour les membres d'une même guilde. Elles suivent la position du chat en laissant une marge au-dessus des onglets. Aucun rappel pour les amis du groupe ou du raid. Les autres amis sont annoncés à la première rencontre, puis seulement après plus de dix minutes sans présence observée : chaque recroisement repousse ce délai, même après un rechargement d'interface. Chaque personnage possède son propre compteur.
@@ -43,6 +53,12 @@ Le cuir, les drapés et le parchemin forment le décor. Le médaillon, le cartou
 La roue dentée ou `/gl settings` ouvre les réglages. Dans **Apparence**, vous pouvez agrandir le texte, choisir la police de lecture et compacter l’espacement. Le guide de première ouverture est accessible depuis **Données et aide**.
 
 La colonne de gauche présente les contacts du plus récemment au plus anciennement rencontré ou annoté. Une interaction comme un combat, un geste ou un échange actualise aussi ce classement. Validez une recherche pour utiliser votre tri préféré. Vider le champ rétablit la chronologie.
+
+### Équipement, talents et caractéristiques des ennemis
+
+Le jeu ne laisse jamais un addon inspecter un joueur de l’autre camp, et un addon n’a pas accès à internet. Les fiches sont donc livrées avec l’addon : un dossier par région (`GrudgeLedgerData_EU`, `_US`, `_KR`, `_TW`, seul celui de votre région est chargé) contient les fiches publiques de l’Armurerie des joueurs qui ont le plus de victoires honorables, lues par l’API officielle de Blizzard peu avant chaque version. Il n’y a rien à installer ni à lancer. Ouvrez la fiche d’un joueur rencontré : s’il en fait partie, son équipement, ses talents et ses caractéristiques y sont, avec la date du relevé. Sinon, sa fiche reste comme avant. Une fiche est montrée trente jours au plus : gardez l’addon à jour. Voir [PRIVACY.md](PRIVACY.md).
+
+`tools/pack_players.py` écrit ce dossier et `tools/package_addon.py --data` l’ajoute au ZIP. Une copie prise dans ce dépôt n’a pas de fiches.
 
 ### Conserver les portraits hors de portée
 
@@ -360,11 +376,13 @@ Quelques commandes facultatives, également utilisables dans une macro :
 /gl - Mauvaise rencontre
 /gl note
 /gl guilde mefiance
+/gl guilde (fiche de la guilde de la cible dans le livre, ou le livre Guilde)
 /gl settings
 /gl reperage
 /gl debug
-/gl sonde
 ```
+
+Les commandes de test et de mesure (`/gl test`, `/gl apercu`, `/gl avis`, `/gl carte`, `/gl sonde`, `/gl images`, `/glprobe`) ne sont plus dans le paquet public depuis la 0.63.1. Elles viennent avec l'add-on de développement `GrudgeLedgerDev/` de ce dépôt, qui a besoin de Grudge Ledger : copiez ce dossier à côté de `GrudgeLedger` dans `Interface/AddOns` pour vous en servir.
 
 Les actions concernent le joueur ciblé. Le [guide complet](GrudgeLedger/README.txt) détaille les classements, les corrections et les sauvegardes.
 
@@ -410,7 +428,7 @@ Dans **Journal → Fiches de guilde**, choisissez un contact puis **Publier cett
 
 Chaque avis de guilde porte le nom du personnage, la date et un identifiant de compte créé par l’addon. La synthèse compte les comptes par étiquette. L’historique conserve les avis divergents et les retraits d’étiquettes. Une fiche masquée pour vous reste masquée après reconnexion. Le compte qui l’a publiée peut aussi la retirer pour toute la guilde. Les membres reconnectés récupèrent le retrait auprès d’un membre qui l’a déjà reçu. Une première copie de la fiche ou d’un avis nécessite la présence du personnage qui en est l’auteur.
 
-Partager le ZIP de l’addon laisse vos notes sur votre poste. Pour un signalement de bug, gardez votre dossier `WTF` et vos SavedVariables privés. Le diagnostic facultatif `/gl debug` exclut les noms des joueurs et des guildes, les notes et les erreurs brutes.
+Partager le ZIP de l’addon laisse vos notes sur votre poste. Pour un signalement de bug, gardez votre dossier `WTF` et vos SavedVariables privés. Le bouton « ! » de chaque livre (`/gl bug`) prépare un lien GitHub avec versions, écran, classe, niveau, zone et dernières erreurs Lua, sans aucun nom ; rien ne sort du jeu tant que vous ne le collez pas dans votre navigateur. Le diagnostic facultatif `/gl debug` exclut les noms des joueurs et des guildes, les notes et les erreurs brutes.
 
 ## Participer ou modifier
 

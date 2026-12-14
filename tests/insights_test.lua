@@ -102,132 +102,15 @@ GL.ClearDetectionLog() assert(#GL.db.detectionLog == 0)
 
 assert(loadfile(TEST_ROOT .. "/UITheme.lua"))()
 assert(loadfile(TEST_ROOT .. "/UI.lua"))()
-SlashCmdList.GRUDGELEDGER("guildes")
-local f = GrudgeLedgerStatistics
-assert(f:IsShown() and f.rows[1].item)
-assert(f.selected == f.rows[1].item and f.guildDetail.name:GetText() == f.selected.name)
-local guildFilters = f.filters.guilds
-assert(f.navigation.players.active and f.sections[4].active and not f.navigation.guilds)
-for _, panel in ipairs(guildFilters) do assert(panel:IsVisible()) end
-guildFilters[2].choices[1]:Click()
-guildFilters[3].choices[1]:Click()
-assert(f.rows[1].item and f.choice == 1 and f.category == 3, "guild rules work even without combat")
-GL.ShowJournal("summary")
-GrudgeLedgerJournalBook.navigation.players:Click()
--- This harness loads the book without the story pages (Relations.lua): the button then falls back
--- to the rankings and their last state. tests/relations_story_test.lua covers the pages themselves.
-assert(f:IsVisible() and f.story == nil and f.sections[4].active and guildFilters[3].choices[1].active)
-for _, row in ipairs(f.rows) do
-    if row:IsShown() then assert(GL.GetGuildRule(row.item.name, row.item.realm) and row.value:GetText() ~= "") end
-end
-guildFilters[1].choices[1]:Click()
-assert(f.scope:GetText() == "Compte · Relations actuelles")
-f.rows[1].scripts.OnClick(f.rows[1])
-local chosen = f.selected
-f.guildActions[1].scripts.OnClick()
-assert(GL.GetGuildRule(chosen.name, chosen.realm).reaction == "warning")
-assert(f.guildDetail.name:GetText() == chosen.name and f.guildDetail.exceptionButton.enabled)
-f.guildDetail.exceptionButton.scripts.OnClick()
-assert(f.guildDetail.exceptionsOnly)
-for _, row in ipairs(f.guildDetail.rows) do
-    if row.record then assert(GL.Relation(row.record) ~= "warning" and row.record.guild == chosen.name and row.record.realm == chosen.realm) end
-end
-f.guildDetail.exceptionButton.scripts.OnClick()
-assert(not f.guildDetail.exceptionsOnly and f.guildDetail.rows[1].record)
-GL.ShowStatistics("players")
-assert(f.navigation.players.active and f.sections[1].active and not f.sections[4].active)
-for _, panel in ipairs(guildFilters) do assert(not panel:IsVisible()) end
-assert(f.rows[1].item.value >= 1 and not f.guildActions[1]:IsShown())
-f.relationButton.scripts.OnClick()
-for _, row in ipairs(f.rows) do if row:IsShown() then assert(GL.Relation(row.item.record) == "enemy") end end
-f.relationButton.scripts.OnClick()
-for _, row in ipairs(f.rows) do if row:IsShown() then assert(GL.Relation(row.item.record) == "warning") end end
-f.relationButton.scripts.OnClick()
-local selected = f.rows[1].item.record
-f.rows[1].scripts.OnClick(f.rows[1])
-assert(not f:IsShown() and GrudgeLedgerWindow:IsShown())
-assert(GrudgeLedgerWindow.detailTitle:GetText():find(selected.fullName, 1, true))
-GL.ShowStatistics("players") f.sections[2]:Click()
-assert(not f.rows[1]:IsShown() and f.empty:GetText():find("deuxième rencontre", 1, true))
-now = now + 601 GL.RecordSeen(b, true) GL.RecordSeen(promoted, true)
-GL.ShowStatistics("players")
-assert(f.rows[1].item.record.key == b.key)
-assert(f.rows[1].value:GetText() == "2" and f.rows[1].rank:GetText() == "1")
-assert(f.columnExtra:GetText() == "Guilde connue" and f.rows[1].extra:GetText() == GL.Get(b).guild and not f.rows[1].icon:IsShown())
-assert(f.columnValue:GetText() == "Rencontres" and f.scope:GetText():find("Toutes périodes", 1, true))
-GL.Get(b).faction = "Alliance"
-f.factionButton.scripts.OnClick()
-assert(f.rows[1].item.record.key == b.key and not f.rows[2]:IsShown())
-assert(f.total:GetText() == "1 personne")
-f.factionButton.scripts.OnClick()
-assert(not f.rows[1]:IsShown() and f.empty:GetText():find("Toutes les factions", 1, true))
-f.factionButton.scripts.OnClick()
-assert(f.rows[1].item.record.key == promoted.key, "unknown factions remain separately visible")
-f.factionButton.scripts.OnClick()
-for i = 1, 10 do GL.SetReaction(identity("Fixture" .. i, "Fixture " .. i), "enemy") end
-local allGuilds = #GL.GuildStatistics()
-GL.ShowStatistics("guilds")
-local secondGuild = f.rows[2].item
-assert(secondGuild and not GL.GetGuildRule(secondGuild.name, secondGuild.realm))
-f.rows[2].scripts.OnClick(f.rows[2])
-GL.Emit("CHANGED")
-assert(f.selected.key == secondGuild.key and f.guildDetail.name:GetText() == secondGuild.name)
-assert(not GL.GetGuildRule(secondGuild.name, secondGuild.realm), "previewing a guild never defines a rule")
-f.next.scripts.OnClick()
-assert(f.offset == #f.rows and f.rows[1].item and f.previous.enabled)
-f.rows[1].scripts.OnClick(f.rows[1])
-assert(f.guildActions[1].enabled)
-f.previous.scripts.OnClick()
-assert(f.selected == f.rows[1].item and f.guildDetail.name:GetText() == f.selected.name,
-    "paging updates the highlighted guild, its sheet and its action target together")
-f.manage.scripts.OnClick()
-assert(GrudgeLedgerGuilds:IsShown() and f:IsShown(), "the guild editor must return to the rankings when closed")
-GrudgeLedgerGuilds:Hide()
-guildFilters[1].choices[2]:Click()
-assert(f.offset == 0)
-if f.rows[1]:IsShown() then
-    assert(f.selected == f.rows[1].item and f.guildActions[1].enabled and f.guildDetail.name:GetText() == f.selected.name,
-        "the first visible guild opens when changing ranking")
-else
-    assert(not f.selected and not f.guildActions[1].enabled)
-end
-assert(#GL.GuildStatistics() == allGuilds, "UI filtering must not modify the cached guilds")
-for _, row in ipairs(f.rows) do if row:IsShown() then assert(row.item.friends > 0) end end
-assert(not f.factionButton:IsShown())
--- Exercise every navigation path and ensure each choice maps to a measured metric.
-local metrics = {
-    players = { {"grudge", "enemiesSeen", "enemiesRecent", "aggressions"}, {"friendsSeen", "reputation", "friendsRecent", "friendsGrouped", "friendsOnline"}, {"deaths", "kills"} },
-    guilds = { {"grudges", "friends"}, {"deaths", "kills", "aggressions"}, {"rules"} },
-}
-for mode, groups in pairs(metrics) do
-    GL.ShowStatistics(mode)
-    for i, choices in ipairs(groups) do
-        f.sections[mode == "guilds" and 4 or i]:Click()
-        for j, metric in ipairs(choices) do
-            local control = f.filters[mode][i].choices[j]
-            assert(control:IsVisible())
-            control:Click()
-            assert(control.metric == metric and control.active and f.category == i and f.choice == j)
-            f.navigation.players:Click()
-            assert(f.mode == mode and control.active, "active Rankings tab keeps the current section and filter")
-            assert(f.description:GetText() ~= "" and f.footnote:GetText() ~= "")
-            for _, row in ipairs(f.rows) do
-                if row:IsShown() and metric ~= "rules" then assert((mode == "guilds" and row.item[metric] or row.item.value) > 0) end
-            end
-        end
-    end
-end
-f.sections[3]:Click() f.filters.players[3].choices[2]:Click()
-assert(not f.rows[1]:IsShown() and f.empty:GetText() ~= "" and not f.next.enabled)
-assert(f.selection:GetText() == "", "empty rankings must not invite selecting a missing row")
+-- The old rankings window left in 0.63.1 (owner, 01/12): the rankings are the Relations book's
+-- (tests/relations_story_test.lua). Without the book, the commands open nothing and fail on nothing.
+SlashCmdList.GRUDGELEDGER("guildes") SlashCmdList.GRUDGELEDGER("stats")
+assert(not GrudgeLedgerStatistics, "no old rankings window")
+assert(#GL.GuildStatistics() > 0, "the guild rankings' figures are still computed")
 -- Commands use the same entry points as buttons: only one book may be visible.
 GL.SetSetting("guideSeen", true)
 GL.ShowJournal("summary")
-assert(GrudgeLedgerJournalBook:IsShown() and not f:IsShown())
-GL.ShowStatistics("players")
-assert(f:IsShown() and not GrudgeLedgerJournalBook:IsShown())
-GL.ShowLedger()
-assert(GrudgeLedgerWindow:IsShown() and not f:IsShown())
+assert(GrudgeLedgerJournalBook:IsShown())
 GL.ShowJournal("history") GL.ShowLedger()
 assert(GrudgeLedgerWindow:IsShown() and not GrudgeLedgerJournalBook:IsShown())
 SlashCmdList.GRUDGELEDGER("traces")
@@ -235,4 +118,4 @@ assert(GrudgeLedgerDiagnostic.privacy:GetText():find("contient les noms", 1, tru
 SlashCmdList.GRUDGELEDGER("debug")
 assert(GrudgeLedgerDiagnostic.privacy:GetText():find("anonyme", 1, true))
 assert(#GL.errors == 0, GL.errors[1] and GL.errors[1].text)
-print("PASS insights: sliding observations, persistence, alt separation, no retrospective visits, rankings, realm/guild history, corrections, rule exceptions, bounded private/anonymized logs, clickable guild/player pages")
+print("PASS insights: sliding observations, persistence, alt separation, no retrospective visits, realm/guild history, corrections, rule exceptions, bounded private/anonymized logs, clickable guild/player pages")

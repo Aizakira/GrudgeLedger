@@ -7,7 +7,7 @@
 ## Notes-deDE: Persönliches Journal für Freunde, Groll, Begegnungen und PvP-Verlauf.
 ## Notes-ptBR: Diário pessoal de amizades, rancores, encontros e histórico JxJ.
 ## Author: Grudge Ledger contributors
-## Version: 0.62.1
+## Version: 0.69.0
 ## OptionalDeps: GrudgeLedgerPortraits
 ## SavedVariables: GrudgeLedgerDB
 ## IconTexture: Interface\AddOns\GrudgeLedger\Media\LedgerBook
@@ -25,6 +25,7 @@ Tags.lua
 ZoneTime.lua
 Tracker.lua
 Display.lua
+Threats.lua
 ChatBadges.lua
 UITheme.lua
 NativePortrait.lua
@@ -33,11 +34,12 @@ Menu.lua
 Social.lua
 Trades.lua
 QuickGestures.lua
-MinimapProbe.lua
 DruidRadar.lua
 Transport.lua
 Bounties.lua
 GuildMap.lua
+GuildStandings.lua
+GuildVerdicts.lua
 GuildRevocation.lua
 GuildProfiles.lua
 GuildProfilesUI.lua
@@ -45,7 +47,9 @@ DossierEquipment.lua
 DossierTalentData.lua
 DossierTalents.lua
 DossierInspect.lua
+PublicSheets.lua
 SharedDossiers.lua
+Friends.lua
 CharacterHistory.lua
 Epithets.lua
 CharacterInsights.lua
@@ -56,5 +60,6 @@ RivalryRules.lua
 RivalryLines.lua
 RivalryLinesLocales.lua
 Relations.lua
+GuildPages.lua
 Recap.lua
 BountyUI.lua

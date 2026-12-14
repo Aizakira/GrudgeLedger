@@ -142,7 +142,7 @@ local function collect(guid)
     lastRead[guid] = now
     local record = GL.Get("guid:" .. guid)
     local probe = record or {guid = guid}
-    local profile = GL.ArmoryProfile(probe) or {}
+    local profile = GL.ArmoryProfile(probe, false, "shared") or {}
     local provenance = type(profile.provenance) == "table" and profile.provenance or {}
     local dates = type(profile.dates) == "table" and profile.dates or {}
     local updated = profile.updated
@@ -163,7 +163,7 @@ local function collect(guid)
     source, by = origin("gear")
     local gearDates = type(dates.gear) == "table" and dates.gear or {}
     for slot, value in pairs(type(profile.gear) == "table" and profile.gear or {}) do
-        local id = itemID(value) or itemID(GL.ArmoryItem(probe, slot))
+        local id = itemID(value) or itemID(GL.ArmoryItem(probe, slot, "shared"))
         observe(guid, "gear:" .. tostring(slot), id, gearDates[slot] or profile.gearAt or updated, source, by)
     end
     local me = GL.Safe(UnitGUID, "player")
@@ -186,7 +186,7 @@ H.Collect = collect
 
 -- Build of the opponent as best known at the moment of the fight, with the date it was observed.
 local function opponentBuild(record)
-    local profile = GL.ArmoryProfile(record) or {}
+    local profile = GL.ArmoryProfile(record, false, "shared") or {}
     local inspected = GL.DossierInspection and GL.DossierInspection(record)
     inspected = type(inspected) == "table" and inspected or {}
     local profileAt = seconds(profile.gearAt or profile.updated) or 0
@@ -202,7 +202,7 @@ local function opponentBuild(record)
         build.ilvl = tonumber(inspected.averageItemLevel)
     else
         for slot, value in pairs(type(profile.gear) == "table" and profile.gear or {}) do
-            build.gear[slot] = itemID(value) or itemID(GL.ArmoryItem(record, slot))
+            build.gear[slot] = itemID(value) or itemID(GL.ArmoryItem(record, slot, "shared"))
         end
         local p = type(profile.provenance) == "table" and profile.provenance.gear
         build.at = seconds(p and p.at or profileAt)
@@ -218,10 +218,14 @@ local function opponentBuild(record)
     return build
 end
 
--- Our talent trees, read from either GetTalentTabInfo signature (name first, or id first).
+-- Our talent trees: Forever's traits (0.64.2, its GetTalentTabInfo is gone), or the older signatures
+-- (name first, or id first).
 local function ownTrees()
+    local _, class = GL.Safe(UnitClass, "player")
+    local modern = GL.ReadOwnTalents and GL.ReadOwnTalents(class)
+    if modern then return modern end
     local trees = {}
-    for tab = 1, tonumber(GL.Safe(GetNumTalentTabs)) or 0 do
+    for tab = 1, tonumber((GL.Safe(GetNumTalentTabs))) or 0 do
         local ok, a, b, c, d, e = pcall(GetTalentTabInfo, tab)
         if ok then
             local name, points = a, c
@@ -242,12 +246,13 @@ local function selfBuild()
     local _, equipped = GL.Safe(GetAverageItemLevel)
     build.ilvl = tonumber(equipped)
     for index, slot in ipairs(SLOTS) do
-        build.gear[slot] = tonumber(GL.Safe(GetInventoryItemID, "player", index))
+        -- One value only: the game gives a second one, which tonumber would take for a base and refuse.
+        build.gear[slot] = tonumber((GL.Safe(GetInventoryItemID, "player", index)))
     end
-    build.stats.HEALTH = tonumber(GL.Safe(UnitHealthMax, "player"))
+    build.stats.HEALTH = tonumber((GL.Safe(UnitHealthMax, "player")))
     local power, token = GL.Safe(UnitPowerType, "player")
     if type(token) == "string" and power then
-        build.stats[token] = tonumber(GL.Safe(UnitPowerMax, "player", power))
+        build.stats[token] = tonumber((GL.Safe(UnitPowerMax, "player", power)))
     end
     local _, armor = GL.Safe(UnitArmor, "player")
     build.stats.ARMOR = tonumber(armor)

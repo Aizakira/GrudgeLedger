@@ -47,6 +47,7 @@ function methods:GetFrameLevel() return self.level or 1 end
 function methods:SetFrameLevel(value) self.level = value end
 function methods:SetScript(event, fn) self.scripts[event] = fn end
 function methods:GetScript(event) return self.scripts[event] end
+function methods:SetFormattedText(text, ...) self:SetText(text:format(...)) end
 function methods:SetText(text)
     self.text = tostring(text or "")
     if self.fontString then self.fontString:SetText(self.text) end
@@ -136,6 +137,7 @@ end
 function methods:CreateTexture() return newRegion(self) end
 function methods:CreateMaskTexture() return newRegion(self) end
 function methods:CreateFontString() return newRegion(self) end
+hooksecurefunc = hooksecurefunc or function() end
 function CreateFrame(_, name, parent) return newRegion(parent, name) end
 UIParent = newRegion(nil)
 UIParent:SetSize(1920, 1080)

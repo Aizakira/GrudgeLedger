@@ -17,7 +17,7 @@ local KEEP = 38 * DAY -- like the other guild events
 local PER_MEMBER = 40 -- fights kept for one member, the latest
 local MEMBERS = 150 -- members kept at once
 local RELAYED = 120 -- fights of other members passed on to a member who asks
-local ASK_GAP = 30 -- seconds between two answers to the same member
+local ASK_GAP = 60 -- seconds between two answers to the same member (audit 01/12: was 30; a member back from a disconnection is answered)
 
 local function guid(text)
     return type(text) == "string" and #text <= 32 and text:match("^Player%-%w+%-%w+$") ~= nil
@@ -131,14 +131,17 @@ local function answer(s, me, full)
             end
         end
     end
-    if #others == 0 or T.State(s, "map:relay") then return sent end
+    -- A relay already leaving missed whoever has just arrived: one more waits behind it (0.64.2).
+    local first = T.State(s, "map:relay")
+    local key = not first and "map:relay" or first == "sending" and not T.State(s, "map:relay:2") and "map:relay:2" or nil
+    if #others == 0 or not key then return sent end
     table.sort(others, function(a, b)
         if a.at ~= b.at then return a.at > b.at end
         return a.text < b.text
     end)
     local relayed = {}
     for i = 1, math.min(RELAYED, #others) do relayed[i] = others[i].text end
-    return T.SendBatch(s, relayed, { key = "map:relay", delay = 4 + math.random(0, 16) }) == true or sent
+    return T.SendBatch(s, relayed, { key = key, delay = 4 + math.random(0, 16) }) == true or sent
 end
 -- Your latest fights from your own journal, so that ticking the box shows something at once.
 -- The journal is the account's: only the fights of the character playing are its own (owner
@@ -279,6 +282,7 @@ function M.Enable(enabled)
         s.places = nil
         GL.Transport.Cancel(s, "map:own")
         GL.Transport.Cancel(s, "map:relay")
+        GL.Transport.Cancel(s, "map:relay:2")
         GL.Transport.Send(s, "MX")
     end
     refresh()
@@ -303,6 +307,9 @@ function M.Fight(kind, target, name)
     GL.Transport.Send(s, message(me, text))
     return true
 end
+-- A death whose killing blow is unknown (Tracker.lua): the guild's journal only, under the attacker
+-- who hurt you most (owner, 29/11).
+GL.On("GUILD_DEATH", function(target, name) M.Fight("d", target, name) end)
 -- A guild message about fights. The sender is a member of the roster, checked by the caller.
 -- A fight heard from its own author is trusted as theirs. A fight passed on by another member
 -- ("relay") is guild testimony, like every relay: it fills the map of a member who was away, and
@@ -342,6 +349,7 @@ function M.Receive(s, me, sender, raw, relay)
         -- only when a box is ticked: with the guild online, the map stayed empty. A false fight
         -- costs a mark on the map; the guild trusts its members (owner's rule).
         GL.Transport.Cancel(s, "map:relay")
+        GL.Transport.Cancel(s, "map:relay:2")
     elseif actor ~= sender then
         return false
     elseif forgot then
@@ -404,6 +412,17 @@ function M.Player(sender, value)
         players[sender] = value
         rememberMember(sender, nil, value)
     end
+end
+-- The mark of the player behind a member, for the guild standings (one voice a player): yours, and
+-- the one a member announced, this session or before.
+function M.OwnMark()
+    local s = scope()
+    return type(s) == "table" and playerMark(s) or nil
+end
+function M.MarkOf(id)
+    local s = scope()
+    local known = type(s) == "table" and type(s.addonMembers) == "table" and s.addonMembers[id]
+    return players[id] or (type(known) == "table" and known.mark) or nil
 end
 -- How many players, and how many characters, were heard with the addon this session, you included.
 -- A member on a version without the mark counts as one player.
@@ -617,6 +636,31 @@ function M.Points(withMine)
     sorted[withMine and 1 or 2] = { key = key, points = points }
     return points
 end
+-- The players who killed a member, you included, the latest first (0.67.0): their sheets are the guild's,
+-- without a card nor a bounty (SharedDossiers.lua). named: those known by name only. The same tables
+-- come back as long as the fights do not change.
+local foes, foesFrom
+function M.Foes()
+    local points = M.Points(true)
+    if foes and foesFrom == points then return foes end
+    foes, foesFrom = { list = {}, byGuid = {}, named = {} }, points
+    for _, point in ipairs(points) do
+        if point.kind == "death" and point.target then
+            local foe = foes.byGuid[point.target]
+            if not foe then
+                foe = { target = point.target, name = point.name, time = point.time }
+                foes.byGuid[point.target] = foe
+                foes.list[#foes.list + 1] = foe
+            elseif point.name and #point.name > #(foe.name or "") then
+                foe.name = point.name
+            end
+        elseif point.kind == "death" and point.name then
+            foes.named[point.name] = true
+        end
+    end
+    return foes
+end
+function M.Foe(target) return M.Foes().byGuid[target] end
 -- Whether this player killed members of the guild: how many deaths, and the latest one (which
 -- member, when, on which map). Your own deaths are your journal's business, not counted here.
 function M.Killer(target)

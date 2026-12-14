@@ -407,4 +407,41 @@ assert(dossier.reconstructedPortrait and not dossier.archivedPortrait,"name-only
 profile.gear={}
 GL.PaintBookPortrait(dossier,contact)
 assert(dossier.reconstructedPortrait and not next(dressed), "a new contact needs no helmet or shoulders to animate")
-print("PASS identity UI: filters, pagination, identity merge, historical guilds, recycled portraits, live appearance events, invisible or restricted units, persisted identity only")
+-- A killer only a guildmate met (0.66.2): a name and an identifier. The game knows the rest, at once
+-- or a moment later, and the face already on screen is painted again.
+profile.gear = {}
+GL.ArmoryProfile = function() end
+local timers = {}
+C_Timer = { After = function(delay, fn) timers[#timers + 1] = { delay = delay, fn = fn } end }
+local stranger = { name = "Enkidu", guid = "Player-42-00009999" }
+local answer, questions = nil, 0
+GetPlayerInfoByGUID = function(id)
+    questions = questions + 1
+    if answer and id == stranger.guid then return unpack(answer) end
+end
+dossier:Show()
+GL.PaintBookPortrait(dossier, stranger)
+assert(questions == 1 and #timers == 1 and dossier.raceIcon.texture == GL.icon and not headshot:IsShown())
+GL.PaintBookPortrait(dossier, stranger)
+assert(questions == 1 and #timers == 1, "a redraw does not ask again")
+timers[1].fn()
+assert(questions == 2 and #timers == 2 and not headshot:IsShown())
+answer = { "Mage", "MAGE", "Troll", "Troll", 3 }
+timers[2].fn()
+assert(stranger.race == "Troll" and stranger.sex == 3 and stranger.class == "MAGE" and stranger.faction == "Horde")
+assert(headshot:IsShown() and headshot.requested == 6430 and #timers == 2, "a female troll's head")
+-- Known at once; and what a sheet says is never replaced.
+stranger = { name = "Autre", guid = "Player-42-00008888" }
+GL.PaintBookPortrait(dossier, stranger)
+assert(headshot.requested == 6430 and stranger.sex == 3 and #timers == 2)
+local changed = { name = "Autre", guid = stranger.guid, race = "Orc", class = "MAGE" }
+GL.PaintBookPortrait(dossier, changed)
+assert(changed.race == "Orc" and changed.sex == nil, "another race's sex is not taken")
+-- No identifier, or a game that never answers: the book, and no endless questions.
+answer, timers = nil, {}
+GL.PaintBookPortrait(dossier, { name = "Sans identifiant" })
+assert(#timers == 0 and dossier.raceIcon.texture == GL.icon)
+GL.PaintBookPortrait(dossier, { name = "Inconnu", guid = "Player-42-00007777" })
+for i = 1, 3 do timers[i].fn() end
+assert(#timers == 3, "three more questions, then silence")
+print("PASS identity UI: a guild's enemy gets a face, filters, pagination, identity merge, historical guilds, recycled portraits, live appearance events, invisible or restricted units, persisted identity only")

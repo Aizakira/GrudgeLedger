@@ -1326,7 +1326,7 @@ local function combatPage(f,d,row)
     end
     else
     row(L("Palmarès JcJ · Armurerie"),nil,true)
-    row(profile.updated and (L("Relevé Armurerie : ")..timestamp(profile.updated)) or L("Aucun relevé Armurerie chargé"))
+    row(profile.updated and (L("Armurerie Blizzard, relevé du ")..timestamp(profile.updated)) or L("Aucun relevé Armurerie chargé"))
     row(L("Victoires honorables"),valueOf(profile.honorableKills) or unknown)
     row(L("Rang JcJ"),valueOf(profile.pvpRank) or unknown)
     row(L("Champs de bataille"),profile.battlegroundsAt and timestamp(profile.battlegroundsAt),true)
@@ -1390,7 +1390,7 @@ local function sourceText(f,d)
         return (partial and L("Inspection partielle · ") or L("Inspection en jeu · "))..timestamp(observedAt)
     end
     if profile.updated then
-        return L("Relevé Armurerie : ")..timestamp(profile.updated)
+        return L("Armurerie Blizzard, relevé du ")..timestamp(profile.updated)
     end
     if f.page~="gear" and f.page~="talents" then
         return L("Aucun relevé Armurerie chargé")
@@ -1632,7 +1632,8 @@ local function build()
         if f.onReturn then
             f.onReturn()
         else
-            GL.ShowLedger(f.key)
+            -- A player seen through an alert may not be in the journal: back to its list then.
+            GL.ShowLedger(f.key and GL.Get(f.key) and f.key or nil)
         end
     end)
     f.portrait=CreateFrame("Frame",nil,f)
@@ -1664,7 +1665,7 @@ local function build()
     f.observed:SetTextColor(unpack(UI.theme.muted))
     f.bounty=UI.button(f,"",38,-612,168,function() GL.OpenContactBounty(f.guid) end)
     f.whisper=UI.button(f,L("Chuchoter"),38,-612,82,function()
-        if f.contactName then GL.Safe(ChatFrame_SendTell,f.contactName) end
+        if f.contactName then GL.Safe(ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell,f.contactName) end
     end)
     f.invite=UI.button(f,L("Inviter"),124,-612,82,function()
         local invite=C_PartyInfo and C_PartyInfo.InviteUnit or InviteUnit

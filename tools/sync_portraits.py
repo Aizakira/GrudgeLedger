@@ -64,7 +64,9 @@ def character_profile(region, name, guid, locale="en-us"):
     if data["region"] != region or (data["name"] + " " + data["surname"]).casefold() != name.casefold():
         raise ValueError("character name or region mismatch")
     media = data["avatar"]["url"]
-    avatar = re.fullmatch(rf"https://render\.worldofwarcraft\.com/forever-{region}/character/[0-9]+/([1-9][0-9]{{0,19}})-avatar\.jpg", media)
+    # The character's number is the last one. Seen on 4 December 2026: Blizzard writes one more number
+    # before it for some characters (/character/N/N/id-avatar.jpg); both forms are in use.
+    avatar = re.fullmatch(rf"https://render\.worldofwarcraft\.com/forever-{region}/character/(?:[0-9]+/){{1,2}}([1-9][0-9]{{0,19}})-avatar\.jpg", media)
     if not avatar or (guid and int(avatar[1]) != int(guid.rsplit("-", 1)[1], 16)):
         raise ValueError("no individual avatar matching the saved character ID")
     return dict(data, characterHex=format(int(avatar[1]), "x"), supportedArmoryTabs=state.get("supportedArmoryTabs", []))

@@ -33,10 +33,21 @@ GL.Art = {
     GuildLogPennant = media .. "JournalGuilde\\Fanion",
     GuildLogVictory = media .. "JournalGuilde\\Victoire",
     GuildLogDeath = media .. "JournalGuilde\\Mort",
+    -- The Guildes page (owner's kit, 28/11; tools/import_guild_register_kit.py): the card and its gold
+    -- outline (the same cut, one over the other), the pointer, the parchment field, and the state's
+    -- label in grey, tinted by the game.
+    GuildCard = media .. "Guildes\\Fiche", GuildCardGold = media .. "Guildes\\FicheSelection",
+    GuildPointer = media .. "Guildes\\Pointe", GuildField = media .. "Guildes\\Champ", GuildLabel = media .. "Guildes\\Etiquette",
     -- The guild's enemies as wanted posters (owner's kit, 27/11): a picture is Wanted .. its name
     -- (ToileAlliance, PrimeGrande…). Each is a power-of-two texture stretched from its drawing:
     -- WantedRatio gives the width over height to draw it at (tools/import_wanted_kit.py prints them).
     Wanted = media .. "AvisRecherche\\",
+    -- The bounties to hunt as contracts (owner's kit, 28/11; tools/import_bounty_contract_kit.py):
+    -- the paper (0.746 to 1), the reward's plaque (2.63 to 1), the deadline's calendar, the souvenir's camera.
+    BountyContract = media .. "Primes\\Contrat", BountyPlaque = media .. "Primes\\Plaque",
+    BountyDeadline = media .. "Primes\\Echeance", BountySouvenir = media .. "Primes\\Souvenir",
+    -- The bounty archives: blank paper strips, ink stamps and coins; all writing stays in the UI.
+    BountyHistory = media .. "PrimesHistorique\\",
 }
 GL.Art.WantedRatio = {
     FanionAlliance = 1.102, FanionHorde = 0.805, EmblemeAlliance = 0.754, EmblemeHorde = 0.641,

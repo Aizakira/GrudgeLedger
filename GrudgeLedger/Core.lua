@@ -14,6 +14,9 @@ local guildSightings = {}
 local deletedGuildSightings = {}
 local traceLast = {}
 local observations, observationCount = {}, 0
+-- GL.RecordSeen's memory, by identity key: the stamp of the last write of the player, its moment,
+-- and the moment of the last write that counted an encounter with that same stamp.
+local seenStamps, seenAt, seenVisibleAt, seenCount = {}, {}, {}, 0
 local guildStatistics
 local journalIndex, journalSorted, personalStatistics
 local breakdownStatistics = {}
@@ -27,6 +30,10 @@ local defaults = {
     groupTracking = true, socialTracking = true, tradeTracking = false, minimapAngle = 225, readableFont = false,
     quickGestures = true, detectionLog = true, partyWarnings = false, tagReminders = true, chatBadges = false, compactTooltips = false,
     listSort = "recent", listDetail = "seen", readingScale = 1, compactMode = false, guideSeen = false,
+    -- Friends (0.64.0): your fights and calls for help told to your friends who run the addon, and theirs to you.
+    friendSharing = true, friendNews = true,
+    -- An enemy player targets you, then casts (0.66.0, Threats.lua).
+    targetAlerts = true,
 }
 local listSorts = { recent = true, name = true, reputation = true, kills = true, deaths = true, encounters = true }
 local listDetails = { seen = true, identity = true, guild = true, pvp = true, notes = true }
@@ -37,11 +44,15 @@ local function invalidateJournal()
 end
 
 function GL.Clean(value, kind)
+    -- Nothing, or the wrong type, gives nil whatever issecretvalue says: answered before asking it
+    -- (four values per GL.Safe call, most of them nil). type() only: a secret value cannot be
+    -- compared, not even with nil (review 13/12, rule of DossierInspect.lua).
+    local t = type(value)
+    if t == "nil" or (kind and t ~= kind) then return nil end
     if issecretvalue then
         local ok, secret = pcall(issecretvalue, value)
         if not ok or secret then return nil end
     end
-    if value == nil or (kind and type(value) ~= kind) then return nil end
     return value
 end
 
@@ -98,12 +109,13 @@ local traceReasons = {
     burst = "Regroupé avec l'alerte de guilde", shown = "Fenêtre affichée", protected = "Marqueur : cadre protégé",
     indirect = "Signal indirect affiché", unseen = "Blessé sans adversaire visible : ciblez-le ou affichez les barres ennemies",
 }
+local traceSources = { target = "target", mouseover = "mouseover", focus = "focus", say = "parole", yell = "cri",
+    partyTarget = "cible du groupe" }
 function GL.Trace(code, identity, unit)
     if not GL.db or not GL.Settings().detectionLog or not traceReasons[code] then return end
     local record = identity and GL.Get(identity)
     local key = record and record.key
-    local source = type(unit) == "string" and (unit:match("^nameplate%d+$") and "nameplate"
-        or ({ target = "target", mouseover = "mouseover", focus = "focus", say = "parole", yell = "cri", partyTarget = "cible du groupe" })[unit]) or "autre"
+    local source = type(unit) == "string" and (unit:match("^nameplate%d+$") and "nameplate" or traceSources[unit]) or "autre"
     local token = code .. ":" .. (key or "inconnu") .. ":" .. source
     local now = GL.Now()
     if traceLast[token] and now >= traceLast[token] and now - traceLast[token] < 30 then return end
@@ -166,11 +178,49 @@ local function cleanName(value)
     return value ~= "" and value or nil
 end
 
+-- Forever writes one character several ways (0.64.2): "First Last" in the guild list, "First-Last" in
+-- links and some messages, and either with the realm behind, whose name a client may not even know
+-- of itself. One key for all of them: the realm never counts, the two names always do.
+local function ownRealm()
+    local name = GL.Clean(GL.Safe(GetNormalizedRealmName), "string")
+    if not name or name == "" then name = GL.Clean(GL.Safe(GetRealmName), "string") or "" end
+    return (name:gsub("[%s%-']", "")):lower()
+end
+-- The name without its realm. A lone "First-Last" keeps its second half, unless it is a realm.
+local function withoutRealm(name)
+    local full = name:match("^([^%s%-]+%s+[^%s%-]+)%-")
+    if full then return full end
+    local character, server = name:match("^(.+)%-([^%-]+)$")
+    if not character then return name end
+    local plain = (server:gsub("[%s']", "")):lower()
+    if character:find("[%s%-]") or plain:find("^camwow%a+%d+realm") or plain == ownRealm() then return character end
+    return name
+end
+function GL.NameKey(name)
+    if type(name) ~= "string" or #name > 160 then return nil end
+    name = withoutRealm(name:match("^%s*(.-)%s*$") or ""):lower():gsub("[%s%-]+", " ")
+    return name ~= "" and name or nil
+end
+-- The two names of a character, from any of those writings; the second is nil when there is one name.
+function GL.SplitName(name)
+    local bare = withoutRealm(name)
+    local first, last = bare:match("^([^%s%-]+)[%s%-]+(.+)$")
+    return first or bare, last
+end
+-- Two writings of one character, when one may hold the first name alone (0.64.2): for a comparison where
+-- the GUID already says who it is.
+function GL.NamesAgree(a, b)
+    a, b = GL.NameKey(a), GL.NameKey(b)
+    if not a or not b then return false end
+    return a == b or a:sub(1, #b + 1) == b .. " " or b:sub(1, #a + 1) == a .. " "
+end
 local function playerGUID(value)
     local guid = GL.Clean(value, "string")
     return guid and guid:match("^Player%-%w") and #guid <= 128 and guid or nil
 end
-function GL.IdentityFromName(name, surname, guid)
+-- The cleaned parts of an identity, without the table: GL.Identity compares them with the identity
+-- it already holds before building a new one.
+local function identityParts(name, surname, guid)
     name, surname, guid = cleanName(name), cleanName(surname), playerGUID(guid)
     if not name then return nil end
     if not surname then
@@ -181,6 +231,12 @@ function GL.IdentityFromName(name, surname, guid)
     if not guid and not surname then return nil end
     local fullName = name .. (surname and " " .. surname or "")
     local alias = surname and ("name:" .. fullName:lower()) or nil
+    return name, surname, guid, fullName, alias
+end
+function GL.IdentityFromName(name, surname, guid)
+    local fullName, alias
+    name, surname, guid, fullName, alias = identityParts(name, surname, guid)
+    if not name then return nil end
     local identity = { key = guid and ("guid:" .. guid) or alias, guid = guid, name = name,
         surname = surname, fullName = fullName, alias = alias }
     local seen = guid and guildSightings[guid]
@@ -190,6 +246,16 @@ function GL.IdentityFromName(name, surname, guid)
     return identity
 end
 
+-- What the game says of a unit, read into one reused table. When it all matches the identity
+-- last built through that token, that identity is returned again (only the moment the
+-- guild was seen moves): each look at a player in sight used to build three tables, four times a
+-- second for every name plate (measured 13/12: two thirds of the addon's garbage in a fight).
+local fresh = {}
+-- The identity last built through each unit token (target, mouseover, nameplate3...): one player is
+-- often seen through two tokens at once. Keyed by the game's tokens only, never by players.
+local heldIdentities = {}
+local identityFields = { "key", "guid", "name", "surname", "fullName", "alias", "unit", "class", "className",
+    "race", "raceName", "raceID", "sex", "faction", "level", "guildKnown", "guild", "realm" }
 function GL.Identity(unit, reuseObservation)
     unit = GL.Clean(unit, "string")
     if not unit or not GL.Safe(UnitExists, unit) or not GL.Safe(UnitIsPlayer, unit) then return nil end
@@ -205,55 +271,88 @@ function GL.Identity(unit, reuseObservation)
     if reuseObservation and cached and now and now >= cached.time and now - cached.time < 0.5 then
         return cached.identity
     end
-    local name, surname = GL.Safe(UnitName, unit)
-    local identity = GL.IdentityFromName(name, surname, guid)
-    if not identity then
+    local name, surname, cleanGUID, fullName, alias
+    name, surname = GL.Safe(UnitName, unit)
+    name, surname, cleanGUID, fullName, alias = identityParts(name, surname, guid)
+    if not name then
         if cached then observations[guid], observationCount = nil, observationCount - 1 end
+        heldIdentities[unit] = nil
         return nil
     end
-    identity.unit = unit
+    fresh.key, fresh.guid, fresh.name, fresh.surname = cleanGUID and ("guid:" .. cleanGUID) or alias, cleanGUID, name, surname
+    fresh.fullName, fresh.alias, fresh.unit = fullName, alias, unit
+    local guildSeenAt
+    local seen = cleanGUID and guildSightings[cleanGUID]
+    if seen and GL.Now() - seen.time <= 60 then
+        fresh.guild, fresh.realm, guildSeenAt = seen.guild, seen.realm, seen.time
+    else
+        fresh.guild, fresh.realm = nil, nil
+    end
     local className, class = GL.Safe(UnitClass, unit)
-    identity.class, identity.className = cleanName(class), cleanName(className)
+    fresh.class, fresh.className = cleanName(class), cleanName(className)
     local raceName, race, raceID = GL.Safe(UnitRace, unit)
-    identity.race, identity.raceName = cleanName(race), cleanName(raceName)
-    identity.raceID = raceID
+    fresh.race, fresh.raceName = cleanName(race), cleanName(raceName)
+    fresh.raceID = raceID
     local sex = GL.Safe(UnitSex, unit)
-    identity.sex = (sex == 2 or sex == 3) and sex or nil
-    identity.faction = GL.Clean(GL.Safe(UnitFactionGroup, unit), "string")
-    identity.level = GL.ValidLevel(GL.Safe(UnitLevel, unit))
+    fresh.sex = (sex == 2 or sex == 3) and sex or nil
+    fresh.faction = GL.Clean(GL.Safe(UnitFactionGroup, unit), "string")
+    fresh.level = GL.ValidLevel(GL.Safe(UnitLevel, unit))
+    fresh.guildKnown = nil
     if type(GetGuildInfo) == "function" then
         local ok, guild, rank, rankIndex, guildRealm = pcall(GetGuildInfo, unit)
         guild = ok and cleanName(guild) or nil
         if guild then
-            identity.guildKnown = true
-            identity.guild, identity.guildSeenAt = guild, GL.Now()
-            identity.realm = cleanName(guildRealm) or cleanName(GL.Safe(GetRealmName))
+            fresh.guildKnown = true
+            fresh.guild, guildSeenAt = guild, GL.Now()
+            fresh.realm = cleanName(guildRealm) or cleanName(GL.Safe(GetRealmName))
             if guid then
                 -- ponytail: retain only 256 recent guild observations, for 60 seconds.
                 -- This recovers recap-only attackers without adding bystanders to the journal.
-                if not guildSightings[guid] then
+                local sighting = guildSightings[guid]
+                if not sighting then
                     local count, oldest, oldestTime = 0, nil, math.huge
-                    for key, seen in pairs(guildSightings) do
-                        if identity.guildSeenAt - seen.time > 60 then guildSightings[key] = nil
+                    for key, kept in pairs(guildSightings) do
+                        if guildSeenAt - kept.time > 60 then guildSightings[key] = nil
                         else
                             count = count + 1
-                            if seen.time < oldestTime then oldest, oldestTime = key, seen.time end
+                            if kept.time < oldestTime then oldest, oldestTime = key, kept.time end
                         end
                     end
                     if count >= 256 then guildSightings[oldest] = nil end
+                    sighting = {}
+                    guildSightings[guid] = sighting
                 end
-                guildSightings[guid] = { guild = guild, realm = identity.realm, time = identity.guildSeenAt }
+                sighting.guild, sighting.realm, sighting.time = guild, fresh.realm, guildSeenAt
             end
         end
         -- An empty/secret reply is not proof that a known player left their guild.
+    end
+    local identity = heldIdentities[unit]
+    if identity then
+        for i = 1, #identityFields do
+            local field = identityFields[i]
+            if identity[field] ~= fresh[field] then identity = nil break end
+        end
+    end
+    if identity then
+        identity.guildSeenAt = guildSeenAt
+    else
+        identity = { key = fresh.key, guid = fresh.guid, name = fresh.name, surname = fresh.surname,
+            fullName = fresh.fullName, alias = fresh.alias, unit = fresh.unit, class = fresh.class,
+            className = fresh.className, race = fresh.race, raceName = fresh.raceName, raceID = fresh.raceID,
+            sex = fresh.sex, faction = fresh.faction, level = fresh.level, guildKnown = fresh.guildKnown,
+            guild = fresh.guild, realm = fresh.realm, guildSeenAt = guildSeenAt }
+        heldIdentities[unit] = identity
     end
     if now and identity.guid then
         -- Bounded session cache: a crowded zone cannot retain every passer-by.
         if not observations[guid] then
             if observationCount >= 256 then observations, observationCount = {}, 0 end
             observationCount = observationCount + 1
+            observations[guid] = { time = now, identity = identity }
+        else
+            observations[guid].time, observations[guid].identity = now, identity
         end
-        observations[guid] = { time = now, identity = identity }
     end
     return identity
 end
@@ -305,6 +404,21 @@ function GL.BalanceFormula(record)
     term(pvp.deaths or 0, "mort", "morts", "−" .. death)
     term(pvp.kills or 0, "victoire", "victoires", "+" .. victory)
     return table.concat(terms, "  ·  ")
+end
+-- The blow-by-blow of a fight (0.64.2). Without a combat log the live list holds your own casts only:
+-- a death is told by the client's recap, which holds the blows you received.
+function GL.ReportRows(event)
+    local report = type(event) == "table" and type(event.report) == "table" and event.report
+    local live = report and type(report.live) == "table" and report.live
+    local recap = report and type(report.recap) == "table" and report.recap
+    if live and recap and event.kind == "death" then
+        for _, hit in ipairs(live) do
+            if type(hit) == "table" and hit.dst == event.actorGUID and hit.kind ~= "SPELL_CAST_SUCCESS" then return live, "live" end
+        end
+        return recap, "recap"
+    end
+    if live then return live, "live" end
+    if recap then return recap, "recap" end
 end
 -- What each fact weighs in the automatic balance.
 function GL.AutomaticBalance(record)
@@ -615,40 +729,81 @@ local function factsFromGUID(guid)
     return { className = GL.Clean(className), class = GL.Clean(class), raceName = GL.Clean(raceName),
         race = GL.Clean(race), sex = GL.Clean(sex) }
 end
+-- The same for a player only the guild met (owner, 04/12: the guild's enemies without a face). The
+-- guild says who, never what they look like. The game may have to ask its server first: asked again
+-- after 1, 3 and 7 seconds, then at the next look a minute later. PLAYER_FACTS when an answer came late.
+local playerFacts, factsAsked = {}, {}
+local FACTS_AGAIN = { 1, 2, 4 }
+function GL.PlayerFacts(guid)
+    guid = GL.Clean(guid, "string")
+    if not guid or not guid:match("^Player%-%w+%-%w+$") or type(GetPlayerInfoByGUID) ~= "function" then return nil end
+    if playerFacts[guid] then return playerFacts[guid] end
+    local now = GL.Now()
+    if factsAsked[guid] and now - factsAsked[guid] < 60 and now >= factsAsked[guid] then return nil end
+    factsAsked[guid] = now
+    local function ask()
+        local found = factsFromGUID(guid)
+        if not found then return nil end
+        found.class, found.className = cleanName(found.class), cleanName(found.className)
+        found.race, found.raceName = cleanName(found.race), cleanName(found.raceName)
+        if found.sex ~= 2 and found.sex ~= 3 then found.sex = nil end
+        found.faction = raceFaction[found.race]
+        playerFacts[guid] = found
+        return found
+    end
+    local function again(try)
+        if not FACTS_AGAIN[try] or not (C_Timer and C_Timer.After) then return end
+        C_Timer.After(FACTS_AGAIN[try], function()
+            if ask() then GL.Emit("PLAYER_FACTS", guid) else again(try + 1) end
+        end)
+    end
+    local found = ask()
+    if not found then again(1) end
+    return found
+end
 
+-- Reused by GL.Remember for its lookup, and the two fields it copies by name.
+local lookup, classAndRace = {}, { "class", "race" }
 function GL.Remember(identity, inspect)
     if not GL.db or type(identity) ~= "table" then return nil end
-    local clean = GL.IdentityFromName(identity.name, identity.surname, identity.guid)
-    if not clean then return nil end
-    if not clean.guid and clean.alias and GL.db.aliases[clean.alias] == false then return nil end
-    local record = GL.Get(clean)
+    -- The cleaned name, read into locals: every sighting passes here (no table built for it).
+    local givenName, cleanSurname, cleanGUID, _, cleanAlias = identityParts(identity.name, identity.surname, identity.guid)
+    if not givenName then return nil end
+    local cleanKey = cleanGUID and ("guid:" .. cleanGUID) or cleanAlias
+    if not cleanGUID and cleanAlias and GL.db.aliases[cleanAlias] == false then return nil end
+    lookup.key, lookup.alias, lookup.guid = cleanKey, cleanAlias, cleanGUID
+    local record = GL.Get(lookup)
+    lookup.key, lookup.alias, lookup.guid = nil, nil, nil
+    -- Whatever writes the sheet, the next sighting writes it again (GL.RecordSeen).
+    if cleanKey and seenStamps[cleanKey] then seenStamps[cleanKey] = false end
+    if record and seenStamps[record.key] then seenStamps[record.key] = false end
     local newIdentity = not record or not record.guid
-    if record and clean.guid and record.key ~= clean.key and not record.guid then
+    if record and cleanGUID and record.key ~= cleanKey and not record.guid then
         GL.db.players[record.key] = nil
-        record.key = clean.key
-        GL.db.players[clean.key] = record
+        record.key = cleanKey
+        GL.db.players[cleanKey] = record
     end
     if not record then
         local actor, name, account = GL.Author()
-        record = normalize({key=clean.key, firstSeen=GL.Now(), creatorGUID=actor, creatorName=name, creatorAccount=account})
-        GL.db.players[clean.key] = record
+        record = normalize({key=cleanKey, firstSeen=GL.Now(), creatorGUID=actor, creatorName=name, creatorAccount=account})
+        GL.db.players[cleanKey] = record
         guildStatistics = nil
     end
-    if clean.guid and clean.alias then
-        local provisional = GL.db.players[clean.alias]
+    if cleanGUID and cleanAlias then
+        local provisional = GL.db.players[cleanAlias]
         if provisional and provisional ~= record and not provisional.guid then
             merge(normalize(provisional), record)
-            GL.db.players[clean.alias] = nil
+            GL.db.players[cleanAlias] = nil
         end
     end
-    for _, field in ipairs({ "name", "surname", "guid" }) do
-        if clean[field] then record[field] = clean[field] end
-    end
+    record.name = givenName
+    if cleanSurname then record.surname = cleanSurname end
+    if cleanGUID then record.guid = cleanGUID end
     record.fullName = record.name .. (record.surname and " " .. record.surname or "")
     local previousRace = record.race
     local known = identity
-    if clean.guid and not record.class and not cleanName(identity.class) then known = factsFromGUID(clean.guid) or identity end
-    for _, field in ipairs({ "class", "race" }) do
+    if cleanGUID and not record.class and not cleanName(identity.class) then known = factsFromGUID(cleanGUID) or identity end
+    for _, field in ipairs(classAndRace) do
         local value = cleanName(known[field])
         local name = cleanName(known[field .. "Name"])
         if value and value ~= record[field] then record[field], record[field .. "Name"] = value, nil end
@@ -679,9 +834,9 @@ function GL.Remember(identity, inspect)
     if identity ~= record or not record.lastSeen then
         record.lastSeen, record.lastZone = GL.Now(), GL.Where()
     end
-    indexAlias(clean.alias, record.key)
+    indexAlias(cleanAlias, record.key)
     if GrudgeLedgerArmory and (newIdentity or inspect) then GL.ArmoryProfile(record, true) end
-    if newIdentity and clean.guid and GL.GuildProfiles then GL.GuildProfiles.Observe(record) end
+    if newIdentity and cleanGUID and GL.GuildProfiles then GL.GuildProfiles.Observe(record) end
     if inspect and record.guid and GL.InspectDossierUnit then
         local unit = identity.unit
         if not unit or GL.Safe(UnitGUID, unit) ~= record.guid then unit = GL.VisiblePortraitUnit(record) end
@@ -690,7 +845,49 @@ function GL.Remember(identity, inspect)
     return record
 end
 
+-- A player in sight is written down once every five seconds, unless what the game shows of them
+-- changed (audit 01/12: every known player in sight was written down twice a second, 40 to 50 KB of
+-- garbage each time in a crowd). The encounter window is ten minutes: five seconds change nothing.
+-- The tracker's own looks (no encounter counted) follow the same rule (13/12: they rewrote the sheet
+-- of every player in sight four times a second, a third of the addon's time in a fight); a look of
+-- either kind covers them. The zone is part of the stamp: a new zone is written down at once.
+local function seenStamp(identity)
+    -- Your character too: another character of the account meeting the player is its own encounter.
+    -- One concatenation, no list to throw away (it runs for every player in sight).
+    return tostring(GL.Safe(UnitGUID, "player")) .. "\1" .. tostring(identity.key) .. "\1" .. tostring(identity.name)
+        .. "\1" .. tostring(identity.surname) .. "\1" .. tostring(identity.realm)
+        .. "\1" .. tostring(identity.guild) .. "\1" .. tostring(identity.guildRealm) .. "\1" .. tostring(identity.level)
+        .. "\1" .. tostring(identity.faction) .. "\1" .. tostring(identity.class) .. "\1" .. tostring(identity.raceName)
+        .. "\1" .. tostring(GL.Where())
+end
+local function fresh5(at, now) return at and now >= at and now - at < 5 end
 function GL.RecordSeen(identity, visible)
+    if GL.IsPvPInstance() then return nil end
+    local key = type(identity) == "table" and identity.key
+    local stamp = key and seenStamp(identity)
+    -- Skipped only when the last write of this player had the same stamp: a change and its undoing
+    -- within five seconds are both written.
+    local written
+    if visible then written = seenVisibleAt[key] else written = seenAt[key] end
+    if stamp and seenStamps[key] == stamp and fresh5(written, GL.Now()) then
+        local known = GL.Get(identity)
+        if known then return known end
+    end
+    local record = GL.RecordSeenNow(identity, visible)
+    if stamp and record then
+        if seenStamps[key] == nil then
+            -- ponytail: 512 players written down recently; beyond, everyone is written down again.
+            if seenCount >= 512 then seenStamps, seenAt, seenVisibleAt, seenCount = {}, {}, {}, 0 end
+            seenCount = seenCount + 1
+        end
+        local now = GL.Now()
+        if seenStamps[key] ~= stamp then seenVisibleAt[key] = nil end
+        seenStamps[key], seenAt[key] = stamp, now
+        if visible then seenVisibleAt[key] = now end
+    end
+    return record
+end
+function GL.RecordSeenNow(identity, visible)
     if GL.IsPvPInstance() then return nil end
     local record = GL.Get(identity)
     local rule = GL.GetGuildRule(identity)
@@ -862,6 +1059,8 @@ local function guildIdentity(value, realm)
     name, realm = cleanName(name), cleanName(realm) or cleanName(GL.Safe(GetRealmName)) or "Forever"
     if name then return realm:lower() .. ":" .. name:lower(), name, realm end
 end
+-- A guild's key, clean name and realm, for the modules that speak of guilds (GuildStandings.lua).
+GL.GuildIdentity = guildIdentity
 -- The key of the guild of the character you play, or nil without a guild.
 function GL.OwnGuildKey()
     local name, _, _, realm = GL.Safe(GetGuildInfo, "player")
@@ -2317,56 +2516,71 @@ local function selectBook()
 end
 -- Reads the book in use: each sheet is checked, normalised and indexed by name. Run again when
 -- the book of the other faction is opened.
+local function loadSheet(key, record, migratePvP)
+    record.key = key
+    if migratePvP or type(record.pvp) == "table" and (record.pvp.probableDeaths or record.pvp.probableKills or record.pvp.probableAggressions) then
+        local pvp = record.pvp
+        if type(pvp) == "table" then
+            for old, field in pairs({probableDeaths="deaths", probableKills="kills", probableAggressions="aggressions"}) do
+                -- Migration 1 keeps the probable counters it merges, so the difference stays readable.
+                if tonumber(pvp[old]) then
+                    record.migrated1 = record.migrated1 or {}
+                    record.migrated1[old] = (record.migrated1[old] or 0) + tonumber(pvp[old])
+                end
+                pvp[field] = (tonumber(pvp[field]) or 0) + (tonumber(pvp[old]) or 0)
+                pvp[old] = nil
+            end
+        end
+        local seen = {}
+        for _, event in ipairs(type(record.history) == "table" and record.history or {}) do
+            if type(event) == "table" and event.confidence == "probable" then
+                -- The event keeps its former nature and evidence: a deduction is never shown as a fact.
+                event.migrated1 = event.migrated1 or { confidence = "probable", evidence = event.evidence }
+                event.confidence = "confirmed"
+                if event.kind == "death" and type(event.evidence) == "string" and event.evidence:find("Participation probable", 1, true) then
+                    event.evidence = "Participation à l’attaque ayant causé votre mort."
+                end
+            end
+            if type(event) == "table" and pvpFields[event.kind] and event.eventId and not event.voided then
+                local field = pvpFields[event.kind][event.confidence]
+                if field and seen[event.eventId] == field then
+                    event.voided, event.voidReason = true, "duplicate"
+                    if type(pvp) == "table" then pvp[field] = math.max(0, (pvp[field] or 0) - 1) end
+                elseif field then seen[event.eventId] = field end
+            end
+        end
+    end
+    normalize(record)
+    local guid = record.guid or key:match("^guid:(Player%-%d+%-%x+)$")
+    local identity = GL.IdentityFromName(record.name, record.surname, guid)
+    if not identity or not identity.alias then identity = GL.IdentityFromName(record.fullName, nil, guid) end
+    if identity and identity.key == key then
+        record.guid, record.fullName = record.guid or identity.guid, record.fullName or identity.fullName
+        indexAlias(identity.alias, key)
+    end
+    if GrudgeLedgerArmory then GL.ArmoryProfile(record, true) end
+end
+local function quarantineSheet(key, record)
+    GL.db.quarantine = GL.db.quarantine or {}
+    GL.db.quarantine[key] = record
+    GL.db.players[key] = nil
+    GL.Debug(L("Entrée sauvegardée invalide conservée dans quarantine : ") .. tostring(key))
+end
 local function loadBook(migratePvP)
     for key, record in pairs(GL.db.players) do
         if type(key) == "string" and type(record) == "table" then
-            record.key = key
-            if migratePvP or type(record.pvp) == "table" and (record.pvp.probableDeaths or record.pvp.probableKills or record.pvp.probableAggressions) then
-                local pvp = record.pvp
-                if type(pvp) == "table" then
-                    for old, field in pairs({probableDeaths="deaths", probableKills="kills", probableAggressions="aggressions"}) do
-                        -- Migration 1 keeps the probable counters it merges, so the difference stays readable.
-                        if tonumber(pvp[old]) then
-                            record.migrated1 = record.migrated1 or {}
-                            record.migrated1[old] = (record.migrated1[old] or 0) + tonumber(pvp[old])
-                        end
-                        pvp[field] = (tonumber(pvp[field]) or 0) + (tonumber(pvp[old]) or 0)
-                        pvp[old] = nil
-                    end
+            -- A sheet that raises an error while it is read goes to the quarantine, kept as it is
+            -- (audit 13/12): one damaged sheet no longer stops the book, READY and the tracker.
+            local ok, err = pcall(loadSheet, key, record, migratePvP)
+            if not ok then
+                GL.Debug("loadBook " .. tostring(key) .. ": " .. tostring(err))
+                for alias, aliasKey in pairs(GL.db.aliases) do
+                    if aliasKey == key then GL.db.aliases[alias] = nil end
                 end
-                local seen = {}
-                for _, event in ipairs(type(record.history) == "table" and record.history or {}) do
-                    if type(event) == "table" and event.confidence == "probable" then
-                        -- The event keeps its former nature and evidence: a deduction is never shown as a fact.
-                        event.migrated1 = event.migrated1 or { confidence = "probable", evidence = event.evidence }
-                        event.confidence = "confirmed"
-                        if event.kind == "death" and type(event.evidence) == "string" and event.evidence:find("Participation probable", 1, true) then
-                            event.evidence = "Participation à l’attaque ayant causé votre mort."
-                        end
-                    end
-                    if type(event) == "table" and pvpFields[event.kind] and event.eventId and not event.voided then
-                        local field = pvpFields[event.kind][event.confidence]
-                        if field and seen[event.eventId] == field then
-                            event.voided, event.voidReason = true, "duplicate"
-                            if type(pvp) == "table" then pvp[field] = math.max(0, (pvp[field] or 0) - 1) end
-                        elseif field then seen[event.eventId] = field end
-                    end
-                end
+                quarantineSheet(key, record)
             end
-            normalize(record)
-            local guid = record.guid or key:match("^guid:(Player%-%d+%-%x+)$")
-            local identity = GL.IdentityFromName(record.name, record.surname, guid)
-            if not identity or not identity.alias then identity = GL.IdentityFromName(record.fullName, nil, guid) end
-            if identity and identity.key == key then
-                record.guid, record.fullName = record.guid or identity.guid, record.fullName or identity.fullName
-                indexAlias(identity.alias, key)
-            end
-            if GrudgeLedgerArmory then GL.ArmoryProfile(record, true) end
         else
-            GL.db.quarantine = GL.db.quarantine or {}
-            GL.db.quarantine[key] = record
-            GL.db.players[key] = nil
-            GL.Debug(L("Entrée sauvegardée invalide conservée dans quarantine : ") .. tostring(key))
+            quarantineSheet(key, record)
         end
     end
 end
@@ -2396,7 +2610,7 @@ function GL.SelectBook()
     GL.Emit("CHANGED")
     return true
 end
-function GL.InitDB()
+local function initDB()
     invalidateJournal()
     observations, observationCount, guildStatistics = {}, 0, nil
     socialTotals = setmetatable({}, { __mode = "k" })
@@ -2406,7 +2620,12 @@ function GL.InitDB()
     GL.db = GrudgeLedgerDB
     -- Numbered migrations (audit 0.12.0, problem 6). The three older markers count as done:
     -- 1 schema 2 (probable merged into confirmed), 2 battleground cleanup, 3 grimoire font.
-    GL.db.migrations = type(GL.db.migrations) == "table" and GL.db.migrations or {}
+    if GL.db.migrations ~= nil and type(GL.db.migrations) ~= "table" then
+        GL.db.quarantine = type(GL.db.quarantine) == "table" and GL.db.quarantine or {}
+        GL.db.quarantine.migrations = GL.db.migrations
+        GL.db.migrations = nil
+    end
+    GL.db.migrations = GL.db.migrations or {}
     local migrations = GL.db.migrations
     GL.db.books = type(GL.db.books) == "table" and GL.db.books or {}
     GL.db.characterFactions = type(GL.db.characterFactions) == "table" and GL.db.characterFactions or {}
@@ -2436,6 +2655,11 @@ function GL.InitDB()
     -- death 5, victory fixed at 1) move to the new ones; weights the player chose are kept, and only
     -- the victory, which had no setting, takes its new default. What was replaced is kept.
     local reweighed = false
+    -- A lost list of migrations (audit 13/12) must not replay this one over the player's own weights:
+    -- the victory's setting, born with it, and the weights it kept say that it already ran.
+    if not migrations[4] and (GL.db.replacedWeights ~= nil or GL.db.settings.grudgeVictory ~= nil) then
+        migrations[4] = 0
+    end
     if not migrations[4] then
         local settings = GL.db.settings
         if type(settings.grudgeAggression) == "number" or type(settings.grudgeDeath) == "number" then
@@ -2463,6 +2687,12 @@ function GL.InitDB()
             if type(record) == "table" and type(record.pvp) == "table" then refreshReputation(record) end
         end
     end
+end
+-- An error while the journal is opened is noted for /gl debug and READY is still told (audit 13/12):
+-- without it the tracker listened to nothing and no fight of the session was counted.
+function GL.InitDB()
+    local ok, err = pcall(initDB)
+    if not ok then GL.Debug("InitDB: " .. tostring(err)) end
     GL.Emit("READY")
 end
 local boot = CreateFrame("Frame")
@@ -2531,13 +2761,20 @@ local function localArmoryProfile(record, remember)
     end
     return imported
 end
-function GL.ArmoryProfile(record, remember, localOnly)
+-- The sheets that came with the addon register here: fn(record, own profile or nil) returns the one to show.
+local packagedSheet
+function GL.SetPackagedSheets(fn) packagedSheet=fn end
+-- kept: "own" is only what this client read itself, "shared" adds the guild's sheets. Both leave out the
+-- sheets that came with the addon (PublicSheets.lua), never saved nor sent. Without it: everything.
+function GL.ArmoryProfile(record, remember, kept)
     local profile=localArmoryProfile(record,remember)
-    if record and not localOnly and GL.SharedDossiers then return GL.SharedDossiers.Merge(record,profile) end
+    if not record or kept=="own" then return profile end
+    if not kept and packagedSheet then profile=packagedSheet(record,profile) end
+    if GL.SharedDossiers then return GL.SharedDossiers.Merge(record,profile) end
     return profile
 end
-function GL.ArmoryItem(record,slot)
-    local profile=GL.ArmoryProfile(record)
+function GL.ArmoryItem(record,slot,kept)
+    local profile=GL.ArmoryProfile(record,false,kept)
     local item=profile and profile.gear and profile.gear[slot]
     if type(item)=="table" then return item end
     return item and GrudgeLedgerArmory and GrudgeLedgerArmory.items and GrudgeLedgerArmory.items[item]

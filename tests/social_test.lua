@@ -172,5 +172,48 @@ assert(GL.Get(GL.Identity("focus")) == provisional and provisional.reputation ==
 now = now + 29
 DoEmote("WINK", "focus")
 assert(GL.Get(GL.Identity("focus")) == provisional and provisional.reputation == 2)
+-- The player's own rules (0.68.0): an ironic kiss counts against, by the command as by the button.
+assert(GL.GestureRule("KISS") == 1 and GL.GestureRule("SPIT") == -1 and GL.GestureRule("DANCE") == 0 and GL.GestureRule("NOPE") == 0)
+units.focus = { name = "Ironic", surname = "Kiss", guid = "Player-1-ironic", faction = "Horde" }
+local function opinion() local r = GL.Get(GL.Identity("focus")) return r and r.reputation or 0 end
+assert(GL.SetGestureRule("KISS", -1) and GL.db.gestures.rules.KISS == -1)
+DoEmote("KISS", "focus")
+assert(opinion() == -1 and GL.Get(GL.Identity("focus")).history[1].evidence == "Geste négatif envoyé : /kiss")
+-- By faction: against the other side, for your own.
+assert(GL.SetGestureRule("KISS", "side"))
+now = now + 30
+DoEmote("KISS", "focus")
+assert(opinion() == -2, "the other faction: one point less")
+units.focus = { name = "Own", surname = "Side", guid = "Player-1-own", faction = "Alliance" }
+DoEmote("KISS", "focus")
+assert(opinion() == 1, "my faction: one point more")
+-- No effect: the emote leaves, nothing is written; a gesture that counted for nothing may now count.
+assert(GL.SetGestureRule("KISS", 0) and GL.SetGestureRule("DANCE", 1))
+now = now + 30
+DoEmote("KISS", "focus")
+assert(opinion() == 1)
+DoEmote("DANCE", "focus")
+assert(opinion() == 2)
+-- Back to the original: nothing is kept of it in the save.
+assert(GL.SetGestureRule("KISS", 1) and GL.db.gestures.rules.KISS == nil)
+assert(not GL.SetGestureRule("KISS", 5) and not GL.SetGestureRule("NOPE", 1))
+-- The icon is another gesture's; the two buttons never send the same gesture.
+assert(GL.SetGestureIcon("KISS", "MOCK") and GL.GestureIcon("KISS") == GL.GestureIcon("MOCK") and GL.GestureIcon("KISS", true) ~= GL.GestureIcon("MOCK"))
+assert(GL.GestureButton(1) == "KISS" and GL.GestureButton(2) == "SPIT")
+GL.SetGestureButton(1, "SPIT")
+assert(GL.GestureButton(1) == "SPIT" and GL.GestureButton(2) == "KISS", "they trade places")
+GL.SetGestureButton(2, "MOCK")
+assert(GL.GestureButton(1) == "SPIT" and GL.GestureButton(2) == "MOCK" and not GL.SetGestureButton(3, "KISS"))
+-- A damaged save, or one of a later version, reads as the original.
+for _, broken in ipairs({ 7, { rules = 3, icons = "x", buttons = false }, { rules = { KISS = {} }, icons = { KISS = 4 }, buttons = { "NOPE", 2 } } }) do
+    GL.db.gestures = broken
+    assert(GL.GestureRule("KISS") == 1 and GL.GestureIconOwner("KISS") == "KISS" and GL.GestureButton(1) == "KISS" and GL.GestureButton(2) == "SPIT")
+    assert(GL.SetGestureRule("KISS", -1) and GL.GestureRule("KISS") == -1)
+end
+GL.ResetGestures()
+assert(GL.db.gestures == nil and GL.GestureRule("KISS") == 1)
+-- The commands are the client's, in its language.
+MAXEMOTEINDEX, EMOTE1_TOKEN, EMOTE2_TOKEN, EMOTE2_CMD1, EMOTE2_CMD2, EMOTE2_CMD3 = 2, "AGREE", "KISS", "/embrasser", "/bisou", "/bisou"
+assert(GL.GestureCommands("KISS") == "/embrasser  /bisou" and GL.GestureCommands("SPIT") == "/spit")
 assert(#GL.errors == 0, GL.errors[1] and GL.errors[1].text)
-print("PASS social: outgoing-only hooks, immutable identities, dual-hook dedup, 30-second sentiment windows/boundaries/bursts/promotion, unrestricted manual opinions, API returns, cross-faction explicit targets, ambiguity/NPC/self/secrets/opt-out")
+print("PASS social: outgoing-only hooks, immutable identities, dual-hook dedup, 30-second sentiment windows/boundaries/bursts/promotion, unrestricted manual opinions, API returns, cross-faction explicit targets, the player's own rules, icons and buttons, ambiguity/NPC/self/secrets/opt-out")

@@ -9,7 +9,7 @@ local toc=assert(io.open(TEST_ROOT .. "/GrudgeLedger.toc","r"))
 local version=toc:read("*a"):match("## Version: ([^\r\n]+)")
 toc:close()
 GetAddOnMetadata=function(name,key) assert(name=="GrudgeLedger" and key=="Version"); return version end
-for _, module in ipairs({"Core", "Display", "UITheme", "UI","Transport","Bounties"}) do
+for _, module in ipairs({"Core", "Display", "UITheme", "UI", "Social","Transport","Bounties"}) do
     assert(loadfile(TEST_ROOT .. "/" .. module .. ".lua"))("GrudgeLedger")
 end
 local GL = GrudgeLedger
@@ -99,5 +99,22 @@ click(GrudgeLedgerGuide.openJournal)
 assert(GrudgeLedgerWindow:IsShown() and not GrudgeLedgerGuide:IsShown())
 SlashCmdList.GRUDGELEDGER("settings") click(f.tabs.data) click(f.guide)
 assert(GrudgeLedgerGuide:IsShown())
+-- The gestures' page: choose one in the list, then its button, its effect and its icon.
+GL.ShowSettings("shortcuts", "SPIT")
+local gestures = GrudgeLedgerSettings
+local function press(b) b.scripts.OnClick(b) end
+assert(gestures.gesture == "SPIT" and gestures.gesturePlaces[2].active and gestures.gestureRules[-1].active)
+press(gestures.gestureRows.MOCK)
+assert(gestures.gesture == "MOCK" and not gestures.gesturePlaces[1].active and not gestures.gesturePlaces[2].active)
+press(gestures.gesturePlaces[2])
+assert(GL.GestureButton(2) == "MOCK" and gestures.gesturePlaces[2].active)
+press(gestures.gestureRules.side)
+assert(GL.GestureRule("MOCK") == "side" and gestures.gestureRules.side.active and not gestures.gestureRules[-1].active)
+press(gestures.gestureIcons.CHICKEN)
+assert(GL.GestureIconOwner("MOCK") == "CHICKEN" and gestures.gestureIcons.CHICKEN.ring:IsShown() and not gestures.gestureIcons.MOCK.ring:IsShown())
+press(gestures.gestureSlots[1])
+assert(gestures.gesture == "KISS")
+press(gestures.resetGestures)
+assert(GL.db.gestures == nil and GL.GestureButton(2) == "SPIT")
 assert(#GL.errors == 0, GL.errors[1] and GL.errors[1].text)
 print("PASS settings: live marker size, one saved update per drag, local alert samples, live priority, expiry, sound preference, trace clearing and returning to the guide")

@@ -1,4 +1,5 @@
--- Guild actions exercise the actual UI/Menu/Core against native-frame mocks.
+-- Guild actions exercise the actual UI/Menu/Core against native-frame mocks. The old guild form left
+-- in 0.63.1 (owner, 01/12): every way to it now opens the guild's sheet in the book.
 local mock = assert(loadfile(TEST_WORK .. "/tests/wow_mock.lua"))()
 assert(loadfile(TEST_ROOT .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(TEST_ROOT .. "/UITheme.lua"))()
@@ -6,12 +7,15 @@ assert(loadfile(TEST_ROOT .. "/UI.lua"))()
 assert(loadfile(TEST_ROOT .. "/Menu.lua"))()
 local GL, units = GrudgeLedger, mock.units
 GL.InitDB()
-assert(not GrudgeLedgerGuilds, "no guild window at login")
+assert(GL.ShowGuilds == nil and not GrudgeLedgerGuilds, "the old guild form is gone")
+-- The book's pages are Relations.lua's: only the way there is checked here.
+local opened = {}
+GL.RelationsPages = {
+    OpenGuildSheet = function(name, realm, faction) opened[#opened + 1] = { sheet = name, realm = realm, faction = faction } end,
+    OpenGuild = function(page) opened[#opened + 1] = { book = page or "default" } end,
+}
+local function last() return opened[#opened] end
 
-local function childButton(parent, text)
-    for _, child in ipairs(parent.children) do if child.text == text and child.scripts.OnClick then return child end end
-    error("missing button " .. text)
-end
 local function click(frame)
     assert(frame.enabled ~= false, "disabled button")
     frame.scripts.OnClick(frame, "LeftButton")
@@ -35,77 +39,23 @@ captured.buttons["Guilde : ennemie"]()
 assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "enemy", "menu keeps original guild after target switch")
 assert(not GL.GetGuildRule("Crimson Demons"), "switched target guild remains untouched")
 captured.buttons["Guilde : gérer / ajouter une note"]()
-local f = GrudgeLedgerGuilds
-assert(f:IsShown() and f.name:GetText() == "Les Voyageurs Test")
-local function selectedGuild(expected)
-    for reaction, control in pairs(f.reactions) do
-        assert(control.selection:IsShown() == (reaction == expected), "guild reaction selection must match the exact rule")
-    end
-end
-selectedGuild("enemy")
-f.note:SetText("Agression en groupe |cff00ff00")
-click(childButton(f, "Enregistrer la note"))
-assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "enemy", "note edit preserves guild reaction")
-assert(GL.GetGuildRule("Les Voyageurs Test").note == "Agression en groupe |cff00ff00")
-click(childButton(f, "Amie"))
-assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "friend")
-selectedGuild("friend")
-click(childButton(f, "Méfiance"))
-assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "warning")
-selectedGuild("warning")
-click(childButton(f, "Neutre"))
-assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "neutral")
-selectedGuild("neutral")
-GL.SetGuildReaction("Les Voyageurs Test", "enemy")
-selectedGuild("enemy")
-assert(f.status:GetText() == "Avis actuel : Ennemi", "external rule changes update the status with the active choice")
+assert(last().sheet == "Les Voyageurs Test", "the menu opens the captured guild's sheet in the book")
 
--- Exact-name entry works without a target, including same-name guilds on another realm.
-units.target = nil
-f.name:SetText("Guildes lointaines")
-f.realm:SetText("Forever")
-selectedGuild(nil)
-assert(f.status:GetText() == "Aucun avis sur cette guilde.", "typing another guild clears the previous guild's status")
-assert(f.note:GetText() == "", "manually typing a guild cannot carry a different guild's note into the new rule")
-f.note:SetText("Très bon groupe")
-click(childButton(f, "Amie"))
-assert(GL.GetGuildRule("Guildes lointaines").reaction == "friend")
-assert(f.status:GetText() == "Avis enregistré : Ami", "ordinary refresh preserves save confirmation")
-f.realm:SetText("Autre royaume")
-selectedGuild(nil)
-assert(f.note:GetText() == "", "switching realms manually starts with that realm's own note")
-assert(f.status:GetText() == "Aucun avis sur cette guilde.", "changing realm updates the exact guild's status")
-click(childButton(f, "Ennemie"))
-assert(GL.GetGuildRule("Guildes lointaines", "Autre royaume").reaction == "enemy")
-selectedGuild("enemy")
+-- Exact names and realms: the same name on another realm is another guild.
+GL.SetGuildReaction("Guildes lointaines", "friend", "Très bon groupe", "Forever")
+GL.SetGuildReaction("Guildes lointaines", "enemy", "", "Autre royaume")
 assert(GL.GetGuildRule("Guildes lointaines", "Forever").reaction == "friend", "realm remains part of guild identity")
 assert(GL.GetGuildRule("Guildes lointaines", "Forever").note == "Très bon groupe" and GL.GetGuildRule("Guildes lointaines", "Autre royaume").note == "")
-local before = GL.GetGuildRule("Guildes lointaines", "Autre royaume").note
-f.note:SetText(string.rep("é", 1001))
-click(childButton(f, "Enregistrer la note"))
-assert(GL.GetGuildRule("Guildes lointaines", "Autre royaume").note == before, "invalid long note preserves saved value")
-assert(f.note:GetText() == string.rep("é", 1001), "invalid note draft remains editable")
-local validationMessage = f.status:GetText()
-GL.Emit("CHANGED")
-assert(f.status:GetText() == validationMessage, "unrelated refresh must preserve actionable validation errors")
-f.name:SetText("|cff00ff00Bad")
-f.note:SetText("")
-click(childButton(f, "Ennemie"))
-assert(not GL.GetGuildRule("|cff00ff00Bad"), "invalid exact names rejected")
-click(childButton(f, "Guilde de la cible"))
-assert(f.status:GetText():find("Sélectionne", 1, true))
-
-for i = 1, 12 do GL.SetGuildReaction("Test " .. i, "warning") end
-assert(f.total:GetText() == "15 guildes enregistrées" and not f.previous.enabled)
-click(f.next)
-assert(f.offset == 9 and f.previous.enabled and f.rows[1].rule, "guild list pages beyond nine entries")
-local chosen = f.rows[1].rule
-click(f.rows[1])
-assert(f.name:GetText() == chosen.name and f.realm:GetText() == chosen.realm, "row opens exact rule")
+assert(not GL.SetGuildReaction("Guildes lointaines", "enemy", string.rep("é", 1001), "Autre royaume"), "a note over 2000 bytes is refused")
+assert(GL.GetGuildRule("Guildes lointaines", "Autre royaume").note == "", "a refused note keeps the saved one")
+assert(not GL.SetGuildReaction("|cff00ff00Bad", "enemy"), "invalid exact names rejected")
+assert(not GL.GetGuildRule("|cff00ff00Bad"))
 
 units.target = { name = "Joueur", surname = "Exemple", guid = "Player-1-guild-test", guild = "Les Voyageurs Test" }
 SlashCmdList.GRUDGELEDGER("guilde ennemi")
 assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "enemy")
+GL.SetGuildReaction("Les Voyageurs Test", "enemy", "Agression en groupe |cff00ff00")
+assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "enemy", "note edit preserves guild reaction")
 local gros = GL.Remember(GL.Identity("target"))
 GL.ShowLedger(gros.key)
 assert(GL.Relation(gros) == "enemy" and GL.RelationSource(gros) == "guild")
@@ -115,8 +65,9 @@ assert(GrudgeLedgerWindow.reactions.neutral.active and not GrudgeLedgerWindow.re
     and GrudgeLedgerWindow.reactions.enemy.outline[1]:IsShown(), "guild inheritance outlines the effective reaction")
 assert(GrudgeLedgerWindow.detailGuild:GetText() == "Guilde : Les Voyageurs Test")
 assert(GrudgeLedgerWindow.detailScroll.fullText:find("||cff00ff00", 1, true), "guild note is rendered literally")
+local before = #opened
 click(GrudgeLedgerWindow.tools) click(GrudgeLedgerWindow.guildButton)
-assert(f.name:GetText() == "Les Voyageurs Test")
+assert(#opened == before + 1 and last().sheet == "Les Voyageurs Test", "the sheet's Guilde button opens the guild's sheet")
 GL.SetReaction(gros, "friend")
 assert(GL.Relation(gros) == "friend", "individual opinion takes priority over guild")
 assert(GrudgeLedgerWindow.detailSource:GetText() == "Avis personnel")
@@ -128,6 +79,8 @@ SlashCmdList.GRUDGELEDGER("guilde ami")
 assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "friend")
 SlashCmdList.GRUDGELEDGER("guilde neutre")
 assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "neutral")
+SlashCmdList.GRUDGELEDGER("guilde")
+assert(last().sheet == "Les Voyageurs Test", "/gl guilde opens the target's guild sheet")
 assert(open({ name = "Joueur Exemple", guid = gros.guid }).buttons["Guilde : ennemie"], "chat can use an exact known player's guild")
 units.target.guild = nil
 assert(open({ unit = "target" }).buttons["Guilde : ennemie"], "missing lookup retains last known guild")
@@ -139,47 +92,6 @@ units.target = nil
 SlashCmdList.GRUDGELEDGER("guilde ennemi")
 assert(GL.GetGuildRule("Les Voyageurs Test").reaction == "neutral", "macro cannot reuse stale target guild")
 SlashCmdList.GRUDGELEDGER("guilde")
-assert(f:IsShown())
-
-local firstGuild = { guild = "Les Voyageurs Test", realm = "Forever" }
-local otherGuild = { guild = "Guildes lointaines", realm = "Forever" }
-GL.ShowGuilds(firstGuild)
-f.note:SetText("Brouillon de la première guilde")
-GL.ShowGuilds(otherGuild)
-f.note:SetText("Brouillon de la seconde guilde")
-GL.ShowGuilds(firstGuild)
-assert(f.note:GetText() == "Brouillon de la première guilde", "changing guild and returning preserves unsaved note")
-click(childButton(f, "Enregistrer la note"))
-GL.ShowGuilds(otherGuild)
-assert(f.note:GetText() == "Brouillon de la seconde guilde", "saving one guild must retain other guild drafts")
-GL.SetGuildReaction(firstGuild, "neutral", "Note enregistrée plus récente")
-GL.ShowGuilds(firstGuild)
-assert(f.note:GetText() == "Note enregistrée plus récente", "saved draft must be cleared rather than mask newer saved note")
-
-f.name:SetText("Guilde saisie manuellement")
-f.realm:SetText("Forever")
-f.note:SetText("Brouillon saisi sans règle")
-GL.ShowGuilds(firstGuild)
-assert(not GL.GetGuildRule("Guilde saisie manuellement"), "switching selection must not create a rule for typed name")
-GL.ShowGuilds({ guild = "Guilde saisie manuellement", realm = "Forever" })
-assert(f.note:GetText() == "Brouillon saisi sans règle", "exact typed name retains its unsaved draft")
-GL.ShowGuilds({ guild = "Guilde saisie manuellement", realm = "Autre royaume" })
-assert(f.note:GetText() == "", "same guild name on another realm has separate draft")
-f.note:SetText("Brouillon autre serveur")
-GL.ShowGuilds({ guild = "Guilde saisie manuellement", realm = "Forever" })
-assert(f.note:GetText() == "Brouillon saisi sans règle")
-GL.ShowGuilds({ guild = "Guilde saisie manuellement", realm = "Autre royaume" })
-assert(f.note:GetText() == "Brouillon autre serveur")
-local raised = f.raised
-GL.ShowGuilds()
-assert(f.topLevel and f.raised > raised, "reopening visible guild window raises it above later windows")
-raised = f.raised
-f.scripts.OnMouseDown(f)
-assert(f.raised > raised and f.scripts.OnDragStart, "click raises window without removing dragging")
+assert(last().book == "default", "/gl guilde without a target's guild opens the guild's book")
 assert(#GL.errors == 0, "guild callbacks must not silently error")
-print("PASS guild_ui: immutable menu guilds, exact names/realms, notes/validation/drafts, paged management, manual priority, macro safety, window stacking.")
-
-GL.ShowGuilds({guild="Test", realm="CAMWOWEU5Realm2PvP"})
-assert(f.realm:GetText() == "Royaume 2 · Joueur contre joueur · Europe 5")
-click(childButton(f, "Amie"))
-assert(GL.GetGuildRule("Test", "CAMWOWEU5Realm2PvP").reaction == "friend")
+print("PASS guild_ui: immutable menu guilds, exact names/realms, note bounds, manual priority, macro safety, every way to a guild opens its sheet in the book.")

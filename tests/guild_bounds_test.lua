@@ -35,7 +35,8 @@ mock.Fire("CHAT_MSG_ADDON", "GLBounty1", table.concat({ "G", member, real.guid, 
 assert(s.scores[real.guid] and s.scores[real.guid][member][1] == 2, "a known target enters a full table")
 local n = 0
 for _ in pairs(s.scores) do n = n + 1 end
-assert(n == 1500, "the table stays bounded: " .. n)
+-- A tenth of the table makes room at once (audit 01/12): bounded, and no scan per new target.
+assert(n <= 1500 and n >= 1350, "the table stays bounded: " .. n)
 -- A flood of questions about a withdrawn card: this member tells the withdrawal once every five
 -- minutes, not once per question.
 local told = 0

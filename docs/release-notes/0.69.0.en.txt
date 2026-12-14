@@ -1,0 +1,9 @@
+Grudge Ledger 0.69.0
+
+Lighter in play. In combat and in raids, the addon hardly creates any throwaway memory any more: about 7 KB a second instead of 360 to 500. The guild's bounties are worked out again only when they change, and the catch-up at login no longer makes the game stutter. Guild card sharing asks everyone the same question less often.
+
+Guild. When someone logs in, bounties are answered before guild cards: the relay and the totals arrive whole. Your own bounties leave at login even when the send queue is busy. A relay is no longer sent twice. Withdrawing a guild card is told again at logins for 38 days.
+
+Sturdier. A damaged save (bounty archive, tag history, unreadable sheet) no longer blocks the addon: the damaged part is set aside and the rest works. A malformed message, from a friend or the guild, is ignored and noted in /gl debug instead of showing an error. An invalid number sent by a friend no longer gets into your ledger.
+
+Nothing changes in the messages between players: a guild where not everyone has 0.69.0 yet works as before.

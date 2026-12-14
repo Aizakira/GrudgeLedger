@@ -177,8 +177,7 @@ end
 local function reports(guid, fights, out)
     local spells, spellFights, helpers, helperFights, reported = {}, {}, {}, {}, 0
     for _, e in ipairs(fights) do
-        local report = type(e.report) == "table" and e.report
-        local rows = report and (report.live or report.recap)
+        local rows = GL.ReportRows(e)
         if type(rows) == "table" and #rows > 0 then
             reported = reported + 1
             local cast, seen = false, {}
@@ -432,7 +431,7 @@ function I.NicknameKind(record)
                     if theirs >= mine + 3 then bigger = bigger + 1 end
                 end
                 if type(e.zone) == "string" and e.zone ~= "" and e.zone ~= "?" then zones[e.zone] = (zones[e.zone] or 0) + 1 end
-                local rows = type(e.report) == "table" and (e.report.live or e.report.recap) or {}
+                local rows = GL.ReportRows(e) or {}
                 for _, hit in ipairs(rows) do
                     if type(hit) == "table" and hit.dst == e.actorGUID and type(hit.src) == "string"
                         and hit.src:match("^Player%-") and hit.src ~= record.guid then

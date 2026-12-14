@@ -229,9 +229,9 @@ local function zoneOf(e)
 end
 -- What the last blows say: the killing spell, how many hits from the rival, the span of the log.
 local function blows(e, rival)
-    local live = type(e.report) == "table" and type(e.report.live) == "table" and e.report.live or {}
+    local rows, source = GL.ReportRows(e)
     local hits, spell, first, last = 0, nil, nil, nil
-    for _, line in ipairs(live) do
+    for _, line in ipairs(rows or {}) do
         if type(line) == "table" and type(line.at) == "number" then
             local theirs = rival and line.src == rival
             if (e.kind == "death" and theirs) or (e.kind == "kill" and line.dst == rival) then
@@ -241,7 +241,8 @@ local function blows(e, rival)
             end
         end
     end
-    return hits, spell, first and last and last - first or nil
+    -- The client's recap only holds the last seconds: its span is not the length of the fight.
+    return hits, spell, source == "live" and first and last - first or nil
 end
 -- The situations of the latest decisive fight and of the rivalry, the sharpest first. Each one:
 -- { id, at, params }. Every number comes from the journal.

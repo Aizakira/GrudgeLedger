@@ -134,9 +134,20 @@ jobs:
           name="dist/GrudgeLedger-${{ steps.release.outputs.version }}-fiches-${{ steps.release.outputs.day }}.zip"
           mv "dist/GrudgeLedger-${{ steps.release.outputs.version }}.zip" "$name"
           echo "path=$name" >> "$GITHUB_OUTPUT"
+      - name: Release notes of this version
+        # docs/release-notes/<version>.en.txt, read at the tag, or else in the latest commit of any branch that has it
+        # (notes written after the tag). No notes: the changelog only tells about the sheets.
+        run: |
+          file="docs/release-notes/${{ steps.release.outputs.version }}.en.txt"
+          if git cat-file -e "${{ steps.release.outputs.tag }}:$file" 2>/dev/null; then
+            git show "${{ steps.release.outputs.tag }}:$file" > notes.txt
+          else
+            commit=$(git log --all -1 --format=%H -- "$file")
+            if [ -n "$commit" ]; then git show "$commit:$file" > notes.txt; else echo "No notes for this version."; fi
+          fi
       - name: Never publish fewer sheets by mistake
         id: counts
-        run: python -X utf8 tools/sheets_guard.py paquet bases/publie.json
+        run: python -X utf8 tools/sheets_guard.py paquet bases/publie.json --notes notes.txt --out changelog.txt
       - name: Send to CurseForge
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
@@ -144,7 +155,7 @@ jobs:
           python -X utf8 tools/upload_curseforge.py "${{ steps.zip.outputs.path }}"
           --project "${{ vars.CURSEFORGE_PROJECT }}" --game-version "${{ vars.CURSEFORGE_GAME_VERSION }}"
           --name "Grudge Ledger ${{ steps.release.outputs.version }} · ${{ steps.release.outputs.day }}"
-          --changelog "${{ steps.counts.outputs.changelog }}"
+          --changelog-file changelog.txt
       - name: Remember what was published
         run: python -X utf8 tools/sheets_guard.py paquet bases/publie.json --write
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

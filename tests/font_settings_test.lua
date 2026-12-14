@@ -23,6 +23,7 @@ function methods:GetStringHeight() return self:GetNumLines() * (select(2, self:G
 assert(loadfile(TEST_ROOT .. "/Core.lua"))("GrudgeLedger")
 assert(loadfile(TEST_ROOT .. "/UITheme.lua"))()
 assert(loadfile(TEST_ROOT .. "/UI.lua"))()
+assert(loadfile(TEST_ROOT .. "/Social.lua"))()
 local GL = GrudgeLedger
 local fontDir = "Interface\\AddOns\\GrudgeLedger\\Media\\Fonts\\PTSerif-"
 GL.InitDB()
@@ -100,8 +101,8 @@ choose(false)
 GL.EditNote(record)
 assert(note.edit:GetText() == draft and note.edit.fontObject == "QuestFont_Large", "hidden editors update without discarding drafts")
 choose(true)
-GL.ShowGuilds(record)
-assert(GrudgeLedgerGuilds.title.fontObject == "ChatFontNormal", "later-created windows use the saved choice")
+SlashCmdList.GRUDGELEDGER("debug")
+assert(GrudgeLedgerDiagnostic.title.fontObject == "ChatFontNormal", "later-created windows use the saved choice")
 assert(not GL.SetSetting("readableFont", "true"), "setting validates its type")
 GL.InitDB()
 assert(GL.Settings().readableFont and settings.classic.active, "choice survives database reload")

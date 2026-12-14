@@ -92,8 +92,6 @@ for people in (100, 1000, 10000):
     row["hidden_change_ms"] = timed(lua, "GL.Emit('CHANGED')")
     lua.execute("GL.ShowLedger()")
     row["open_ledger_change_ms"] = timed(lua, "GL.Emit('CHANGED')")
-    lua.execute("GL.ShowStatistics('guilds')")
-    row["open_guild_stats_change_ms"] = timed(lua, "GL.Emit('CHANGED')")
     result["scaling"].append(row)
 
 for visible in (1, 20, 80):
