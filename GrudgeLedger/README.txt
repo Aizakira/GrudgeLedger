@@ -1,4 +1,12 @@
-GRUDGE LEDGER · 0.69.0
+GRUDGE LEDGER · 0.70.0
+
+Un carnet six fois plus léger, sans rien perdre. Chaque combat garde tout ce qu’il gardait : les 64 derniers coups, le récapitulatif de votre mort, votre équipement et celui de l’adversaire. Mais les noms, les sorts et les équipements qui revenaient à chaque ligne ne sont plus écrits qu’une fois. Mesuré sur 3 000 combats d’essai : 52 Mo de sauvegarde avant, 9 Mo après. Le jeu a donc bien moins à lire à chaque connexion, et votre carnet prend moins de mémoire.
+
+Les combats des séances précédentes sont rangés tout seuls, peu à peu, après la connexion et jamais pendant un combat. Chaque combat est relu après son rangement et comparé à l’original : s’il ne revient pas identique, il reste tel quel. Les pages, le détail des combats, le rapport de mort et son export montrent exactement la même chose qu’avant.
+
+Gardez cette version : une version plus ancienne de Grudge Ledger ne sait pas lire les combats rangés (ils restent dans votre carnet, intacts, mais leur détail ne s’affiche pas).
+
+Version 0.69.0
 
 Plus léger en jeu. En combat et en raid, l’addon ne crée presque plus de mémoire à jeter : environ 7 Ko par seconde au lieu de 360 à 500. Les primes de la guilde ne sont recalculées que quand elles changent, et le rattrapage à la connexion ne fait plus saccader le jeu. Le partage des fiches de guilde pose moins souvent la même question à tout le monde.
 

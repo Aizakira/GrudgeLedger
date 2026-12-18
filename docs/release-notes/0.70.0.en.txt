@@ -1,0 +1,7 @@
+Grudge Ledger 0.70.0
+
+A ledger six times lighter, with nothing lost. Every fight keeps everything it kept: the last 64 blows, the recap of your death, your gear and your opponent's. But the names, spells and gear that were written again on every line are now written once. Measured on 3,000 test fights: 52 MB of saved data before, 9 MB after. The game has far less to read at each login, and your ledger takes less memory.
+
+Fights from earlier sessions are packed by themselves, a little at a time after login, never during a fight. Each fight is read back after packing and compared with the original: if it does not come back identical, it stays as it was. The pages, the fight details, the death report and its export show exactly the same as before.
+
+Keep this version: an older version of Grudge Ledger cannot read packed fights (they stay in your ledger, untouched, but their details do not show).

@@ -309,7 +309,7 @@ end
 
 -- Two lines for the fight detail: the opponent's build then ours, as recorded at the fight.
 function GL.FightBuildText(event)
-    local build = type(event) == "table" and event.build
+    local build = GL.FightBuild(event)
     if type(build) ~= "table" then
         return
     end
