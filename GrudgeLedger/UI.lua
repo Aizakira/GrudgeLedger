@@ -1508,7 +1508,8 @@ local function refreshCorrections()
 end
 
 local function renderCombatReport(f)
-    local e, report = f.event, f.event.report
+    local e = f.event
+    local report = GL.FightReport(e)
     local rows = report and report[f.source]
     local text = {}
     local opponent, actor = f.identity and f.identity.guid, e.actorGUID
@@ -1654,7 +1655,7 @@ inspectEvent = function(record, e)
     local f = correctionWindow
     f.identity, f.event = record and { key=record.key, guid=record.guid, alias=record.alias }, e
     local isCombat = e.kind == "kill" or e.kind == "death"
-    local report = isCombat and e.report
+    local report = isCombat and GL.FightReport(e)
     local _, source = GL.ReportRows(e)
     f.source, f.pairOnly = report and source or "recap", false
     f:SetHeight(report and 575 or 447)

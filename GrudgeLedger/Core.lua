@@ -405,10 +405,20 @@ function GL.BalanceFormula(record)
     term(pvp.kills or 0, "victoire", "victoires", "+" .. victory)
     return table.concat(terms, "  ·  ")
 end
+-- A fight's report and builds as saved. FightStore.lua replaces both with readers that also open the
+-- packed form of older fights (0.70.0).
+function GL.FightReport(event)
+    local report = type(event) == "table" and event.report
+    return type(report) == "table" and report or nil
+end
+function GL.FightBuild(event)
+    local build = type(event) == "table" and event.build
+    return type(build) == "table" and build or nil
+end
 -- The blow-by-blow of a fight (0.64.2). Without a combat log the live list holds your own casts only:
 -- a death is told by the client's recap, which holds the blows you received.
 function GL.ReportRows(event)
-    local report = type(event) == "table" and type(event.report) == "table" and event.report
+    local report = GL.FightReport(event)
     local live = report and type(report.live) == "table" and report.live
     local recap = report and type(report.recap) == "table" and report.recap
     if live and recap and event.kind == "death" then

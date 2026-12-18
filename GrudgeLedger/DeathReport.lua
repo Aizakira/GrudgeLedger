@@ -236,7 +236,7 @@ function D.Export(guid)
     for _, k in ipairs(sorted(killers)) do
         summary[#summary + 1] = k.name .. " " .. k.amount
     end
-    local latest = deaths[1].event.build or {}
+    local latest = GL.FightBuild(deaths[1].event) or {}
     lines[#lines + 1] = L("Mon personnage : %s"):format(buildLine(latest.me))
     local gear = gearLine(latest.me)
     if gear then
@@ -245,7 +245,7 @@ function D.Export(guid)
     lines[#lines + 1] = L("Morts : %d · tueurs par classe : %s"):format(#deaths, table.concat(summary, ", "))
     for i = 1, math.min(MAX_EXPORT, #deaths) do
         local d, e = deaths[i], deaths[i].event
-        local build = type(e.build) == "table" and e.build or {}
+        local build = GL.FightBuild(e) or {}
         lines[#lines + 1] = ""
         lines[#lines + 1] = ("%d. %s · %s"):format(i, GL.Safe(date, "%d/%m/%Y %H:%M", e.time) or "?", type(e.zone) == "string" and e.zone or "?")
         lines[#lines + 1] = L("Tueur : %s · %s"):format(className(d.record), buildLine(build.opponent))
