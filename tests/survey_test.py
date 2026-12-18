@@ -72,3 +72,54 @@ for indent in ("\t", "    ", ""):
     found = collecte.journal_players("\n".join(indent * min(i, 3) + line for i, line in enumerate(lines)))
     assert found == {0xABCD: "Alpha Lune", 0xEF0: None}, (repr(indent), found)
 print("PASS survey: names of other regions tried once a month, players and guilds kept, the journal read in any layout")
+
+# Blizzard's token door: a 502 or a silence is asked again (it stopped the US survey on 13/12 and 16/12),
+# a refused key is not.
+import io  # noqa: E402
+import json  # noqa: E402
+from urllib.error import HTTPError, URLError  # noqa: E402
+
+import api_forever  # noqa: E402
+
+
+class Door:
+    def __init__(self, answers):
+        self.answers, self.asked = list(answers), 0
+
+    def __call__(self, request, timeout=None):
+        self.asked += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(json.dumps({"access_token": answer, "expires_in": 86399}).encode())
+
+
+def bad(code):
+    return HTTPError("https://oauth.battle.net/token", code, "", {}, io.BytesIO())
+
+
+real_urlopen, real_sleep, slept = api_forever.urlopen, api_forever.time.sleep, []
+api_forever.time.sleep = slept.append
+try:
+    door = api_forever.urlopen = Door([bad(502), URLError("timed out"), "jeton"])
+    api = api_forever.Api("id", "secret")
+    api.login()
+    assert api.token == "jeton" and door.asked == 3, "a 502 then a silence, then the token"
+    assert slept == [1, 2], f"a short wait between tries: {slept}"
+
+    door = api_forever.urlopen = Door([bad(401)])
+    try:
+        api_forever.Api("id", "secret").login()
+        raise AssertionError("a refused key must stop the survey")
+    except HTTPError as exc:
+        assert exc.code == 401 and door.asked == 1
+
+    door = api_forever.urlopen = Door([bad(503)] * 3)
+    try:
+        api_forever.Api("id", "secret").login(attempts=3)
+        raise AssertionError("a door closed for good must stop the survey")
+    except HTTPError as exc:
+        assert exc.code == 503 and door.asked == 3
+finally:
+    api_forever.urlopen, api_forever.time.sleep = real_urlopen, real_sleep
+print("token door: OK")
