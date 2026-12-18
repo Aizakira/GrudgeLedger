@@ -70,13 +70,28 @@ class Api:
         self.gap, self.next, self.lock = 1 / per_second, 0, threading.Lock()
         self.token, self.until, self.calls = None, 0, 0
 
-    def login(self):
+    def login(self, attempts=8):
+        """A new token. Blizzard's door sometimes answers 502 or nothing for a moment: one such answer stopped
+        a five-hour survey on 13/12 and 16/12, so it is asked again for about two minutes before giving up.
+        A refused key (401, 403) gives up at once."""
         basic = base64.b64encode(f"{self.client}:{self.secret}".encode()).decode()
-        request = Request("https://oauth.battle.net/token", data=b"grant_type=client_credentials",
-                          headers={"Authorization": "Basic " + basic, "User-Agent": AGENT})
-        with urlopen(request, timeout=20) as response:
-            answer = json.loads(response.read())
-        self.token, self.until = answer["access_token"], time.time() + answer.get("expires_in", 3600) - 120
+        for attempt in range(attempts):
+            request = Request("https://oauth.battle.net/token", data=b"grant_type=client_credentials",
+                              headers={"Authorization": "Basic " + basic, "User-Agent": AGENT})
+            try:
+                with urlopen(request, timeout=20) as response:
+                    answer = json.loads(response.read())
+                self.token, self.until = answer["access_token"], time.time() + answer.get("expires_in", 3600) - 120
+                return
+            except HTTPError as exc:
+                if exc.code != 429 and exc.code < 500:
+                    raise
+                problem = exc
+            except (URLError, OSError, ValueError) as exc:
+                problem = exc
+            if attempt < attempts - 1:
+                time.sleep(2 ** attempt)
+        raise problem
 
     def get(self, path, namespace="profile-forever"):
         """(status, data): 200 and the answer, or the refusal's number and None."""
